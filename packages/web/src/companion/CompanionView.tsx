@@ -109,6 +109,9 @@ export function CompanionView({
     onFeed?.();
   }, [onFeed]);
 
+  // Poking the cat makes him grin (while he's awake and calm, and nothing else is playing).
+  const smile = useCallback(() => setQueue(q => (q.length ? q : ['Grin'])), []);
+
   const onFinished = useCallback((name: string) => setQueue(q => (q[0] === name ? q.slice(1) : q)), []);
   const onReady = useCallback(() => setReady(true), []);
   const onError = useCallback((stale: boolean) => setFailed(stale ? 'stale' : 'quiet'), []);
@@ -142,7 +145,7 @@ export function CompanionView({
   const style = { '--companion-size': typeof size === 'number' ? `${size}px` : size } as CSSProperties;
   return (
     <div className="companion" data-clip={clip} data-companion-state={state.mood} data-companion-ready={ready || undefined} style={style}>
-      <div className="companion-stage" aria-hidden="true">
+      <div className="companion-stage" aria-hidden="true" onClick={calm && available ? smile : undefined} data-smiles={calm && available ? '' : undefined}>
         {webgl ? (
           <SceneBoundary onError={onError}>
             <Suspense fallback={<div className="companion-placeholder" />}>

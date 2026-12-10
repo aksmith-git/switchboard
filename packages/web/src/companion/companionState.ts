@@ -24,7 +24,7 @@ export const STATE_CLIPS: readonly StateClip[] = ['Alert', 'Sad', 'Happy', 'Thin
  */
 export const EMOTES = ['Smug', 'EyeRoll', 'Grumpy', 'Yawn', 'Grin', 'Wink', 'Blep'] as const;
 export type Emote = (typeof EMOTES)[number];
-const EMOTE_WEIGHTS: Record<Emote, number> = { Smug: 3, EyeRoll: 3, Grumpy: 2, Yawn: 2, Grin: 1, Wink: 1, Blep: 1 };
+const EMOTE_WEIGHTS: Record<Emote, number> = { Smug: 3, EyeRoll: 3, Grumpy: 2, Yawn: 2, Grin: 3, Wink: 1, Blep: 1 };
 
 /** "Give a treat" plays these once each, in order. */
 export const FEED_SEQUENCE = ['Eat', 'Happy'] as const;

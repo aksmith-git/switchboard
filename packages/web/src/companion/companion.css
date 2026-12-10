@@ -16,6 +16,8 @@
   height: var(--companion-size, 72px);
 }
 
+.companion-stage[data-smiles] { cursor: pointer; }
+
 .companion-placeholder { width: 100%; height: 100%; }
 
 .companion-unavailable {
