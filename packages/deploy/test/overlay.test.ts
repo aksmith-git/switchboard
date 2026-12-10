@@ -19,19 +19,21 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('resolveOverlayDir', () => {
+  const H = resolve('/h');
   it('defaults to the private overlay folder in the home folder', () => {
-    expect(resolveOverlayDir(undefined, '/h')).toBe(join('/h', '.switchboard', 'private', 'overlay'));
-    expect(resolveOverlayDir('  ', '/h')).toBe(join('/h', '.switchboard', 'private', 'overlay'));
+    expect(resolveOverlayDir(undefined, H)).toBe(join(H, '.switchboard', 'private', 'overlay'));
+    expect(resolveOverlayDir('  ', H)).toBe(join(H, '.switchboard', 'private', 'overlay'));
   });
   it('expands ~, keeps absolute paths and reads relative ones from home', () => {
-    expect(resolveOverlayDir('~/assets', '/h')).toBe(join('/h', 'assets'));
-    expect(resolveOverlayDir('/srv/assets', '/h')).toBe(resolve('/srv/assets'));
-    expect(resolveOverlayDir('assets', '/h')).toBe(join('/h', 'assets'));
+    expect(resolveOverlayDir('~/assets', H)).toBe(join(H, 'assets'));
+    expect(resolveOverlayDir('/srv/assets', H)).toBe(resolve('/srv/assets'));
+    expect(resolveOverlayDir('assets', H)).toBe(join(H, 'assets'));
   });
 });
 
 describe('listOverlay', () => {
-  it('lists regular files sorted with hashes, skipping dot files and symlinks', () => {
+  // Creating symbolic links needs a privilege on Windows.
+  it.skipIf(process.platform === 'win32')('lists regular files sorted with hashes, skipping dot files and symlinks', () => {
     writeFileSync(join(overlay, 'companion', 'cat.glb'), 'model');
     writeFileSync(join(overlay, 'a.txt'), 'a');
     writeFileSync(join(overlay, '.DS_Store'), 'x');
@@ -70,7 +72,7 @@ describe('applyOverlay', () => {
   it('says so when the overlay is empty', () => {
     expect(describeOverlay(applyOverlay(overlay, pub, repo))[0]).toContain('empty');
   });
-  it('refuses an overlay inside the repository, or one that is the public folder', () => {
+  it.skipIf(process.platform === 'win32')('refuses an overlay inside the repository, or one that is the public folder', () => {
     const inside = join(repo, 'private', 'overlay');
     mkdirSync(inside, { recursive: true });
     expect(() => applyOverlay(inside, pub, repo)).toThrow(/outside the repository/);
