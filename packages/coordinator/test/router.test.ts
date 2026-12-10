@@ -86,6 +86,20 @@ describe('router sessions', { timeout: 2 * SPAWN_WAIT }, () => {
     expect(routerTexts(c, thread.id)[0]).toContain(`start_task: {\n  "id": "${task.id}"`);
   });
 
+  it('list_tasks shows each task with a snippet of its last result, so the router can pick the task that knows', async () => {
+    const { c, thread } = await setup();
+    await c.threads.post(thread.id, mcpLine('start_task', { machine: 'pc', project: 'demo', prompt: `report ${'x'.repeat(400)}`, title: 'Report' }), 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.startsWith('noted:')));
+    await c.threads.post(thread.id, mcpLine('list_tasks', {}), 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.includes('list_tasks:')));
+    const listed = routerTexts(c, thread.id).find(t => t.includes('list_tasks:'))!;
+    expect(listed).toContain('"title": "Report"');
+    const snippet = /"lastResult": "([^"]*)"/.exec(listed)![1];
+    expect(snippet.startsWith('echo: report xxx')).toBe(true);
+    expect(snippet.length).toBeLessThanOrEqual(240);
+    expect(snippet.endsWith('…')).toBe(true);
+  });
+
   it('hands off to the other machine with a brief and a link to the source task', async () => {
     const { c, thread } = await setup();
     await c.threads.post(thread.id, mcpLine('start_task', { machine: 'pc', project: 'demo', prompt: 'pushed abc1234 to branch main' }), 'refuse');

@@ -28,6 +28,8 @@ const Prompt = z.string().min(1).max(100_000);
 /** A prompt or message that may be empty when it comes with attachments. */
 const MessageText = z.string().max(100_000);
 const hasContent = (text: string, attachments?: string[]) => text.trim().length > 0 || (attachments?.length ?? 0) > 0;
+/** How much of a task's last result list_tasks shows (task_result has all of it). */
+const RESULT_SNIPPET = 240;
 const NEEDS_CONTENT = { message: 'give text, attachments or both' };
 
 /** The router MCP server's instructions. */
@@ -113,9 +115,13 @@ export function buildRouterTools(d: RouterToolDeps): McpTool[] {
     }),
     tool({
       name: 'list_tasks',
-      description: 'The tasks of this thread.',
+      description: 'The tasks of this thread: title, machine, project, state, last action and a snippet of the last result. '
+        + 'Use it to find which task would know the answer to a question.',
       input: z.strictObject({}),
-      run: (_a, ctx) => d.store.listTasks({ threadId: ctx.threadId }).map(t => summary(d.store.taskInfo(t))),
+      run: (_a, ctx) => d.store.listTasks({ threadId: ctx.threadId }).map(t => {
+        const result = lastResult(t.id);
+        return { ...summary(d.store.taskInfo(t)), lastResult: result ? oneLine(result, RESULT_SNIPPET) : null };
+      }),
     }),
     tool({
       name: 'task_result',

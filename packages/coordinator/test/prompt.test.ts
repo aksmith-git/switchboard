@@ -44,6 +44,51 @@ describe('buildRouterPrompt', () => {
   });
 });
 
+describe('buildRouterPrompt: brevity and asking the task', () => {
+  const machines = [machine('pc', 'online', ['my-app'], 'win32')];
+  const prompt = buildRouterPrompt({ machines, maxAutoHandoffs: 5, maxTasksPerMachine: 4, owner: makeOwner('Sam') });
+
+  it('asks for short replies: a few plain sentences, no long lists, no repeated task output', () => {
+    expect(prompt).toContain('## How to reply');
+    expect(prompt).toContain('1 to 4 short sentences of plain language');
+    expect(prompt).toContain('No long bullet lists');
+    expect(prompt).toContain("Never repeat or rewrite a task's report");
+    expect(prompt).toContain('the one thing Sam must decide or do next');
+  });
+
+  it('offers long detail instead of dumping it', () => {
+    expect(prompt).toContain('Offer long detail instead of dumping it');
+    expect(prompt).toContain('Want the details?');
+  });
+
+  it('sends questions a task would know to that task first, resuming it if stopped, then answers briefly', () => {
+    expect(prompt).toContain('## Ask the task that knows');
+    expect(prompt).toContain('do not answer from your own knowledge');
+    expect(prompt).toContain('check list_tasks');
+    expect(prompt).toContain('task_status or task_result');
+    expect(prompt).toContain('message_task');
+    expect(prompt).toContain('message_task resumes it');
+    expect(prompt).toContain('then answer Sam briefly');
+  });
+
+  it('limits answering alone to routing, machines, projects and trivia, and offers a task when none has the context', () => {
+    expect(prompt).toContain('only for questions about routing, machines and projects (use the app index)');
+    expect(prompt).toContain('If no task in this thread has the context, say so');
+    expect(prompt).toContain('offer to start one');
+  });
+
+  it('keeps the new sections generic: no names or paths beyond the configured owner', () => {
+    const generic = buildRouterPrompt({ machines, maxAutoHandoffs: 5, maxTasksPerMachine: 4 });
+    expect(generic).toContain('The user reads your replies on a phone');
+    expect(generic).not.toMatch(/\/Users\/|C:\\/);
+  });
+
+  it('puts the reply guidance before the machines and the task guidance before the rules', () => {
+    expect(prompt.indexOf('## How to reply')).toBeLessThan(prompt.indexOf('## Machines and projects'));
+    expect(prompt.indexOf('## Ask the task that knows')).toBeLessThan(prompt.indexOf('## Rules'));
+  });
+});
+
 describe('makeOwner', () => {
   it('falls back to "the user" for a missing or blank name', () => {
     expect(makeOwner(null)).toEqual({ name: 'the user', Name: 'The user' });

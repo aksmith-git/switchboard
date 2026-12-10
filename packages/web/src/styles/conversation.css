@@ -447,3 +447,16 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .subagent[data-status="failed"] .subagent-action { color: var(--sb-err); }
+
+/* A long router reply folded to its first lines (fold.ts, FoldedMarkdown.tsx). */
+.fold-body { position: relative; }
+.fold[data-open="false"] .fold-body { max-height: 7.5em; overflow: hidden; }
+.fold[data-open="false"] .fold-body::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.5em; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--sb-bg, Canvas));
+}
+.fold-toggle {
+  display: inline-flex; align-items: center; min-height: var(--hit); padding: 0; border: 0; background: transparent;
+  font-size: var(--sb-fs-meta); color: var(--sb-accent); cursor: pointer;
+}
+.fold-toggle:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }

@@ -360,26 +360,32 @@ test.describe('desktop', () => {
     await expect.poll(async () => (await page.request.get(`/api/threads/${id}`)).status()).toBe(404);
   });
 
-  test('a delete shows at once, and one the coordinator refuses brings the thread back with the error', async ({ page }) => {
-    const id = await newThread(page, 'Optimistic delete');
-    await page.goto('/');
-    // The DELETE is held until the row is checked, then refused.
-    let answer!: () => void;
-    const answered = new Promise<void>(r => { answer = r; });
-    await page.route(`**/api/threads/${id}`, async route => {
-      if (route.request().method() !== 'DELETE') return route.fallback();
-      await answered;
-      await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'offline', message: 'the mac is offline' } }) });
+  // The page's route() only sees requests the page makes itself: with the service worker on, it makes the DELETE and the
+  // route never fires, so the delete really happened.
+  test.describe('with the service worker off', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('a delete shows at once, and one the coordinator refuses brings the thread back with the error', async ({ page }) => {
+      const id = await newThread(page, 'Optimistic delete');
+      await page.goto('/');
+      // The DELETE is held until the row is checked, then refused.
+      let answer!: () => void;
+      const answered = new Promise<void>(r => { answer = r; });
+      await page.route(`**/api/threads/${id}`, async route => {
+        if (route.request().method() !== 'DELETE') return route.fallback();
+        await answered;
+        await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'offline', message: 'the mac is offline' } }) });
+      });
+      await (await rowMenu(page, 'Optimistic delete')).getByRole('menuitem', { name: 'Delete…' }).click();
+      await page.getByRole('alertdialog', { name: 'Delete this thread?' }).getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      await expect(row(page, 'Optimistic delete')).toHaveCount(0);
+      answer();
+      await expect(row(page, 'Optimistic delete')).toBeVisible();
+      await expect(page.getByRole('alert').filter({ hasText: 'the mac is offline' })).toBeVisible();
+      await page.unrouteAll();
+      expect((await page.request.delete(`/api/threads/${id}`)).status()).toBe(204);
     });
-    await (await rowMenu(page, 'Optimistic delete')).getByRole('menuitem', { name: 'Delete…' }).click();
-    await page.getByRole('alertdialog', { name: 'Delete this thread?' }).getByRole('button', { name: 'Delete' }).click();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect(row(page, 'Optimistic delete')).toHaveCount(0);
-    answer();
-    await expect(row(page, 'Optimistic delete')).toBeVisible();
-    await expect(page.getByRole('alert').filter({ hasText: 'the mac is offline' })).toBeVisible();
-    await page.unrouteAll();
-    expect((await page.request.delete(`/api/threads/${id}`)).status()).toBe(204);
   });
 
   test('a thread with a running task offers Stop all and delete', async ({ page }) => {

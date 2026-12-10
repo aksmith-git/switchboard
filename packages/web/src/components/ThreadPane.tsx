@@ -5,6 +5,7 @@ import { draftKey, withTasks } from '../store.ts';
 import { lastQuestion, threadEntries, threadRows, type ThreadRow } from '../transcript.ts';
 import { AttachmentChips, recordItems } from './Attachments.tsx';
 import { Composer } from './Composer.tsx';
+import { FoldedMarkdown } from './FoldedMarkdown.tsx';
 import { Markdown } from './Markdown.tsx';
 import { ModelPill } from './ModelPill.tsx';
 import { PinnedQuestion } from './PinnedQuestion.tsx';
@@ -81,7 +82,7 @@ function Row({ row, threadId, openTaskId }: { row: ThreadRow; threadId: string; 
         </div>
       );
     case 'router':
-      return <div className="msg msg-router" data-key={row.seq}><Markdown text={row.text} /></div>;
+      return <div className="msg msg-router" data-key={row.seq}><FoldedMarkdown id={`${threadId}:${row.seq}`} text={row.text} /></div>;
     case 'tasks':
       return <div data-key={row.seq}><TaskList threadId={threadId} tasks={row.tasks} openTaskId={openTaskId} /></div>;
     case 'status':
