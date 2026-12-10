@@ -315,6 +315,8 @@ export function applyLive(s: AppState, m: LiveMessage): { state: AppState; gaps:
       return { state: { ...s, approvals: { ...s.approvals, [m.approval.id]: m.approval } }, gaps: [] };
     case 'usage':
       return { state: { ...s, usage: m.usage }, gaps: [] };
+    case 'cat':
+      return { state: s, gaps: [] };
   }
 }
 

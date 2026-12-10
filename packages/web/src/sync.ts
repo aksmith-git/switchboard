@@ -1,3 +1,4 @@
+import { signalCat } from './companion/catSignal.ts';
 import type { LiveMessage } from '@switchboard/protocol';
 import { ApiError, type Api } from './api.ts';
 import {
@@ -32,6 +33,7 @@ export class Sync {
   /** A live message. On hello, everything is fetched again. */
   onLive(m: LiveMessage): void {
     if (m.kind === 'hello') { this.#hadHello = true; this.#later(this.refresh()); return; }
+    if (m.kind === 'cat') { signalCat(m.emote); return; }
     if (m.kind === 'approval') for (const ids of this.#arriving) ids.add(m.approval.id);
     let gaps: Gap[] = [];
     this.#store.set(s => { const r = applyLive(s, m); gaps = r.gaps; return r.state; });

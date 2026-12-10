@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { Attachments, EffortSchema, MachineName, ModelAlias, ProjectName, TaskModeSchema, Title, type TaskInfo } from '@switchboard/protocol';
+import { Attachments, CatEmoteSchema, EffortSchema, MachineName, ModelAlias, ProjectName, TaskModeSchema, Title, type TaskInfo } from '@switchboard/protocol';
 import { oneLine } from '../claude/events.ts';
 import { ApiError } from '../errors.ts';
+import type { Bus } from '../bus.ts';
 import type { Machines } from '../machines/registry.ts';
 import type { SessionService } from '../sessions.ts';
 import type { Store } from '../store/store.ts';
@@ -19,6 +20,8 @@ export interface RouterToolDeps {
   sessions: SessionService;
   routers: RouterService;
   threads: ThreadService;
+  /** Where live messages go (the cat_emote tool). Optional so a tools-only setup needs no bus. */
+  bus?: Bus;
   /** Who the router works for, in the tool descriptions (default "the user"). */
   owner?: Owner;
 }
@@ -185,6 +188,18 @@ export function buildRouterTools(d: RouterToolDeps): McpTool[] {
       description: `Renames this thread (its title in ${name}'s thread list). Only when ${name} asks for a new name.`,
       input: z.strictObject({ title: Title }),
       run: ({ title }, ctx) => ({ title: d.threads.rename(ctx.threadId, title).title }),
+    }),
+    tool({
+      name: 'cat_emote',
+      description: `Makes the companion cat in ${name}'s Switchboard app play a short clip, such as a smile. Only when ${name} asks `
+        + 'for it (a smile, a wink) or to share good news. emote: "grin" (the smile), "happy", "wink" or "blep". It reaches the '
+        + 'apps open right now; a cat that is asleep, alerting or reacting to a task ignores it, so do not promise he did it.',
+      input: z.strictObject({ emote: CatEmoteSchema.default('grin') }),
+      run: ({ emote }) => {
+        if (!d.bus) throw new ApiError(500, 'internal', 'the cat is not connected');
+        d.bus.publish({ kind: 'cat', emote });
+        return { sent: emote, note: 'sent to the open apps; the cat plays it only if he is awake and calm' };
+      },
     }),
     tool({
       name: 'rename_task',

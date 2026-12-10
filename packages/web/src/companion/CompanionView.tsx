@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import type { CatEmote } from '@switchboard/protocol';
 import { EMOTES, emotesAllowed, FEED_SEQUENCE, planEmote, type CompanionState } from './companionState.ts';
+import { CAT_CLIPS, onCat } from './catSignal.ts';
 import { isStaleBuild } from '../precache.ts';
 import { appUpdated } from '../update.ts';
 import './companion.css';
@@ -118,6 +120,11 @@ export function CompanionView({
 
   // An emote never runs over a state that matters (an alert, a finished turn, sleep).
   const calm = emotes && emotesAllowed(state.mood);
+
+  // The router can ask for a clip too (cat_emote); the same guards as a poke.
+  const ask = useRef<(emote: CatEmote) => void>(() => {});
+  ask.current = emote => { if (calm && available) setQueue(q => (q.length ? q : [CAT_CLIPS[emote]])); };
+  useEffect(() => onCat(emote => ask.current(emote)), []);
   useEffect(() => {
     if (!calm) setQueue(q => (isEmote(q[0]) ? [] : q));
   }, [calm]);

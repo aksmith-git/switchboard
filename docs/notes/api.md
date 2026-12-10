@@ -344,6 +344,7 @@ token `401`. It is MCP over Streamable HTTP with plain JSON answers: no sessions
 | `list_sessions` | `machine, project` | Existing sessions |
 | `resume_session` | `machine, project, sessionId, prompt, fork?: true, mode?` | Continues a session as a task in this thread |
 | `rename_thread` | `title` | Renames this thread (1–200 characters, trimmed, as `PATCH /api/threads/:id`); every client hears it as a live `thread` message |
+| `cat_emote` | `emote?: grin\|happy\|wink\|blep` (default grin) | Asks the companion cat to play a clip. Not stored: it goes out as a live `{ kind: 'cat', emote }` message to the clients open now, and each cat plays it only when awake and calm (as a poke), else ignores it |
 | `rename_task` | `taskId, title` | Renames one of this thread's tasks (as `PATCH /api/tasks/:id`) |
 
 ## The task MCP server (`/mcp/task`)

@@ -58,7 +58,7 @@ describe('router sessions', { timeout: 2 * SPAWN_WAIT }, () => {
     const init = log.split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>).find(l => l.subtype === 'init')!;
     expect(init.tools).toEqual([
       'list_machines', 'list_projects', 'start_task', 'message_task', 'stop_task', 'task_status', 'list_tasks', 'task_result',
-      'handoff', 'list_sessions', 'resume_session', 'rename_thread', 'rename_task',
+      'handoff', 'list_sessions', 'resume_session', 'rename_thread', 'cat_emote', 'rename_task',
     ].map(n => `mcp__switchboard__${n}`));
     expect(init.permissionMode).toBe('dontAsk');
   });

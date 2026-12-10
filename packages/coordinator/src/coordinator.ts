@@ -120,7 +120,7 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   });
   const threads = new ThreadService({ store, bus, machines, tasks, routers, attachments, namer, deleteWaitMs: o.deleteWaitMs, owner, now: o.now });
   const commands = new CommandService(store, machines);
-  const mcp = new McpServer(buildRouterTools({ store, machines, tasks, sessions, routers, threads, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, routerInstructions(owner));
+  const mcp = new McpServer(buildRouterTools({ store, machines, tasks, sessions, routers, threads, bus, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, routerInstructions(owner));
   const taskMcp = new McpServer(buildTaskTools({ tasks, threads, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, taskInstructions(owner));
   let archiveTimer: NodeJS.Timeout | null = null;
   let sweepTimer: NodeJS.Timeout | null = null;

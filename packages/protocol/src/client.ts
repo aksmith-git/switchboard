@@ -261,6 +261,10 @@ export type ThreadEventBody =
 export type TaskEvent = StoredEvent<TaskEventBody>;
 export type ThreadEvent = StoredEvent<ThreadEventBody>;
 
+/** The cat's clips the router may ask for (the cat_emote tool): the friendly, safe ones. Grin is the smile. */
+export const CatEmoteSchema = z.enum(['grin', 'happy', 'wink', 'blep']);
+export type CatEmote = z.infer<typeof CatEmoteSchema>;
+
 /** Everything `/ws` sends. Clients catch up through the REST event endpoints using `seq`. */
 export type LiveMessage =
   | { kind: 'hello'; serverTime: string }
@@ -274,7 +278,9 @@ export type LiveMessage =
   | { kind: 'task'; task: TaskInfo }
   | { kind: 'machine'; machine: MachineStatus }
   | { kind: 'approval'; approval: ApprovalInfo }
-  | { kind: 'usage'; usage: UsageInfo };
+  | { kind: 'usage'; usage: UsageInfo }
+  /** The router asks the companion cat to play a clip. Not stored: only the clients open now see it, and each cat decides whether it is in the mood. */
+  | { kind: 'cat'; emote: CatEmote };
 
 /**
  * What a client sends on `/ws`: its presence, on every (re)connect and, while the user uses it, at most every 30 s.
