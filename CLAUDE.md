@@ -73,7 +73,7 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   - **The build:** vite.config.ts writes the build's file list and version into dist/sw.js. It fails if three.js
     would load at start-up.
   - **Head and manifest changes:** changing index.html or the manifest means deleting and re-adding the home-screen
-    icon.
+    icon. A new icon design also bumps the `?v=N` on every icon URL (index.html, manifest, sw.js).
 - packages/deploy: pure deployment logic with tests: the configs of a hub and its machines (configs.ts), the Mac
   LaunchAgents (launchd.ts), the Linux systemd user units (systemd.ts), the Windows start-up shortcut and logon task
   (pcStartup.ts), the release check's scanning (releaseCheck.ts; scripts/release-check.ts runs it).

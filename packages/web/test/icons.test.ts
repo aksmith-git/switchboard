@@ -18,7 +18,7 @@ describe('the app icons', () => {
   it('are opaque PNGs at the sizes the manifest says', () => {
     for (const i of manifest.icons) {
       const [w, h] = i.sizes.split('x').map(Number);
-      expect(pngInfo(icon(i.src)), i.src).toEqual({ width: w, height: h, colourType: 2 });
+      expect(pngInfo(icon(i.src.replace(/\?.*$/, ''))), i.src).toEqual({ width: w, height: h, colourType: 2 });
     }
   });
 
@@ -37,34 +37,62 @@ describe('the app icons', () => {
       return [b.readUInt8(6 + i * 16), pngInfo(b.subarray(at)).width];
     });
     expect(sizes).toEqual([[16, 16], [32, 32], [48, 48]]);
-    expect(indexHtml).toContain('<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />');
+    expect(indexHtml).toContain('<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" />');
     expect(pngInfo(icon('/icons/favicon-32.png'))).toEqual({ width: 32, height: 32, colourType: 6 });
   });
 
-  it('shade the home-screen background, so iOS dark mode dims the icon instead of blacking out a flat background', () => {
-    // Decode the RGB rows (filter 0 on every row, as make-icons.ts writes them) and compare the corners.
-    for (const src of ['/icons/apple-touch-icon.png', '/icons/icon-1024.png']) {
+  it('draw the accent glyph on a flat near-black square, with no transparency and square corners', () => {
+    // Decode the RGB rows (filter 0 on every row, as make-icons.ts writes them).
+    for (const src of ['/icons/apple-touch-icon.png', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-1024.png', '/icons/icon-512-maskable.png']) {
       const b = icon(src);
-      const { width } = pngInfo(b);
-      const idat = b.subarray(b.indexOf('IDAT') + 4, b.indexOf('IEND') - 8);
-      const raw = inflateSync(idat);
+      const { width, colourType } = pngInfo(b);
+      expect(colourType, `${src}: opaque RGB`).toBe(2);
+      const raw = inflateSync(b.subarray(b.indexOf('IDAT') + 4, b.indexOf('IEND') - 8));
       const px = (x: number, y: number) => [0, 1, 2].map(c => raw[y * (width * 3 + 1) + 1 + x * 3 + c]);
-      const [r1, g1, b1] = px(0, 0), [r2, g2, b2] = px(width - 1, width - 1);
-      expect(r1 - r2 + g1 - g2 + b1 - b2, `${src}: top left lighter than bottom right`).toBeGreaterThan(60);
-      expect(r2, `${src}: still terracotta, not dark`).toBeGreaterThan(0xb0);
+      for (const [x, y] of [[0, 0], [width - 1, 0], [0, width - 1], [width - 1, width - 1]]) {
+        expect(px(x, y), `${src}: corner ${x},${y} is the background, not rounded away`).toEqual([0x0e, 0x0e, 0x10]);
+      }
+      // The hub ring's top sits at the middle column, a little below the centre; its colour is the accent.
+      const mid = Math.round(width / 2);
+      const accent = Array.from({ length: width }, (_, y) => px(mid, y)).filter(p => p[0] === 0xd9 && p[1] === 0x77 && p[2] === 0x57);
+      expect(accent.length, `${src}: has the accent glyph`).toBeGreaterThan(width / 10);
     }
   });
 
-  it('give the Mac Dock (Safari Add to Dock, Chrome or Edge installs) a shaded 1024 px icon, so Retina does not scale up', () => {
-    expect(manifest.icons.find(i => i.purpose !== 'maskable' && i.sizes === '1024x1024')?.src).toBe('/icons/icon-1024.png');
-    expect(indexHtml).toContain('<link rel="apple-touch-icon" sizes="1024x1024" href="/icons/icon-1024.png" />');
+  it('keep the maskable glyph inside the middle 80 % safe zone', () => {
+    const b = icon('/icons/icon-512-maskable.png');
+    const { width } = pngInfo(b);
+    const raw = inflateSync(b.subarray(b.indexOf('IDAT') + 4, b.indexOf('IEND') - 8));
+    let min = width, max = 0;
+    for (let y = 0; y < width; y++) for (let x = 0; x < width; x++) {
+      if (raw[y * (width * 3 + 1) + 1 + x * 3] > 0x40) { min = Math.min(min, x, y); max = Math.max(max, x, y); }
+    }
+    expect(min).toBeGreaterThanOrEqual(width * 0.1);
+    expect(max).toBeLessThanOrEqual(width * 0.9);
+  });
+
+  it('version the icon URLs and give the manifest an id, so installed apps refetch a new design', () => {
+    expect(JSON.parse(manifestText).id).toBe('/');
+    const urls = [...indexHtml.matchAll(/href="(\/(?:icons\/|favicon)[^"]+)"/g)].map(m => m[1]);
+    expect(urls.length).toBeGreaterThanOrEqual(6);
+    for (const u of [...urls, ...manifest.icons.map(i => i.src)]) expect(u, u).toMatch(/\?v=\d+$/);
+  });
+
+  it('list 192, 512 and 1024 in the manifest, and 180, 512 and 1024 as touch icons', () => {
+    expect(manifest.icons.map(i => i.sizes + (i.purpose ?? ''))).toEqual(expect.arrayContaining(['192x192', '512x512', '1024x1024', '512x512maskable']));
+    for (const s of ['180x180', '512x512', '1024x1024']) expect(indexHtml).toMatch(new RegExp(`rel="apple-touch-icon" sizes="${s}"`));
+  });
+
+  it('give the Mac Dock (Safari Add to Dock, Chrome or Edge installs) a 1024 px icon, so Retina does not scale up', () => {
+    expect(manifest.icons.find(i => i.purpose !== 'maskable' && i.sizes === '1024x1024')?.src).toBe('/icons/icon-1024.png?v=2');
+    expect(indexHtml).toContain('<link rel="apple-touch-icon" sizes="1024x1024" href="/icons/icon-1024.png?v=2" />');
     expect(pngInfo(icon('/icons/icon-1024.png'))).toEqual({ width: 1024, height: 1024, colourType: 2 });
   });
 
   it('give iOS an opaque 180 px touch icon and browsers an SVG tab icon', () => {
-    expect(indexHtml).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />');
+    expect(indexHtml).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2" />');
     expect(pngInfo(icon('/icons/apple-touch-icon.png'))).toEqual({ width: 180, height: 180, colourType: 2 });
-    expect(indexHtml).toContain('<link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />');
+    expect(indexHtml).toContain('<link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=2" />');
     expect(icon('/icons/icon.svg').toString('utf8')).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   });
 });

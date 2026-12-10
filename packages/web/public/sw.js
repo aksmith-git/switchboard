@@ -89,7 +89,9 @@ self.addEventListener('fetch', event => {
     return;
   }
   // Built assets have hashed names, so a cached copy is always right.
-  event.respondWith(caches.match(req, { cacheName: SHELL }).then(hit => hit || fetch(req)));
+  // The icons are linked as /icons/x.png?v=N (so installed apps refetch a new design) but cached without the query.
+  const icon = /^\/(icons\/|favicon\.ico$)/.test(url.pathname);
+  event.respondWith(caches.match(req, { cacheName: SHELL, ignoreSearch: icon }).then(hit => hit || fetch(req)));
 });
 
 self.addEventListener('push', event => {
@@ -99,8 +101,8 @@ self.addEventListener('push', event => {
     body: data.body || '',
     tag: data.tag || undefined,
     data: { url: data.url || '/' },
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    icon: '/icons/icon-192.png?v=2',
+    badge: '/icons/icon-192.png?v=2',
   }));
 });
 

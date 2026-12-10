@@ -1,30 +1,19 @@
-// Draws the app icons (packages/web/public/icons) with no image library. The design is the chosen icon
-// (an AI-generated sketch, kept out of the repo): a hub ring linked to three node rings, white on the brand
-// terracotta. It is redrawn here as exact geometry measured from that image, so every size is crisp, centred and in
-// the brand colour (--sb-accent #d97757). Each pixel is supersampled 4 x 4 for smooth edges, and the PNGs are written
-// with node:zlib.
+// Draws the app icons (packages/web/public/icons) with no image library. The design: a hub ring linked to three node
+// rings, drawn in the brand accent (--sb-accent #d97757) on a flat near-black square. It is exact geometry (measured
+// from the original sketch), so every size is crisp and centred. Each pixel is supersampled 4 x 4 for smooth edges, and
+// the PNGs are written with node:zlib. The iOS icons are opaque RGB squares with square corners: iOS rounds them itself.
+// Flat two-tone art on black is also what iOS's dark mode wants from a web clip's icon.
 // Usage: node scripts/make-icons.ts
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
 const OUT = resolve(import.meta.dirname, '../packages/web/public/icons');
-const BG = [0xd9, 0x77, 0x57];
-const FG = [0xff, 0xff, 0xff];
-// The home-screen icons (png() below) shade the terracotta from lighter at the top left to deeper at the bottom right,
-// passing through BG at the centre. iOS gives web apps no dark-icon slot: in dark mode it splits a web clip's icon
-// into foreground and background, and on flat two-tone art (one background colour, one glyph colour) it replaces the
-// background with black. Art with a graded background fails that test, so iOS only dims it and it stays orange.
-const BG_LIGHT = [0xea, 0x93, 0x73];
-const BG_DEEP = [0xc2, 0x5d, 0x3f];
-
-/** The home-screen background at (x, y) in the 1 x 1 square: a diagonal blend from BG_LIGHT through BG to BG_DEEP. */
-function shade(x: number, y: number): number[] {
-  const t = Math.min(Math.max((x + y) / 2, 0), 1);
-  return t < 0.5
-    ? BG_LIGHT.map((c, i) => c + (BG[i] - c) * (t / 0.5))
-    : BG.map((c, i) => c + (BG_DEEP[i] - c) * ((t - 0.5) / 0.5));
-}
+/** Background: near-black (#0e0e10). Glyph: the accent (#d97757). */
+const BG = [0x0e, 0x0e, 0x10];
+const FG = [0xd9, 0x77, 0x57];
+const BG_HEX = '#0e0e10';
+const FG_HEX = '#d97757';
 
 // The motif in a 1 x 1 square, measured from the chosen image (1254 px) and made symmetric.
 const HUB = { x: 0.5, y: 0.605, R: 0.1268, r: 0.0877 };
@@ -35,10 +24,10 @@ const LINK = 0.0391;
 /** The motif's bounding box centre: it sits a little above the middle, as in the chosen image. */
 const MOTIF_CENTRE = { x: 0.5, y: (TOP.y - TOP.R + HUB.y + HUB.R) / 2 };
 
-/** Is (x, y) white? scale shrinks the motif about its centre and moves it to the middle (the maskable icon). */
+/** Is (x, y) glyph? The motif is moved to the optical middle of the square; scale < 1 also shrinks it (maskable). */
 function glyph(x0: number, y0: number, scale = 1): boolean {
-  const x = scale === 1 ? x0 : MOTIF_CENTRE.x + (x0 - 0.5) / scale;
-  const y = scale === 1 ? y0 : MOTIF_CENTRE.y + (y0 - 0.5) / scale;
+  const x = MOTIF_CENTRE.x + (x0 - 0.5) / scale;
+  const y = MOTIF_CENTRE.y + (y0 - 0.5) / scale;
   const ring = (cx: number, cy: number, R: number, r: number) => {
     const d = (x - cx) ** 2 + (y - cy) ** 2;
     return d <= R * R && d >= r * r;
@@ -69,7 +58,7 @@ function png(size: number, scale = 1): Buffer {
       let hit = 0;
       for (let sy = 0; sy < ss; sy++) for (let sx = 0; sx < ss; sx++) if (glyph((px + (sx + 0.5) / ss) / size, (py + (sy + 0.5) / ss) / size, scale)) hit++;
       const a = hit / (ss * ss);
-      const bg = shade((px + 0.5) / size, (py + 0.5) / size);
+      const bg = BG;
       for (let c = 0; c < 3; c++) raw[py * (size * 3 + 1) + 1 + px * 3 + c] = Math.round(bg[c] * (1 - a) + FG[c] * a);
     }
   }
@@ -94,19 +83,21 @@ function png(size: number, scale = 1): Buffer {
 
 /** The same motif as SVG, for the browser tab: rounded corners there, since no platform masks a favicon. */
 function svg(): string {
+  const dy = 0.5 - MOTIF_CENTRE.y;
   const f = (n: number) => +(n * 64).toFixed(2);
+  const fy = (n: number) => +((n + dy) * 64).toFixed(2);
   const ring = (cx: number, cy: number, R: number, r: number) =>
-    `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f((R + r) / 2)}" stroke-width="${f(R - r)}"/>`;
+    `<circle cx="${f(cx)}" cy="${fy(cy)}" r="${f((R + r) / 2)}" stroke-width="${f(R - r)}"/>`;
   const nodes = [TOP, { x: 0.5 - SIDE_DX, ...SIDE }, { x: 0.5 + SIDE_DX, ...SIDE }];
   const link = (n: { x: number; y: number; R: number }) => {
     const dx = HUB.x - n.x, dy = HUB.y - n.y, len = Math.hypot(dx, dy);
     const ux = dx / len, uy = dy / len;
-    return `<line x1="${f(n.x + ux * n.R)}" y1="${f(n.y + uy * n.R)}" x2="${f(HUB.x - ux * HUB.R)}" y2="${f(HUB.y - uy * HUB.R)}" stroke-width="${f(LINK)}"/>`;
+    return `<line x1="${f(n.x + ux * n.R)}" y1="${fy(n.y + uy * n.R)}" x2="${f(HUB.x - ux * HUB.R)}" y2="${fy(HUB.y - uy * HUB.R)}" stroke-width="${f(LINK)}"/>`;
   };
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">',
-    '<rect width="64" height="64" rx="14" fill="#d97757"/>',
-    '<g fill="none" stroke="#fff">',
+    `<rect width="64" height="64" rx="14" fill="${BG_HEX}"/>`,
+    `<g fill="none" stroke="${FG_HEX}">`,
     ring(HUB.x, HUB.y, HUB.R, HUB.r),
     ...nodes.map(n => ring(n.x, n.y, n.R, n.r)),
     ...nodes.map(link),
