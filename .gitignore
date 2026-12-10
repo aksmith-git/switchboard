@@ -1,0 +1,40 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+
+# Local data: the coordinator's database, uploads, logs
+*.db
+*.db-wal
+*.db-shm
+.switchboard/
+*.log
+logs/
+
+# Configs and secrets (configs live in ~/.switchboard/; only the examples are tracked)
+config/*.json
+!config/*.example.json
+*.local.json
+.env
+.env.*
+*.pem
+*.key
+*.bundle
+
+# Private notes, never published: machine notes for Claude, plans, specs, the denylist
+CLAUDE.local.md
+.private/
+.claude/
+
+# The companion cat's model is not part of the repo (README, "The companion"): supply your own
+packages/web/public/companion/*.glb
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp

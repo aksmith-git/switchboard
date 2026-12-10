@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in Switchboard does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Before you paste anything, redact your hostnames, tailnet name, Tailscale IPs,
+        logins, user names, project paths and tokens.** Never paste a config file, a token or real Claude output.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+  - type: input
+    id: hub
+    attributes:
+      label: Hub OS
+      placeholder: e.g. macOS 26.1, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: OS of the machine the problem is on (if not the hub)
+      placeholder: e.g. Windows 11, macOS 26.1
+  - type: input
+    id: client
+    attributes:
+      label: Device and browser
+      placeholder: e.g. iPhone home-screen app, iOS 26; Chrome 140 on a laptop
+  - type: input
+    id: versions
+    attributes:
+      label: Node and Claude Code versions
+      placeholder: node --version, claude --version
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `node scripts/setup.ts doctor` (redacted)
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines (redacted)
+      render: text

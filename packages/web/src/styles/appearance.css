@@ -1,0 +1,50 @@
+/* Density and text size (plan 7 P9, appearance.ts): every row height and type size the app draws with, multiplied by
+   --sb-row-scale and --sb-text-scale, which Settings sets on <html>. Loaded after the other sheets, it restates their
+   :root sizes (shell.css, conversation.css, pages.css, base.css and the tokens' type sizes) with the scales applied;
+   at Compact and M both are 1, so the sizes are exactly those. Under a fine pointer Comfortable makes rows 25 % taller;
+   on touch rows stay at least 44 px and Comfortable adds 8 px. Change a base size there and here together. */
+
+:root {
+  --sb-row-scale: 1;
+  --sb-text-scale: 1;
+  /* 0 at Compact, 1 at Comfortable: the touch rows' extra height in 8 px steps. */
+  --sb-row-extra: calc((var(--sb-row-scale) - 1) * 4);
+
+  --sb-fs-caption: calc(11px * var(--sb-text-scale));
+  --sb-fs-meta: calc(12px * var(--sb-text-scale));
+  --sb-fs-code: calc(13px * var(--sb-text-scale));
+  font-size: calc(15px * var(--sb-text-scale));
+
+  --tab-h: calc(44px + 8px * var(--sb-row-extra));
+  --crumb-h: calc(30px + 6px * var(--sb-row-extra));
+  --view-h: calc(36px + 6px * var(--sb-row-extra));
+  --link-h: calc(44px + 8px * var(--sb-row-extra));
+  --row-thread: calc(44px + 8px * var(--sb-row-extra));
+  --row-task: calc(40px + 8px * var(--sb-row-extra));
+  --tool-row-h: calc(44px + 8px * var(--sb-row-extra));
+  --tab-fs: calc(13px * var(--sb-text-scale));
+  --tree-fs: calc(15px * var(--sb-text-scale));
+  --task-fs: calc(14px * var(--sb-text-scale));
+  --msg-fs: calc(15px * var(--sb-text-scale));
+  --set-fs: calc(15px * var(--sb-text-scale));
+}
+@media (pointer: fine) {
+  :root {
+    font-size: calc(13px * var(--sb-text-scale));
+    --tab-h: calc(35px * var(--sb-row-scale));
+    --crumb-h: calc(26px * var(--sb-row-scale));
+    --view-h: calc(24px * var(--sb-row-scale));
+    --link-h: calc(26px * var(--sb-row-scale));
+    --row-thread: calc(26px * var(--sb-row-scale));
+    --row-task: calc(24px * var(--sb-row-scale));
+    --tool-row-h: calc(30px * var(--sb-row-scale));
+    --tab-fs: calc(12px * var(--sb-text-scale));
+    --tree-fs: calc(13px * var(--sb-text-scale));
+    --task-fs: calc(13px * var(--sb-text-scale));
+    --msg-fs: calc(14px * var(--sb-text-scale));
+    --set-fs: calc(13px * var(--sb-text-scale));
+  }
+  /* The rows drawn at a fixed 26 px under a fine pointer. */
+  .qp-row, .menu-item { min-height: calc(26px * var(--sb-row-scale)); }
+  .qp-row:not(.pp-row) { height: calc(26px * var(--sb-row-scale)); }
+}

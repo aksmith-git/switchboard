@@ -1,0 +1,175 @@
+import { z } from 'zod';
+
+/**
+ * Bumped whenever a runner message changes shape; runner and coordinator must match.
+ * 2 (plan 7): `effort` on spawn; health gains `projectDetails` and `stats`.
+ */
+export const PROTOCOL_VERSION = 2;
+
+const MB = 1024 * 1024;
+/** Attachments sent to Claude as content blocks (the coordinator's attachmentKind): an image up to 5 MB, a PDF up to 20 MB. */
+export const INLINE_IMAGE_MAX = 5 * MB;
+export const INLINE_PDF_MAX = 20 * MB;
+/** At most this much of one message's files goes inline; the rest are only saved (so the largest PDF still fits alone). */
+export const INLINE_MESSAGE_MAX = INLINE_PDF_MAX;
+/** The longest line the coordinator sends to Claude: a message's inline files in base64, and 4 MB for its text and JSON. */
+export const MAX_SEND_LINE = Math.ceil(INLINE_MESSAGE_MAX / 3) * 4 + 4 * MB;
+/** The largest WebSocket message on the runner link, both ways: a send of MAX_SEND_LINE with its envelope. */
+export const LINK_MAX_PAYLOAD = MAX_SEND_LINE + MB;
+
+const RequestId = z.string().min(1).max(64);
+export const ProjectName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+const Uuid = z.uuid();
+export const ModelAlias = z.string().regex(/^[a-z0-9][a-z0-9.\-[\]]{0,39}$/);
+/** Claude Code's `--effort` levels (2.1.339). */
+export const EffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+export type Effort = z.infer<typeof EffortSchema>;
+
+export const HelloRequest = z.strictObject({
+  id: RequestId, op: z.literal('hello'), protocolVersion: z.number().int(),
+});
+
+/** Where a Claude process reaches Switchboard's MCP server, and the bearer token that names the process there. */
+export const McpAccess = z.strictObject({ url: z.url(), token: z.string().min(32).max(256) });
+
+export const SpawnTaskRequest = z.strictObject({
+  id: RequestId, op: z.literal('spawn'), kind: z.literal('task'),
+  project: ProjectName,
+  mode: z.enum(['auto', 'bypass']),
+  resumeSessionId: Uuid.optional(),
+  fork: z.boolean().optional(),
+  model: ModelAlias.optional(),
+  effort: EffortSchema.optional(),
+  /** The task's own Switchboard MCP server (rename_task, rename_thread); only to a runner with the task-mcp feature. */
+  mcp: McpAccess.optional(),
+});
+
+export const SpawnRouterRequest = z.strictObject({
+  id: RequestId, op: z.literal('spawn'), kind: z.literal('router'),
+  routerId: z.string().regex(/^[a-z0-9-]{1,64}$/),
+  systemPrompt: z.string().min(1).max(50_000),
+  mcp: McpAccess,
+  resumeSessionId: Uuid.optional(),
+  model: ModelAlias.optional(),
+  effort: EffortSchema.optional(),
+});
+
+export const SendRequest = z.strictObject({
+  id: RequestId, op: z.literal('send'), procId: Uuid, line: z.string().min(2).max(MAX_SEND_LINE),
+});
+export const AttachRequest = z.strictObject({
+  id: RequestId, op: z.literal('attach'), procId: Uuid, fromSeq: z.number().int().min(1),
+});
+export const KillRequest = z.strictObject({
+  id: RequestId, op: z.literal('kill'), procId: Uuid, graceMs: z.number().int().min(0).max(60_000).optional(),
+});
+export const ListRequest = z.strictObject({ id: RequestId, op: z.literal('list') });
+export const ListSessionsRequest = z.strictObject({ id: RequestId, op: z.literal('listSessions'), project: ProjectName });
+export const ReadSessionRequest = z.strictObject({
+  id: RequestId, op: z.literal('readSession'), project: ProjectName, sessionId: Uuid,
+  limit: z.number().int().min(1).max(500).optional(),
+});
+
+/** The most of a thread's first message a title request carries. */
+export const TITLE_TEXT_MAX = 4000;
+/**
+ * A short title for a thread from its first message: one Claude turn with no tools, no MCP servers and no settings, so
+ * only this text reaches the model. Only runners whose hello lists the 'title' feature take it.
+ */
+export const TitleRequest = z.strictObject({
+  id: RequestId, op: z.literal('title'), text: z.string().min(1).max(TITLE_TEXT_MAX), model: ModelAlias.optional(),
+});
+
+export const RunnerRequest = z.union([
+  HelloRequest, SpawnTaskRequest, SpawnRouterRequest, SendRequest, AttachRequest, KillRequest,
+  ListRequest, ListSessionsRequest, ReadSessionRequest, TitleRequest,
+]);
+export type RunnerRequest = z.infer<typeof RunnerRequest>;
+export type SpawnTaskRequest = z.infer<typeof SpawnTaskRequest>;
+export type SpawnRouterRequest = z.infer<typeof SpawnRouterRequest>;
+
+export type ErrorCode =
+  | 'bad_request' | 'not_hello' | 'version_mismatch' | 'unknown_project' | 'unknown_proc' | 'proc_exited'
+  | 'router_not_enabled' | 'claude_not_found' | 'bad_line' | 'unknown_session' | 'internal';
+
+export interface ReplyOk { t: 'reply'; id: string; ok: true; result: unknown }
+export interface ReplyErr { t: 'reply'; id: string; ok: false; error: { code: ErrorCode; message: string } }
+/** One stdout line of a claude process; seq starts at 1 and has no gaps. */
+export interface OutEvent { t: 'out'; procId: string; seq: number; line: string }
+export interface ExitEvent { t: 'exit'; procId: string; code: number | null; signal: string | null; stderrTail: string }
+/** The session id Claude itself reported (first line carrying one). */
+export interface SessionEvent { t: 'session'; procId: string; sessionId: string }
+export type RunnerMessage = ReplyOk | ReplyErr | OutEvent | ExitEvent | SessionEvent;
+
+export type ProcKind = 'task' | 'router';
+export type ProcMode = 'auto' | 'bypass' | 'dontAsk';
+export type ProcState = 'running' | 'exited' | 'lost';
+
+export interface ProcInfo {
+  procId: string;
+  kind: ProcKind;
+  project: string | null;
+  routerId: string | null;
+  mode: ProcMode;
+  sessionId: string;
+  pid: number | null;
+  startedAt: string;
+  endedAt: string | null;
+  state: ProcState;
+  exitCode: number | null;
+  lastSeq: number;
+}
+
+export interface HelloResult { protocolVersion: number; runnerVersion: string; machine: string; features?: string[] }
+/** PUT /uploads's answer: the path inside the project, the size, and the line count of a text file (null otherwise). */
+export interface UploadWritten { path: string; size: number; lines: number | null }
+export interface SpawnResult { procId: string; sessionId: string }
+/** A title request's answer: Claude's reply as it came (trimmed and clipped; the coordinator cleans it). */
+export interface TitleResult { title: string }
+export interface AttachResult { lastSeq: number; state: ProcState }
+
+export interface SessionSummary {
+  sessionId: string;
+  title: string;
+  lastPrompt: string | null;
+  lastActivity: string;
+  sizeBytes: number;
+}
+export interface SessionMessage { role: 'user' | 'assistant'; text: string; timestamp: string | null }
+
+/** A project on a machine: its name, its folder as configured or found, and the tag of the root it was found in. */
+export interface ProjectDetail {
+  name: string;
+  path: string;
+  /** The `projectRoots` tag it was found under; null for an explicit `projects` entry. */
+  root: string | null;
+}
+
+/** The machine's load, sampled when /health is answered. */
+export interface RunnerStats {
+  /** Percent of all cores busy since the previous sample (0–100), or null before there are two samples. */
+  cpu: number | null;
+  /** Bytes. */
+  memUsed: number;
+  memTotal: number;
+  /** The machine's uptime in seconds. */
+  uptime: number;
+  /** Task processes running on this runner (alive, idle ones included; routers not counted). */
+  busy: number;
+}
+
+export interface HealthInfo {
+  machine: string;
+  hostname: string;
+  os: string;
+  runnerVersion: string;
+  protocolVersion: number;
+  claude: { path: string; version: string } | null;
+  signedIn: boolean | null;
+  /** The project names (same order as projectDetails). */
+  projects: string[];
+  projectDetails: ProjectDetail[];
+  busy: number;
+  routerCapable: boolean;
+  stats: RunnerStats;
+}

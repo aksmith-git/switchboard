@@ -1,0 +1,507 @@
+/* Direction B's frame (HANDOFF-B §4, §5): the shell grid, top bars, tab strips, breadcrumb, status bar, activity rail,
+   sidebar views, the tree, the drawer, the ⋯ menu and the sheet. App sets the grid's areas, columns and rows from
+   panes.ts; each pane sits in the area named after it. Sizes are touch / pointer (D8): 44 px targets on touch, compact
+   rows only under a fine pointer. */
+
+:root {
+  --bar-h: 52px;
+  --tab-h: 44px;
+  --crumb-h: 30px;
+  --status-h: 44px;
+  --view-h: 36px;
+  --link-h: 44px;
+  --row-thread: 44px;
+  --row-task: 40px;
+  --task-indent: 34px;
+  --tab-fs: 13px;
+  --tree-fs: 15px;
+  --task-fs: 14px;
+}
+@media (pointer: fine) {
+  :root {
+    --bar-h: 40px;
+    --tab-h: 35px;
+    --crumb-h: 26px;
+    --status-h: 24px;
+    --view-h: 24px;
+    --link-h: 26px;
+    --row-thread: 26px;
+    --row-task: 24px;
+    --task-indent: 28px;
+    --tab-fs: 12px;
+    --tree-fs: 13px;
+    --task-fs: 13px;
+  }
+}
+
+/* ---- The shell ----
+   The home-screen rules (spec section 8): the document never scrolls, only the panes do; the pinned .shell is opaque
+   in theme-color (--sb-bg), because iOS 26 samples the fixed element at the top edge to colour the status bar; the top
+   inset comes only from --top-inset (shell.ts). The status bar ignores the bottom inset and reaches the bottom
+   edge on every device; the home indicator may sit over it. */
+.shell {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  padding: var(--top-inset) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--sb-bg);
+}
+.pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--sb-bg);
+}
+.pane-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.tabpanel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pane-banner { padding: 8px 16px; font-size: var(--sb-fs-meta); border-bottom: 1px solid var(--sb-border); flex: none; }
+.pane-banner.tone-danger { background: var(--sb-err-bg); color: var(--sb-err); }
+.pane-banner.tone-warn, .pane-banner.tone-needs { background: var(--sb-warn-bg); color: var(--sb-warn); }
+.pane-banner.tone-muted, .pane-banner.tone-ok, .pane-banner.tone-busy { background: var(--sb-bg-side); color: var(--sb-fg-body); }
+.pane-note { padding: 16px; color: var(--sb-fg-muted); }
+
+/* Medium and Desktop: hairlines between the columns. Wide: one between the halves only when there is no physical
+   fold between them (a book-pose fold sets the gap instead). */
+.layout-medium .pane-side { border-right: 1px solid var(--sb-border); }
+.layout-desktop .pane-rail { border-right: 1px solid var(--sb-border); background: var(--sb-bg-side); }
+.layout-desktop .pane-router { border-right: 1px solid var(--sb-border); }
+.layout-wide:not(.folded) :is(.pane-task, .pane-empty, .pane-page) { border-left: 1px solid var(--sb-border); }
+
+.main-empty, .group-empty {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px;
+  color: var(--sb-fg-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.group-empty p { max-width: 280px; }
+
+/* ---- Top bars ---- */
+
+.topbar {
+  height: var(--bar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  background: var(--sb-bg);
+}
+.topbar-brand {
+  flex: 0 1 auto; min-width: 0; min-height: var(--tap); margin-right: auto;
+  display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px;
+  border: 0; border-radius: var(--sb-radius); background: transparent;
+  font-size: var(--sb-fs-title); font-weight: 600; color: var(--sb-fg);
+}
+/* "‹ Threads" (plan 7, P7): the way back says where it goes. */
+.back-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 2px;
+  min-width: var(--tap); height: var(--tap); padding: 0 8px 0 4px;
+  border: 0; border-radius: var(--sb-radius); background: transparent;
+  color: var(--sb-fg); font-size: var(--sb-fs-meta);
+}
+@media (hover: hover) and (pointer: fine) { .back-btn:hover, .topbar-brand:hover { background: var(--sb-bg-hover); } }
+.brand-mark { flex: none; display: block; }
+.topbar-title { flex: 1; min-width: 0; padding-left: 4px; }
+.topbar-title.no-lead { padding-left: 12px; }
+.topbar-title h1 {
+  font-size: var(--sb-fs-title); font-weight: 600; line-height: 1.3; color: var(--sb-fg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.topbar-subline { font-size: var(--sb-fs-meta); line-height: 1.4; color: var(--sb-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-busy { display: inline-flex; align-items: center; gap: 6px; }
+.topbar .icon-btn, .tabstrip .icon-btn { color: var(--sb-fg-muted); }
+.topbar .icon-btn:first-child { color: var(--sb-fg); }
+@media (pointer: fine) { .topbar-title h1 { font-size: 14px; } }
+@media (pointer: fine) { .icon-btn.sm { width: 26px; height: 26px; } }
+
+/* ---- Tab strip ---- */
+
+.tabstrip {
+  /* The tabs are --tab-h tall; the hairline under them is extra. */
+  height: calc(var(--tab-h) + 1px);
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  background: var(--sb-tab-idle);
+  border-bottom: 1px solid var(--sb-border);
+}
+.tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative;
+  flex: none;
+  max-width: 240px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid var(--sb-border);
+  background: var(--sb-tab-idle);
+  color: var(--sb-fg-muted);
+  font-size: var(--tab-fs);
+  white-space: nowrap;
+}
+.tab[aria-selected="true"] { background: var(--sb-tab-active); color: var(--sb-fg); box-shadow: inset 0 -2px 0 var(--sb-accent); }
+.tab-icon { flex: none; color: var(--sb-fg-muted); }
+.tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab .badge-bypass { text-transform: uppercase; font-size: 10px; letter-spacing: .04em; padding: 0 5px; }
+.tab-close { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover { color: var(--sb-fg); }
+  .tab-close {
+    display: inline-grid; place-items: center; flex: none;
+    width: 18px; height: 18px; margin-right: -6px;
+    border-radius: var(--sb-radius);
+    color: var(--sb-fg-muted);
+    visibility: hidden;
+  }
+  .tab:hover .tab-close, .tab[aria-selected="true"] .tab-close { visibility: visible; }
+  .tab-close:hover { background: var(--sb-bg-hover); color: var(--sb-fg); }
+}
+.tabstrip > .icon-btn { height: 100%; width: var(--tab-h); min-width: var(--tab-h); }
+
+/* Short (height < 450): the top bar folds into the tab strip (D14). */
+.ws-head { flex: none; display: flex; flex-direction: column; background: var(--sb-bg); }
+
+/* ---- Breadcrumb ---- */
+
+.breadcrumb {
+  height: var(--crumb-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  font-size: var(--sb-fs-meta);
+  color: var(--sb-fg-muted);
+}
+.crumbs { flex: 1; min-width: 0; display: flex; gap: 6px; white-space: nowrap; overflow: hidden; }
+.crumb-sep { color: var(--sb-fg-faint); }
+/* The machine and project filter the tree (plan 7, P7). On touch the hit area grows past the 30 px line. */
+.crumb-link {
+  position: relative; flex: none;
+  padding: 0; border: 0; background: none;
+  font: inherit; color: inherit;
+  text-decoration: underline; text-decoration-color: var(--sb-border-strong); text-underline-offset: 3px;
+}
+.crumb-link:hover { color: var(--sb-fg); text-decoration-color: currentColor; }
+@media (pointer: coarse) { .crumb-link::after { content: ''; position: absolute; inset: -8px -4px; } }
+.crumb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.breadcrumb .state-label { font-size: var(--sb-fs-meta); }
+
+/* ---- Glyphs (glyphs.ts) ---- */
+
+.glyph { flex: none; width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.glyph-dot > span, .glyph-ring > span { width: 8px; height: 8px; border-radius: 50%; }
+.glyph-dot > span { background: currentColor; }
+.glyph-ring > span { border: 1.5px solid currentColor; }
+.glyph-track { stroke: var(--sb-border-strong); }
+.glyph-spin { animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .glyph-spin, .spinner { animation: none; } }
+.glyph-muted { color: var(--sb-fg-muted); }
+.glyph-faint { color: var(--sb-fg-faint); }
+.glyph-accent { color: var(--sb-accent); }
+.glyph-warn { color: var(--sb-warn); }
+.glyph-dot.glyph-warn, .mglyph-dot.glyph-warn { color: var(--sb-warn-line); }
+.glyph-ok { color: var(--sb-ok); }
+.glyph-err { color: var(--sb-err); }
+.mglyph { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.mglyph-dot { background: currentColor; }
+.mglyph-ring { border: 1.5px solid currentColor; }
+.text-muted { color: var(--sb-fg-muted); }
+.text-warn { color: var(--sb-warn); }
+.text-ok { color: var(--sb-ok); }
+.text-err { color: var(--sb-err); }
+.text-accent-glyph { color: var(--sb-accent); }
+.state-label { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.pill-count {
+  flex: none;
+  font-family: var(--sb-font-mono); font-size: 11px; font-weight: 600; line-height: 17px; letter-spacing: 0;
+  padding: 0 6px; border-radius: 999px;
+  background: var(--sb-warn-bg); color: var(--sb-warn);
+}
+.mono { font-family: var(--sb-font-mono); }
+
+/* ---- Status bar ---- */
+
+.statusbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  /* The items are --status-h tall; the hairline above them is extra. */
+  height: calc(var(--status-h) + 1px);
+  background: var(--sb-status-bg);
+  border-top: 1px solid var(--sb-border);
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: var(--sb-fs-meta);
+}
+.pane:is(.pane-status, .pane-status-left, .pane-status-right) { background: var(--sb-status-bg); }
+@media (pointer: fine) { .statusbar { font-size: 11.5px; } }
+.short { --status-h: 32px; }
+@media (pointer: fine) { .short { --status-h: 24px; } }
+/* While the on-screen keyboard is up the status bar would sit under it; the composer takes the bottom instead. */
+[data-keyboard] .statusbar { display: none; }
+.sb-item {
+  flex: none;
+  height: var(--status-h);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--sb-fg-body);
+  font-size: inherit;
+}
+.sb-conn.sb-offline { background: var(--sb-warn-bg); color: var(--sb-warn); font-weight: 600; }
+.sb-machines { display: inline-flex; padding: 0 4px; min-width: 0; }
+.sb-machines.dim { opacity: .7; }
+.sb-machine { padding: 0 5px; }
+.sb-spacer { flex: 1; }
+.sb-bell { padding: 0 8px; gap: 5px; }
+/* The bell and its count in warn when something needs the user (png/02, png/05); .sb-item's colour would win otherwise. */
+.sb-bell.text-warn { color: var(--sb-warn); }
+.sb-usage { padding: 0 10px 0 6px; gap: 5px; }
+@media (hover: hover) and (pointer: fine) { .sb-item:hover { background: var(--sb-bg-hover); } }
+
+/* ---- Activity rail ---- */
+
+.rail { height: 100%; display: flex; flex-direction: column; align-items: center; padding-top: 6px; }
+.rail-brand { height: 40px; width: 40px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--sb-radius); background: transparent; }
+.rail-btn.here { color: var(--sb-fg); }
+.rail-btn {
+  width: 48px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; background: transparent;
+  color: var(--sb-fg-faint);
+}
+.rail-btn.on { color: var(--sb-fg); box-shadow: inset 2px 0 0 var(--sb-accent); }
+@media (pointer: coarse) { .rail-btn { height: 48px; } }
+@media (hover: hover) and (pointer: fine) { .rail-btn:hover { color: var(--sb-fg); } }
+.rail-spacer { flex: 1; }
+
+/* ---- Sidebar views ---- */
+
+.sidebar { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--sb-bg-side); }
+.layout-desktop .pane-side { border-right: 1px solid var(--sb-border); background: var(--sb-bg-side); }
+.sidebar-head {
+  height: 35px; flex: none;
+  display: flex; align-items: center; gap: 2px;
+  padding: 0 8px 0 14px;
+  font-size: var(--sb-fs-caption); font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--sb-fg-muted);
+}
+.sidebar-head > span { flex: 1; }
+@media (pointer: coarse) { .sidebar-head { height: 48px; } }
+.sidebar-foot { flex: none; display: flex; flex-direction: column; }
+.sidebar-sessions { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px; display: flex; flex-direction: column; gap: 12px; }
+.sideview { flex: none; display: flex; flex-direction: column; min-height: 0; }
+.sideview.grow { flex: 1 1 auto; }
+.sideview.grow > .sideview-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sideview[data-view="needs"] > .sideview-body { max-height: 30vh; overflow-y: auto; }
+.sideview-h { margin: 0; font: inherit; }
+.sideview-head {
+  width: 100%;
+  height: var(--view-h);
+  display: flex; align-items: center; gap: 4px;
+  padding: 0 8px;
+  border: 0; border-top: 1px solid var(--sb-border);
+  background: transparent;
+  font-size: var(--sb-fs-caption); font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--sb-fg-body);
+  text-align: left;
+}
+.sideview-head svg { flex: none; color: var(--sb-fg-muted); }
+.sideview-title { flex: 1; min-width: 0; }
+.sideview-meta { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--sb-fg-faint); }
+/* The header row: the toggle takes the free space, then any actions (the THREADS view's sort and group menus). */
+.sideview-bar { display: flex; align-items: center; border-top: 1px solid var(--sb-border); }
+.sideview-bar .sideview-h { flex: 1; min-width: 0; }
+.sideview-bar .sideview-head { border-top: 0; }
+.sideview-actions { flex: none; display: flex; align-items: center; padding-right: 4px; }
+.sideview-actions .icon-btn { color: var(--sb-fg-muted); }
+@media (pointer: fine) { .sideview-actions .icon-btn.sm { width: 22px; height: 22px; } }
+.view-link { height: var(--link-h); }
+.view-link .sideview-meta { color: var(--sb-fg-muted); }
+
+/* The threads tree as a screen (Compact home, Medium sidebar, Wide left half and drawer). */
+.threads-screen { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--sb-bg); }
+.threads-views { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.threads-foot { flex: none; display: flex; flex-direction: column; }
+
+/* ---- Tree ---- */
+
+.tree { padding: 4px 0; }
+.layout-desktop .tree { padding: 0 0 4px; }
+.tree-row { display: flex; align-items: center; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.tree-thread { height: var(--row-thread); gap: 6px; padding: 0 12px 0 8px; font-size: var(--tree-fs); color: var(--sb-fg); }
+.tree-thread.open .tree-title { font-weight: 600; }
+.tree-task { height: var(--row-task); gap: 8px; padding: 0 12px 0 var(--task-indent); font-size: var(--task-fs); color: var(--sb-fg-body); }
+/* The chevron toggles in place; on touch its hit area is wider than the 14 px drawing. */
+.tree-twisty { flex: none; width: 14px; height: 100%; display: inline-flex; align-items: center; justify-content: center; color: var(--sb-fg-muted); }
+@media (pointer: coarse) { .tree-twisty { width: 30px; margin: 0 -8px; } }
+.tree-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-machine { flex: none; font-size: 11.5px; color: var(--sb-fg-faint); }
+.tree-latest { flex: none; display: inline-flex; }
+.tree-row.selected { background: var(--sb-bg-hover); }
+/* Faint text passes 4.5:1 on the bg, side and raised surfaces only (HANDOFF-B §8). On --sb-bg-hover (a selected or
+   hovered row) and --sb-bg-inset it falls to 4.2 to 4.3:1 in dark, so there it steps up to muted. The same rule
+   follows each of those rows in conversation.css and pages.css. */
+.tree-row.selected .tree-machine { color: var(--sb-fg-muted); }
+@media (hover: hover) and (pointer: fine) { .tree-row:not(.selected):hover { background: color-mix(in srgb, var(--sb-bg-hover) 55%, transparent); } }
+.tree-empty { padding: 12px 16px; color: var(--sb-fg-muted); font-size: 13px; }
+/* A long press opens the row's menu (plan 7): no iOS callout or text selection under the finger. */
+.tree-row { -webkit-touch-callout: none; touch-action: manipulation; }
+/* Plan 7's sections: Pinned and Archived are captions like the view headers; groups keep the name as typed. A thread
+   in a section, and its tasks, sit one step in. */
+:root { --nest: 18px; }
+@media (pointer: fine) { :root { --nest: 14px; } }
+.tree-section { height: var(--row-thread); gap: 6px; padding: 0 12px 0 8px; font-size: var(--task-fs); font-weight: 600; color: var(--sb-fg-body); }
+.tree-section-pinned, .tree-section-archived {
+  font-size: var(--sb-fs-caption); letter-spacing: .06em; text-transform: uppercase; color: var(--sb-fg-muted);
+}
+.tree-section-meta { flex: none; font-size: 11.5px; font-weight: 400; color: var(--sb-fg-faint); }
+.tree-thread.nested { padding-left: calc(8px + var(--nest)); }
+.tree-task.nested { padding-left: calc(var(--task-indent) + var(--nest)); }
+.tree-pin { flex: none; color: var(--sb-fg-muted); }
+.tree-rename.input { flex: 1; min-width: 0; height: calc(var(--row-thread) - 6px); padding: 0 6px; font-size: var(--tree-fs); }
+/* The breadcrumb's filter, a chip on top of the tree; × clears it. */
+.tree-filter {
+  display: flex; align-items: center; gap: 6px;
+  margin: 6px 8px 2px; padding: 0 2px 0 8px;
+  min-height: 28px;
+  border: 1px solid var(--sb-border-strong); border-radius: var(--sb-radius);
+  background: var(--sb-bg-raised);
+  font-size: var(--sb-fs-meta); color: var(--sb-fg-body);
+}
+.tree-filter > svg { flex: none; color: var(--sb-fg-muted); }
+.tree-filter-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-filter-label .mono { color: var(--sb-fg); }
+
+/* ---- Needs you: conversation.css ---- */
+
+/* ---- Companion (the WP5 slot) ---- */
+
+/* The cat's own layout is in src/companion/companion.css; the slot only places it. */
+/* The sidebar view: a large cat, centred, with its caption and the Give a treat button under it. */
+.companion-slot.companion-view { padding: 4px 16px 14px; }
+.companion-slot.companion-view .companion { flex-direction: column; gap: var(--sb-space-2); }
+.companion-slot.companion-view .companion-text { align-items: center; text-align: center; width: 100%; }
+.companion-slot.companion-view .companion-feed { margin-top: var(--sb-space-1); }
+/* Wide's empty task group: the same stacked layout, a little larger. */
+.companion-slot.companion-group { display: flex; justify-content: center; }
+.companion-slot.companion-group .companion { flex-direction: column; gap: var(--sb-space-2); }
+.companion-slot.companion-group .companion-text { align-items: center; text-align: center; }
+
+/* ---- Drawer (Wide) ---- */
+
+.pane.drawer {
+  position: fixed;
+  top: 0; bottom: 0; left: 0;
+  width: min(320px, 85vw);
+  z-index: 30;
+  padding-top: var(--top-inset);
+  padding-left: env(safe-area-inset-left);
+  transform: translateX(-105%);
+  transition: transform 140ms ease-out;
+  box-shadow: 4px 0 24px var(--sb-shadow);
+}
+.pane.drawer.open { transform: none; }
+.drawer-backdrop { position: fixed; inset: 0; z-index: 25; background: #0006; }
+@media (prefers-reduced-motion: reduce) { .pane.drawer { transition: none; } }
+
+/* ---- ⋯ menu ---- */
+
+.menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 210px;
+  max-width: calc(100vw - 16px);
+  /* A long submenu on a landscape phone scrolls instead of running off the screen. */
+  max-height: calc(100dvh - 8px);
+  overflow-y: auto;
+  padding: 4px 0;
+  background: var(--sb-bg-raised);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-radius-lg);
+  box-shadow: 0 6px 20px var(--sb-shadow);
+}
+.menu-item {
+  display: flex; align-items: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 0; background: transparent;
+  color: var(--sb-fg);
+  text-align: left;
+}
+@media (pointer: fine) { .menu-item { min-height: 26px; } }
+.menu-item.text-err { color: var(--sb-err); }
+.menu-item:focus, .menu-item:hover { background: var(--sb-bg-hover); outline: none; }
+/* The highlight alone is about 1.2:1 against the menu; from the keyboard the item gets the 2 px ring too (§8). */
+.menu-item:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: -2px; }
+.menu-group { border-top: 1px solid var(--sb-border); }
+.menu-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-hint { flex: none; margin-left: 16px; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+.menu-more { flex: none; margin-left: 8px; color: var(--sb-fg-muted); }
+/* A submenu opens in place of its menu: the Back row names it. */
+.menu-back { font-weight: 600; border-bottom: 1px solid var(--sb-border); }
+.menu-note { padding: 4px 14px 6px; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+.menu-heading {
+  padding: 6px 14px 2px;
+  font-size: var(--sb-fs-caption); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sb-fg-muted);
+}
+
+/* ---- Sheet (/needs) and toast ---- */
+
+.sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: #0006; display: flex; align-items: flex-end; justify-content: center; }
+/* On Wide the sheet stays in the right half, off the fold. */
+.layout-wide .sheet-backdrop { justify-content: flex-end; }
+.layout-wide .sheet { width: 50%; }
+.sheet {
+  width: min(560px, 100%);
+  max-height: 70%;
+  display: flex; flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--sb-bg-raised);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-lg) var(--sb-radius-lg) 0 0;
+  outline: none;
+}
+.sheet-head { flex: none; display: flex; align-items: center; padding: 4px 4px 4px 16px; border-bottom: 1px solid var(--sb-border); }
+.sheet-title { flex: 1; font-size: var(--sb-fs-title); font-weight: 600; color: var(--sb-fg); }
+.sheet-body { overflow-y: auto; padding: 4px 0; }
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--status-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 70;
+  max-width: min(480px, 90vw);
+  padding: 8px 14px;
+  border: 1px solid var(--sb-err);
+  border-radius: var(--sb-radius-lg);
+  background: var(--sb-err-bg);
+  color: var(--sb-err);
+  font-size: 13px;
+}
+/* A confirmation ("Link copied"), not an error. */
+.toast.toast-info { border-color: var(--sb-border-strong); background: var(--sb-bg-raised); color: var(--sb-fg); }
+
+/* A task row's running subagents (SubagentBadge): a small spinner and the count. */
+.agents-badge { flex: none; display: inline-flex; align-items: center; gap: 3px; font-family: var(--sb-font-mono); font-size: 11px; font-weight: 600; color: var(--sb-fg-muted); }
+.agents-badge .glyph { width: 11px; height: 11px; }
+.agents-badge svg { width: 11px; height: 11px; }

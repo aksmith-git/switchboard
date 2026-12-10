@@ -1,0 +1,148 @@
+/* Plan 7 WP3, in direction B's style (HANDOFF-B §5): the composer's model and effort pill and its menu, the project
+   chip and picker (a popover, or a full-height sheet on the phone) with the inline @pc/ list, the command palette's
+   groups, and the new Settings rows. Sizes are touch / pointer (D8): 44 px hit areas on touch, compact only under a
+   fine pointer. */
+
+/* ---- The model and effort pill: "Sonnet · high ⌄", a quiet button before Send ---- */
+
+.model-pill {
+  flex: none; height: var(--hit); padding: 0 2px;
+  display: inline-flex; align-items: center;
+  border: 0; background: transparent; color: var(--sb-fg-muted);
+}
+.pill-face {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: var(--chip-face); padding: 0 6px 0 8px;
+  border-radius: var(--sb-radius);
+  font-size: 12.5px; white-space: nowrap;
+}
+.pill-face svg { flex: none; }
+.model-pill.set { color: var(--sb-fg-body); }
+.model-pill:focus-visible { outline: 0; }
+.model-pill:focus-visible .pill-face { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+.model-pill[aria-expanded="true"] .pill-face { background: var(--sb-bg-hover); color: var(--sb-fg); }
+@media (hover: hover) and (pointer: fine) { .model-pill:hover .pill-face { background: var(--sb-bg-hover); } }
+/* The three labels, measured off screen so the pill shows the widest that fits. */
+.pill-measure { position: absolute; left: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; display: flex; }
+
+/* Its menu: two radio groups under 11 px uppercase headings, as the sidebar views label theirs. */
+.model-menu { max-height: calc(100vh - 80px); overflow-y: auto; }
+.menu-heading, .menu-caption {
+  padding: 8px 14px 2px;
+  font-size: var(--sb-fs-caption); font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--sb-fg-muted);
+}
+.menu-caption { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: var(--sb-fs-meta); padding: 6px 14px 2px; }
+.menu-note { padding: 4px 14px 6px 32px; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+
+/* ---- The machine chips: "@pc · plum-line-app" once a project is picked ---- */
+
+.composer-chips { flex: none; }
+.chip-project .chip-face { max-width: 11em; }
+/* A phone's row holds the chips, the paperclip, the pill and Send: slimmer chip faces, and a picked project cut sooner. */
+@media (max-width: 599px) {
+  .composer-chips .chip-face { padding: 0 6px; }
+  .composer-chips .chip-bypass .chip-face { padding: 0 8px; }
+  .chip-project .chip-face { max-width: 7em; }
+}
+.chip-project .chip-face { display: block; line-height: calc(var(--chip-face) - 2px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- The project picker ---- */
+
+.pp-backdrop { position: fixed; inset: 0; z-index: 55; }
+.pp-popover { position: fixed; width: min(360px, calc(100vw - 16px)); max-height: min(60vh, 440px); }
+.pp-sheet {
+  position: fixed; inset: 0; z-index: 55;
+  display: flex; flex-direction: column;
+  padding: var(--top-inset) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--sb-bg-raised);
+}
+.pp-sheet-head { flex: none; display: flex; align-items: center; height: var(--bar-h); padding: 0 4px 0 16px; background: var(--sb-bg); }
+.pp-sheet-title { flex: 1; min-width: 0; font-size: var(--sb-fs-title); font-weight: 600; color: var(--sb-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-sheet .qp-list { flex: 1; }
+.pp-row { height: auto; min-height: var(--tap); padding-top: 3px; padding-bottom: 3px; }
+@media (pointer: coarse) { .pp-list .pp-row { min-height: 52px; } }
+@media (pointer: fine) { .pp-list .pp-row { min-height: 36px; } }
+.pp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.pp-name { display: flex; align-items: baseline; gap: 6px; color: var(--sb-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-path { font-size: 11.5px; color: var(--sb-fg-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-row.active .pp-path { color: var(--sb-fg-muted); }
+.pp-recent { font-size: var(--sb-fs-caption); color: var(--sb-fg-muted); }
+.pp-root {
+  flex: none; font-size: 11px; line-height: 16px; padding: 0 5px;
+  border: 1px solid var(--sb-border); border-radius: var(--sb-radius); background: var(--sb-bg-inset); color: var(--sb-fg-body);
+}
+.pp-check { flex: none; display: inline-flex; color: var(--sb-fg); }
+.pp-row.current .pp-name { font-weight: 600; }
+
+/* Typing @pc/: the same rows in a list just above the message box. */
+.inline-projects {
+  list-style: none; margin: 0 0 4px; padding: 4px 0;
+  max-height: min(40vh, 300px); overflow-y: auto;
+  background: var(--sb-bg-raised);
+  border: 1px solid var(--sb-border-strong); border-radius: var(--sb-radius-lg);
+  box-shadow: 0 6px 20px var(--sb-shadow);
+}
+
+/* Typing / at the very start (plan 8, S2): the command menu in the same place, grouped like the palette. Rows are
+   44 px on touch (qp-row's --tap) and 26 px under a fine pointer: `/name <hint>` then the description. */
+.slash-menu {
+  margin: 0 0 4px; padding: 0 0 4px;
+  max-height: min(40vh, 320px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--sb-bg-raised);
+  border: 1px solid var(--sb-border-strong); border-radius: var(--sb-radius-lg);
+  box-shadow: 0 6px 20px var(--sb-shadow);
+}
+.slash-row { gap: 10px; }
+.slash-name { flex: none; color: var(--sb-fg); font-size: 13px; }
+.slash-hint { flex: none; font-size: 12px; color: var(--sb-fg-muted); white-space: nowrap; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.slash-desc { flex: 1; min-width: 0; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slash-row.active .slash-desc, .slash-row.active .slash-hint { color: var(--sb-fg-body); }
+/* A Switchboard command's result, just above the box. */
+.composer-status { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); padding: 0 2px 6px; }
+
+/* ---- The command palette: the quick pick, with group headings ---- */
+
+.qp-group-label {
+  display: flex; align-items: center; height: 24px; padding: 6px 12px 0;
+  font-size: var(--sb-fs-caption); font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--sb-fg-muted);
+}
+.qp-group + .qp-group { border-top: 1px solid var(--sb-border); margin-top: 4px; }
+.qp-sub { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); padding-left: 2px; }
+.qp-back { border: 0; background: transparent; color: var(--sb-fg-muted); display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; flex: none; }
+
+/* ---- Settings rows (plan 7 P9) ---- */
+
+.select {
+  min-height: var(--tap); padding: 0 28px 0 10px;
+  border: 1px solid var(--sb-border-strong); border-radius: var(--sb-radius);
+  background: var(--sb-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E") no-repeat right 9px center;
+  color: var(--sb-fg); font-size: 13px;
+  appearance: none; -webkit-appearance: none;
+}
+@media (pointer: fine) { .select { min-height: 26px; font-size: 12px; } }
+.set-row .btn-sm { min-width: 0; }
+.set-subhead { padding: 12px 0 2px; font-size: var(--sb-fs-caption); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--sb-fg-muted); }
+.set-subhead:first-child { padding-top: 4px; }
+
+/* Machines: stats under the facts, and the project list with folders. */
+.machine-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--sb-fs-meta); color: var(--sb-fg-body); }
+.machine-stats .mono { color: var(--sb-fg); }
+.project-list { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--sb-border); border-radius: var(--sb-radius); max-height: 320px; overflow-y: auto; }
+.project-list li { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-top: 1px solid var(--sb-border); font-size: var(--sb-fs-meta); min-width: 0; }
+.project-list li:first-child { border-top: 0; }
+.project-list .pl-name { flex: none; font-family: var(--sb-font-mono); color: var(--sb-fg); }
+.project-list .pl-path { flex: 1; min-width: 0; font-family: var(--sb-font-mono); font-size: 11.5px; color: var(--sb-fg-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.project-list .pl-root { flex: none; }
+
+/* Keyboard shortcuts and About: a two-column list. */
+.kv-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 4px 0 0; font-size: var(--sb-fs-meta); }
+.kv-list dt { color: var(--sb-fg); }
+.kv-list dd { margin: 0; color: var(--sb-fg-body); overflow-wrap: anywhere; }
+kbd {
+  font-family: var(--sb-font-mono); font-size: 11.5px; padding: 0 5px; line-height: 18px; display: inline-block;
+  border: 1px solid var(--sb-border-strong); border-bottom-width: 2px; border-radius: var(--sb-radius); background: var(--sb-bg-inset); color: var(--sb-fg);
+}
+.set-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.set-status { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }

@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedIndexedAccess": false,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": [
+    "packages/protocol/src", "packages/protocol/test", "packages/runner/src", "packages/runner/test",
+    "packages/coordinator/src", "packages/coordinator/test", "packages/deploy/src", "packages/deploy/test",
+    "scripts", "vitest.config.ts"
+  ]
+}

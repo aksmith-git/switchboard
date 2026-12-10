@@ -1,0 +1,127 @@
+/* Switchboard · direction B (Workbench) tokens, from the Workbench design, as is.
+   Light on :root, dark on [data-theme="dark"]. Theme setting: Device | Light | Dark (theme.ts sets data-theme);
+   Device follows prefers-color-scheme, which the @media block at the end covers before the script runs. */
+:root {
+  --sb-font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --sb-font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --sb-fs-caption: 11px;
+  --sb-fs-meta: 12px;
+  --sb-fs-code: 13px;
+  --sb-fs-body-touch: 15px;
+  --sb-fs-body-pointer: 13px;
+  --sb-fs-title: 16px;
+  --sb-lh: 1.5;
+  --sb-space-1: 4px;
+  --sb-space-2: 8px;
+  --sb-space-3: 12px;
+  --sb-space-4: 16px;
+  --sb-space-5: 24px;
+  --sb-space-6: 32px;
+  --sb-hairline: 1px;
+  --sb-target: 44px;
+  --sb-radius: 2px;
+  --sb-radius-lg: 3px;
+  --sb-bg: #ffffff;
+  --sb-bg-side: #f8f8f8;
+  --sb-bg-raised: #ffffff;
+  --sb-bg-inset: #f3f3f3;
+  --sb-bg-hover: #ececec;
+  --sb-border: #e5e5e5;
+  --sb-border-strong: #cecece;
+  --sb-fg: #1f1f1f;
+  --sb-fg-body: #3b3b3b;
+  --sb-fg-muted: #616161;
+  --sb-fg-faint: #6b6b6b;
+  --sb-accent: #d97757;
+  --sb-accent-press: #c6613f;
+  --sb-on-accent: #ffffff;
+  --sb-focus: #d97757;
+  --sb-primary: #1f1f1f;
+  --sb-on-primary: #ffffff;
+  --sb-ok: #2e7d32;
+  --sb-warn: #8a5a00;
+  --sb-warn-bg: #fdf4e1;
+  --sb-warn-line: #e3b341;
+  --sb-err: #c42b1c;
+  --sb-err-bg: #fdecea;
+  --sb-info: #005fb8;
+  --sb-info-bg: #e8f1fb;
+  --sb-diff-add: #e3f3e6;
+  --sb-diff-del: #fbe7e4;
+  --sb-status-bg: #f8f8f8;
+  --sb-remote-bg: #d97757;
+  --sb-on-remote: #1f1f1f;
+  --sb-tab-active: #ffffff;
+  --sb-tab-idle: #f3f3f3;
+}
+[data-theme="dark"] {
+  --sb-bg: #1f1f1f;
+  --sb-bg-side: #181818;
+  --sb-bg-raised: #252526;
+  --sb-bg-inset: #2c2c2c;
+  --sb-bg-hover: #2e2e2e;
+  --sb-border: #2e2e2e;
+  --sb-border-strong: #3c3c3c;
+  --sb-fg: #ededed;
+  --sb-fg-body: #cccccc;
+  --sb-fg-muted: #9d9d9d;
+  --sb-fg-faint: #8f8f8f;
+  --sb-accent: #d97757;
+  --sb-accent-press: #c6613f;
+  --sb-on-accent: #ffffff;
+  --sb-focus: #d97757;
+  --sb-primary: #e6e6e6;
+  --sb-on-primary: #1f1f1f;
+  --sb-ok: #73c991;
+  --sb-warn: #e2b84a;
+  --sb-warn-bg: #352c14;
+  --sb-warn-line: #7d6420;
+  --sb-err: #f48771;
+  --sb-err-bg: #3b1f1c;
+  --sb-info: #4daafc;
+  --sb-info-bg: #14283d;
+  --sb-diff-add: #1f3a27;
+  --sb-diff-del: #45231f;
+  --sb-status-bg: #181818;
+  --sb-remote-bg: #d97757;
+  --sb-on-remote: #1f1f1f;
+  --sb-tab-active: #1f1f1f;
+  --sb-tab-idle: #181818;
+}
+/* Device: the dark block again, for a dark device with no Light choice. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sb-bg: #1f1f1f;
+    --sb-bg-side: #181818;
+    --sb-bg-raised: #252526;
+    --sb-bg-inset: #2c2c2c;
+    --sb-bg-hover: #2e2e2e;
+    --sb-border: #2e2e2e;
+    --sb-border-strong: #3c3c3c;
+    --sb-fg: #ededed;
+    --sb-fg-body: #cccccc;
+    --sb-fg-muted: #9d9d9d;
+    --sb-fg-faint: #8f8f8f;
+    --sb-accent: #d97757;
+    --sb-accent-press: #c6613f;
+    --sb-on-accent: #ffffff;
+    --sb-focus: #d97757;
+    --sb-primary: #e6e6e6;
+    --sb-on-primary: #1f1f1f;
+    --sb-ok: #73c991;
+    --sb-warn: #e2b84a;
+    --sb-warn-bg: #352c14;
+    --sb-warn-line: #7d6420;
+    --sb-err: #f48771;
+    --sb-err-bg: #3b1f1c;
+    --sb-info: #4daafc;
+    --sb-info-bg: #14283d;
+    --sb-diff-add: #1f3a27;
+    --sb-diff-del: #45231f;
+    --sb-status-bg: #181818;
+    --sb-remote-bg: #d97757;
+    --sb-on-remote: #1f1f1f;
+    --sb-tab-active: #1f1f1f;
+    --sb-tab-idle: #181818;
+  }
+}

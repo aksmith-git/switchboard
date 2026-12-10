@@ -1,0 +1,126 @@
+
+/* Sizes follow the pointer, not the width (D8): touch gets 15 px text and 44 px targets everywhere, an iPad at Desktop
+   width included; only a fine pointer gets 13 px text and 24-32 px rows. */
+:root {
+  color-scheme: light;
+  font-family: var(--sb-font-ui);
+  font-size: var(--sb-fs-body-touch);
+  line-height: var(--sb-lh);
+  color: var(--sb-fg-body);
+  --tap: 44px;
+  --header-h: 52px;
+  --kb-inset: 0px;
+  --sb-shadow: #0000001f;
+  /* The page starts below the iOS status bar, so the top inset is 0 unless shell.ts finds the page under it. */
+  --top-inset: 0px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-under-status-bar] { --top-inset: env(safe-area-inset-top); }
+:root[data-theme="dark"] { color-scheme: dark; --sb-shadow: #00000066; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --sb-shadow: #00000066; } }
+@media (pointer: fine) { :root { font-size: var(--sb-fs-body-pointer); --tap: 30px; } }
+
+* { box-sizing: border-box; }
+/* The home-screen shell (the iOS home-screen app rules): the document never scrolls, only the panes do,
+   and the pinned .shell is opaque in theme-color, because iOS 26 samples the fixed element at the top edge to colour
+   the status bar. touch-action stops double-tap zoom without stopping pinch zoom. */
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+html, body { background: var(--sb-bg); overscroll-behavior: none; }
+body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+[hidden] { display: none !important; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.55; }
+a { color: var(--sb-info); }
+h1, h2, h3, p { margin: 0; }
+:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: -2px; }
+::placeholder { color: var(--sb-fg-faint); }
+/* No ligatures anywhere: in code and commands, === and != must look like what was typed. */
+html { font-variant-ligatures: none; }
+code { font-family: var(--sb-font-mono); font-size: 0.9em; background: var(--sb-bg-inset); padding: 1px 4px; border-radius: var(--sb-radius); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: var(--sb-fg-muted); }
+.small { font-size: var(--sb-fs-meta); }
+.strong { font-weight: 600; }
+
+/* ---- Buttons and inputs ---- */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-radius);
+  background: var(--sb-bg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.btn-sm { min-height: calc(var(--tap) - 6px); padding: 0 10px; font-size: var(--sb-fs-meta); }
+a.btn { color: var(--sb-fg); text-decoration: none; }
+.btn-primary { background: var(--sb-primary); border-color: var(--sb-primary); color: var(--sb-on-primary); }
+.btn-danger { background: var(--sb-err); border-color: var(--sb-err); color: var(--sb-bg); }
+.btn-danger-outline { color: var(--sb-err); border-color: var(--sb-err); background: var(--sb-bg); }
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: var(--tap); height: var(--tap);
+  border: 0; border-radius: var(--sb-radius);
+  background: transparent; color: var(--sb-fg-body);
+  flex: none;
+}
+.link-btn { border: 0; background: none; color: var(--sb-info); padding: 4px 0; font-size: var(--sb-fs-meta); }
+.input {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 6px 10px;
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-radius);
+  background: var(--sb-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) { filter: brightness(0.96); }
+  .icon-btn:hover, .task-card:hover, .tool-head:hover { background: var(--sb-bg-hover); }
+}
+
+.pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px; border-radius: 999px;
+  background: var(--sb-bg-inset); color: var(--sb-fg-body);
+  font-size: var(--sb-fs-caption); font-weight: 600; white-space: nowrap;
+}
+.pill-danger { background: var(--sb-err-bg); color: var(--sb-err); }
+.pill-warn { background: var(--sb-warn-bg); color: var(--sb-warn); margin-left: 6px; }
+.pill-needs { background: var(--sb-warn-bg); color: var(--sb-warn); }
+
+.state-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 1px 8px; border-radius: 999px;
+  font-size: var(--sb-fs-caption); font-weight: 650; white-space: nowrap;
+  background: var(--sb-bg-inset); color: var(--sb-fg-body);
+}
+.state-pill.tone-busy { background: var(--sb-bg-inset); color: var(--sb-fg-body); }
+.state-pill.tone-ok { background: var(--sb-bg-inset); color: var(--sb-ok); }
+.state-pill.tone-needs, .state-pill.tone-warn { background: var(--sb-warn-bg); color: var(--sb-warn); }
+.state-pill.tone-danger { background: var(--sb-err-bg); color: var(--sb-err); }
+.tone-danger { color: var(--sb-err); }
+
+.badge-bypass {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 7px; border-radius: 999px;
+  background: var(--sb-err); color: var(--sb-bg);
+  font-size: var(--sb-fs-caption); font-weight: 700;
+}
+.machine-tag {
+  display: inline-flex; align-items: center;
+  padding: 0 7px; border-radius: var(--sb-radius);
+  background: var(--sb-bg-inset); color: var(--sb-fg-body);
+  font-size: var(--sb-fs-caption); font-weight: 700; font-family: var(--sb-font-mono);
+}
+.machine-tag.machine-mac { background: var(--sb-bg-inset); color: var(--sb-fg-body); }
+
+.spinner {
+  width: 10px; height: 10px; flex: none;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }

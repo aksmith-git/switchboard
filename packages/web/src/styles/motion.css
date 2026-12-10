@@ -1,0 +1,48 @@
+/* ---- Phone navigation motion (navAnim.ts) ----
+   As on iOS: a thread or page slides in from the right over the threads tree, which drifts a little left and dims; Back
+   reverses it. The taps run as view transitions (RouteStore in app.ts sets data-nav on <html>); the back swipe moves
+   the panes themselves with the finger (useSwipeBack sets data-swipe and --swipe-x on the shell). The status bar stays
+   put in both. Reduced motion: no slides (app.ts and useSwipeBack's settle skip them; the drag still follows the
+   finger, as it is the finger's own motion). */
+
+/* The taps. */
+.layout-compact > .pane-status { view-transition-name: sb-status; }
+:root[data-nav]::view-transition-old(root),
+:root[data-nav]::view-transition-new(root) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+:root[data-nav="forward"]::view-transition-new(root) { animation-name: sb-nav-in; box-shadow: -8px 0 24px var(--sb-shadow); }
+:root[data-nav="forward"]::view-transition-old(root) { animation-name: sb-nav-under-out; }
+:root[data-nav="back"]::view-transition-old(root) { animation-name: sb-nav-out; z-index: 1; box-shadow: -8px 0 24px var(--sb-shadow); }
+:root[data-nav="back"]::view-transition-new(root) { animation-name: sb-nav-under-in; }
+@keyframes sb-nav-in { from { transform: translateX(100%); } }
+@keyframes sb-nav-out { to { transform: translateX(100%); } }
+@keyframes sb-nav-under-out { to { transform: translateX(-30%); filter: brightness(0.92); } }
+@keyframes sb-nav-under-in { from { transform: translateX(-30%); filter: brightness(0.92); } }
+
+/* The swipe: the screen's panes follow --swipe-x over the tree, which comes in from -30 % as they go. */
+.shell[data-swipe] > .pane:not(.swipe-under, .pane-status) {
+  position: relative;
+  z-index: 1;
+  transform: translate3d(var(--swipe-x, 0px), 0, 0);
+  box-shadow: -8px 0 24px var(--sb-shadow);
+}
+.shell[data-swipe] > .pane-status { position: relative; z-index: 2; }
+.shell > .pane.swipe-under {
+  position: absolute;
+  top: var(--top-inset); bottom: 0;
+  left: env(safe-area-inset-left); right: env(safe-area-inset-right);
+  z-index: 0;
+  transform: translate3d(calc((1 - var(--swipe-p, 0)) * -30%), 0, 0);
+  filter: brightness(calc(0.92 + 0.08 * var(--swipe-p, 0)));
+}
+.shell[data-swipe="settle"] > .pane:not(.pane-status) {
+  /* SETTLE_MS in useSwipeBack.ts */
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell[data-swipe="settle"] > .pane:not(.pane-status) { transition: none; }
+}

@@ -1,0 +1,20 @@
+name: Feature request
+description: An idea for Switchboard
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The problem or workflow, rather than a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How might it work?
+  - type: textarea
+    id: security
+    attributes:
+      label: Security impact
+      description: Switchboard runs Claude Code on your machines. Does this change who or what can reach them, or what can run?

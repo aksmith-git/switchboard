@@ -1,0 +1,15 @@
+{
+  "owner": { "name": "Sam" },
+  "listen": "127.0.0.1:7700",
+  "allowedLogins": ["sam@example.com"],
+  "machines": {
+    "hub": { "url": "ws://127.0.0.1:7710", "token": "REPLACE-WITH-THE-HUB-RUNNER-TOKEN-32-CHARS-OR-MORE" },
+    "laptop": { "url": "ws://100.64.0.2:7710", "token": "REPLACE-WITH-THE-LAPTOP-RUNNER-TOKEN-32-CHARS-OR-MORE" }
+  },
+  "vapid": {
+    "publicKey": "REPLACE-WITH-A-VAPID-PUBLIC-KEY",
+    "privateKey": "REPLACE-WITH-A-VAPID-PRIVATE-KEY",
+    "subject": "https://hub.tail1234.ts.net"
+  },
+  "router": { "machine": "hub" }
+}

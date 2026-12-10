@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import type { LiveMessage, TaskInfo, ThreadInfo } from '@switchboard/protocol';
+import {
+  cleanGroupName, compareThreads, existingGroups, filterLabel, filterThreads, lastActivity, latestTask, parseGroupBy, parseSort, sectionOpen,
+  sectionRowId, sortThreads, treeSections,
+} from '../src/threadOrder.ts';
+import { applyLive, initialState, withTasks, withThread, withThreads, type AppState } from '../src/store.ts';
+import { buildTree, type TreeThread } from '../src/tree.ts';
+
+const at = (h: number) => `2026-12-09T${String(h).padStart(2, '0')}:00:00.000Z`;
+const thread = (id: string, o: Partial<ThreadInfo> & { created?: number; updated?: number } = {}): ThreadInfo => ({
+  id, title: o.title ?? id, createdAt: at(o.created ?? 0), updatedAt: at(o.updated ?? 0), lastSeq: 0, routerState: 'idle',
+  routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null, ...o,
+});
+const task = (id: string, threadId: string, machine: string, project: string, updated: number): TaskInfo => ({
+  id, threadId, machine, project, title: id, mode: 'auto', model: null, state: 'idle', detail: null, sessionId: null, procId: null,
+  pausedUntil: null, lastAction: null, costUsd: 0, source: 'router', parentTaskId: null, commandsVersion: 0, createdAt: at(updated), updatedAt: at(updated), lastSeq: 0, effort: null,
+});
+const node = (t: ThreadInfo, tasks: TaskInfo[] = [], needs = 0): TreeThread => ({ thread: t, tasks, needs, latest: null });
+const ids = (nodes: readonly TreeThread[]) => nodes.map(n => n.thread.id);
+
+describe('reading the prefs', () => {
+  it('keeps a known sort or grouping and falls back on anything else', () => {
+    expect(['activity', 'name', 'created', 'needs'].map(parseSort)).toEqual(['activity', 'name', 'created', 'needs']);
+    expect([undefined, 'size', 3, null].map(parseSort)).toEqual(['activity', 'activity', 'activity', 'activity']);
+    expect(['group', 'machine', 'project', 'none'].map(parseGroupBy)).toEqual(['group', 'machine', 'project', 'none']);
+    expect([undefined, 'folder', {}].map(parseGroupBy)).toEqual(['group', 'group', 'group']);
+  });
+});
+
+describe('activity', () => {
+  it("is the thread's own updatedAt, never a task's (those move on every output line, unseen until a fetch)", () => {
+    const t = thread('A', { updated: 3 });
+    expect(lastActivity(node(t))).toBe(at(3));
+    expect(lastActivity(node(t, [task('a1', 'A', 'pc', 'demo', 1), task('a2', 'A', 'pc', 'demo', 7)]))).toBe(at(3));
+    expect(latestTask(node(t, [task('a1', 'A', 'pc', 'demo', 5), task('a2', 'A', 'mac', 'ios', 2)]))?.id).toBe('a1');
+    expect(latestTask(node(t))).toBeNull();
+  });
+
+  it('keeps its place when a thread is opened, and goes to the top when a message is sent in it', () => {
+    const order = (s: AppState) => ids(sortThreads(buildTree(s.threads, s.tasks, s.approvals), 'activity'));
+    let s = withTasks(withThreads(initialState(), [thread('A', { updated: 5 }), thread('B', { updated: 3 }), thread('C', { updated: 1 })]),
+      [task('b1', 'B', 'pc', 'demo', 2)]);
+    expect(order(s)).toEqual(['A', 'B', 'C']);
+    // Opening B fetches the thread and its tasks again; its task moved on meanwhile (output lines), the thread did not.
+    s = withTasks(withThread(s, thread('B', { updated: 3 })), [task('b1', 'B', 'pc', 'demo', 9)]);
+    expect(order(s)).toEqual(['A', 'B', 'C']);
+    // A message in C: its user_message arrives live as a thread event.
+    const sent: LiveMessage = { kind: 'thread_event', threadId: 'C', event: { seq: 1, at: at(10), body: { type: 'user_message', text: 'hi', target: null, bypass: false } } };
+    s = applyLive(s, sent).state;
+    expect(order(s)).toEqual(['C', 'A', 'B']);
+    // A message in one of B's tasks: the coordinator stamps B and sends it.
+    s = applyLive(s, { kind: 'thread', thread: thread('B', { updated: 11 }) }).state;
+    expect(order(s)).toEqual(['B', 'C', 'A']);
+  });
+});
+
+describe('sorting', () => {
+  const a = node(thread('a', { title: 'banana', created: 3, updated: 1 }));
+  const b = node(thread('b', { title: 'Apple', created: 1, updated: 2 }), [], 1);
+  const c = node(thread('c', { title: 'cherry 10', created: 2, updated: 5 }));
+  const d = node(thread('d', { title: 'cherry 9', created: 4, updated: 0 }), [], 2);
+  const all = [a, b, c, d];
+
+  it('puts the most recently active first by default', () => {
+    expect(ids(sortThreads(all, 'activity'))).toEqual(['c', 'b', 'a', 'd']);
+  });
+
+  it('sorts by name without minding case, numbers in order', () => {
+    expect(ids(sortThreads(all, 'name'))).toEqual(['b', 'a', 'd', 'c']);
+  });
+
+  it('puts the newest first when sorting by created', () => {
+    expect(ids(sortThreads(all, 'created'))).toEqual(['d', 'a', 'c', 'b']);
+  });
+
+  it('puts threads that need the user first, each part by activity', () => {
+    expect(ids(sortThreads(all, 'needs'))).toEqual(['b', 'd', 'c', 'a']);
+  });
+
+  it('always puts pinned threads first', () => {
+    const pinned = node(thread('p', { title: 'zz', pinned: true, created: 0, updated: 0 }));
+    for (const sort of ['activity', 'name', 'created', 'needs'] as const) expect(ids(sortThreads([...all, pinned], sort))[0]).toBe('p');
+  });
+
+  it('breaks ties by activity, then id, so the order is stable', () => {
+    const x = node(thread('x', { title: 'same' }));
+    const y = node(thread('y', { title: 'same' }));
+    expect([y, x].sort(compareThreads('name')).map(n => n.thread.id)).toEqual(['x', 'y']);
+  });
+
+  it('does not change the list it is given', () => {
+    const list = [a, b];
+    sortThreads(list, 'name');
+    expect(ids(list)).toEqual(['a', 'b']);
+  });
+});
+
+describe('filtering', () => {
+  const one = node(thread('one'), [task('o1', 'one', 'pc', 'demo', 1), task('o2', 'one', 'mac', 'ios', 2)]);
+  const two = node(thread('two'), [task('t1', 'two', 'pc', 'other', 1)]);
+  const none = node(thread('none'));
+
+  it('keeps everything without a filter', () => {
+    expect(ids(filterThreads([one, two, none], null))).toEqual(['one', 'two', 'none']);
+  });
+
+  it('keeps threads with a task on the machine, showing only those tasks', () => {
+    const pc = filterThreads([one, two, none], { machine: 'pc', project: null });
+    expect(ids(pc)).toEqual(['one', 'two']);
+    expect(pc[0].tasks.map(t => t.id)).toEqual(['o1']);
+    expect(ids(filterThreads([one, two, none], { machine: 'mac', project: null }))).toEqual(['one']);
+  });
+
+  it("narrows to one machine's project", () => {
+    expect(ids(filterThreads([one, two, none], { machine: 'pc', project: 'other' }))).toEqual(['two']);
+    expect(ids(filterThreads([one, two, none], { machine: 'mac', project: 'demo' }))).toEqual([]);
+  });
+
+  it('labels the chip', () => {
+    expect(filterLabel({ machine: 'pc', project: null })).toBe('pc');
+    expect(filterLabel({ machine: 'pc', project: 'demo' })).toBe('pc › demo');
+  });
+});
+
+describe('sections', () => {
+  const work = node(thread('w', { group: 'Work', updated: 5 }), [task('w1', 'w', 'pc', 'demo', 5)]);
+  const work2 = node(thread('w2', { group: 'Work', updated: 2 }), [task('w21', 'w2', 'mac', 'ios', 2)]);
+  const home = node(thread('h', { group: 'home', updated: 3 }));
+  const loose = node(thread('l', { updated: 4 }), [task('l1', 'l', 'pc', 'site', 4)]);
+  const blank = node(thread('b', { group: null, updated: 1 }));
+  const pinned = node(thread('p', { pinned: true, group: 'Work', updated: 0 }));
+  const archived = node(thread('x', { archivedAt: at(9), pinned: true, updated: 9 }));
+  const old = node(thread('y', { archivedAt: at(8), updated: 8 }));
+  const all = [work, work2, home, loose, blank, pinned, archived, old];
+  const shape = (o: Parameters<typeof treeSections>[1]) => treeSections(all, o).map(s => [s.key, s.label, s.meta, s.header, ids(s.nodes)]);
+
+  it('groups by your groups: Pinned on top, the groups by name, the rest, then Archived', () => {
+    expect(shape({ sort: 'activity', groupBy: 'group' })).toEqual([
+      ['pinned', 'Pinned', null, true, ['p']],
+      ['group:home', 'home', '1', true, ['h']],
+      ['group:Work', 'Work', '2', true, ['w', 'w2']],
+      ['loose', '', null, false, ['l', 'b']],
+      ['archived', 'Archived (2)', null, true, ['x', 'y']],
+    ]);
+  });
+
+  it("groups by the machine or project of each thread's latest task; threads without tasks go last", () => {
+    expect(shape({ sort: 'activity', groupBy: 'machine' })).toEqual([
+      ['pinned', 'Pinned', null, true, ['p']],
+      ['machine:mac', 'mac', null, true, ['w2']],
+      ['machine:pc', 'pc', null, true, ['w', 'l']],
+      ['loose', '', null, false, ['h', 'b']],
+      ['archived', 'Archived (2)', null, true, ['x', 'y']],
+    ]);
+    expect(shape({ sort: 'activity', groupBy: 'project' }).map(s => [s[0], s[1], s[2]])).toEqual([
+      ['pinned', 'Pinned', null], ['project:pc/demo', 'demo', 'pc'], ['project:mac/ios', 'ios', 'mac'], ['project:pc/site', 'site', 'pc'],
+      ['loose', '', null], ['archived', 'Archived (2)', null],
+    ]);
+  });
+
+  it('lists everything in one run with no grouping, keeping Pinned and Archived', () => {
+    expect(shape({ sort: 'name', groupBy: 'none' })).toEqual([
+      ['pinned', 'Pinned', null, true, ['p']],
+      ['loose', '', null, false, ['b', 'h', 'l', 'w', 'w2']],
+      ['archived', 'Archived (2)', null, true, ['x', 'y']],
+    ]);
+  });
+
+  it('leaves out the Archived section, and only that, when Show archived is off', () => {
+    expect(shape({ sort: 'activity', groupBy: 'group', showArchived: false })).toEqual([
+      ['pinned', 'Pinned', null, true, ['p']],
+      ['group:home', 'home', '1', true, ['h']],
+      ['group:Work', 'Work', '2', true, ['w', 'w2']],
+      ['loose', '', null, false, ['l', 'b']],
+    ]);
+    expect(shape({ sort: 'activity', groupBy: 'group', showArchived: true }).at(-1)?.[0]).toBe('archived');
+  });
+
+  it('leaves out empty sections', () => {
+    expect(treeSections([loose], { sort: 'activity', groupBy: 'group' }).map(s => s.key)).toEqual(['loose']);
+    expect(treeSections([], { sort: 'activity', groupBy: 'group' })).toEqual([]);
+  });
+
+  it('names the group of a group section, for Rename group and Ungroup', () => {
+    const s = treeSections(all, { sort: 'activity', groupBy: 'group' });
+    expect(s.map(x => x.group)).toEqual([null, 'home', 'Work', null, null]);
+  });
+
+  it('starts sections open except Archived, and keeps a choice made by hand', () => {
+    expect(sectionOpen(undefined, 'group')).toBe(true);
+    expect(sectionOpen(undefined, 'pinned')).toBe(true);
+    expect(sectionOpen(undefined, 'archived')).toBe(false);
+    expect(sectionOpen(true, 'archived')).toBe(true);
+    expect(sectionOpen(false, 'group')).toBe(false);
+    expect(sectionRowId('group:Work')).toBe('section:group:Work');
+  });
+
+  it('cleans a group name: trimmed, 1 to 60 characters', () => {
+    expect(cleanGroupName('  Work ')).toBe('Work');
+    expect(cleanGroupName('   ')).toBeNull();
+    expect(cleanGroupName('x'.repeat(60))).toBe('x'.repeat(60));
+    expect(cleanGroupName('x'.repeat(61))).toBeNull();
+  });
+
+  it('lists the groups in use, by name', () => {
+    expect(existingGroups(all.map(n => n.thread))).toEqual(['home', 'Work']);
+  });
+});

@@ -1,0 +1,28 @@
+# gitleaks configuration (https://github.com/gitleaks/gitleaks), used by scripts/release-check.ts (the pre-push hook)
+# and by CI. The default rules, plus an allowlist for the obviously fake values in the example configs and tests.
+# Personal identifiers that are not secrets (host names, user names) are caught by the private denylist instead:
+# see CONTRIBUTING.md, "Before you push".
+
+title = "Switchboard"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholders in example configs, fake values in tests, recorded and lock files"
+regexes = [
+  '''REPLACE-WITH-[A-Z0-9-]+''',
+  '''test-oauth-token''',
+]
+paths = [
+  '''(^|/)package-lock\.json$''',
+]
+
+# Recorded Claude stream-json transcripts: message, session and request ids under keys such as `api_message_id` look
+# like API keys to the generic rule. Only that rule is relaxed here, only for these fixtures.
+[[allowlists]]
+description = "Ids in recorded Claude transcripts"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^testing/fixtures/claude/.*\.jsonl$''',
+]

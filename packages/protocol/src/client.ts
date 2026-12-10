@@ -1,0 +1,447 @@
+import { z } from 'zod';
+import type { PermissionUpdate } from './permissions.ts';
+import { EffortSchema, ModelAlias, ProjectName, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
+
+// ---- Shared names ----
+
+export const MachineName = z.string().regex(/^[a-z0-9-]{1,32}$/);
+export const TaskModeSchema = z.enum(['auto', 'bypass']);
+export type TaskMode = z.infer<typeof TaskModeSchema>;
+
+/**
+ * queued: waiting for a slot · held: its machine is offline · starting: process starting · working: a turn is running ·
+ * waiting: an approval or question is open · idle: the last turn finished, process alive · asleep: process stopped
+ * after being idle (a message resumes it) · stopped: the user or the router stopped it · interrupted: the process was lost
+ * (runner restart or reboot) · failed: Claude exited with an error · paused: usage limit · expired: held too long.
+ */
+export type TaskState =
+  | 'queued' | 'held' | 'starting' | 'working' | 'waiting' | 'idle'
+  | 'asleep' | 'stopped' | 'interrupted' | 'failed' | 'paused' | 'expired';
+export type Source = 'user' | 'router';
+export type MachineState = 'connecting' | 'online' | 'offline' | 'needs_login' | 'incompatible' | 'unauthorized';
+
+// ---- Resources ----
+
+export interface MachineStatus {
+  name: string;
+  state: MachineState;
+  detail: string | null;
+  hostname: string | null;
+  os: string | null;
+  runnerVersion: string | null;
+  claudeVersion: string | null;
+  projects: string[];
+  /** Each project's folder and the root it was found under (null: listed in the runner config). */
+  projectDetails: ProjectDetail[];
+  busy: number;
+  routerCapable: boolean;
+  lastSeen: string | null;
+  /** The machine's load from its last /health; null while it is not online. */
+  stats: MachineStats | null;
+}
+
+export interface MachineStats {
+  /** Percent of all cores busy (0–100), or null before the runner has two samples. */
+  cpu: number | null;
+  /** Bytes. */
+  memUsed: number;
+  memTotal: number;
+  /** The machine's uptime in seconds. */
+  uptime: number;
+  /** How many tasks may run on the machine at once (the coordinator's maxTasksPerMachine). */
+  slots: number;
+  /** Tasks holding one of those slots now (starting, working or waiting). */
+  busy: number;
+}
+
+export interface ProjectInfo { name: string; machines: string[] }
+
+/**
+ * none: no router session yet · starting: its process is starting · working: a router turn is running ·
+ * idle: the process waits for the next message · asleep: stopped after being idle (the next message resumes it) ·
+ * failed: it exited with an error (the next message starts it again, resuming the session).
+ */
+export type RouterState = 'none' | 'starting' | 'working' | 'idle' | 'asleep' | 'failed';
+
+export interface ThreadInfo {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  lastSeq: number;
+  routerState: RouterState;
+  routerDetail: string | null;
+  /** Messages for the router waiting for its current turn to finish. */
+  routerQueued: number;
+  /** Pinned threads come first in their section. */
+  pinned: boolean;
+  /** The user's group for the thread (1–60 characters), or null. */
+  group: string | null;
+  /** When the thread was archived (by hand or by auto-archive), or null. */
+  archivedAt: string | null;
+  /** Defaults for new tasks in this thread (before the Settings defaults); null = no thread default. */
+  taskModel: string | null;
+  taskEffort: Effort | null;
+}
+
+/** An existing Claude Code session on a machine (CLI, VS Code or Switchboard). */
+export interface SessionInfo extends SessionSummary {
+  machine: string;
+  project: string;
+  /** Its file changed in the last 2 minutes: it is probably open somewhere else, so continue it as a fork. */
+  openElsewhere: boolean;
+}
+
+/** What a thread message did: went to the router, or straight to a task (`@pc` / `@mac`). */
+export type MessageResult = { target: 'router' } | { target: 'task'; task: TaskInfo };
+
+export interface TaskInfo {
+  id: string;
+  threadId: string;
+  machine: string;
+  project: string;
+  title: string;
+  mode: TaskMode;
+  /** The model the task's process starts with (or was switched to); null = Claude's default. */
+  model: string | null;
+  /** The effort the task's next process starts with; null = Claude's default. */
+  effort: Effort | null;
+  state: TaskState;
+  detail: string | null;
+  sessionId: string | null;
+  procId: string | null;
+  pausedUntil: string | null;
+  lastAction: string | null;
+  costUsd: number;
+  source: Source;
+  parentTaskId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSeq: number;
+  /** Goes up by one each time the task's slash command list changes: refetch GET /api/tasks/:id/commands then. */
+  commandsVersion: number;
+  /**
+   * The subagents (Agent tool calls) of the task's live process: those running, and those that ended since the user's
+   * last message. Kept by the coordinator in memory, so absent or empty when there are none (or after it restarts).
+   */
+  subagents?: SubagentInfo[];
+}
+
+/** running, then Claude's task_notification status: completed, failed or stopped. */
+export type SubagentStatus = 'running' | 'completed' | 'failed' | 'stopped';
+
+/** A subagent Claude started with the Agent tool, from its system/task_* lines (docs/notes/claude-cli.md). */
+export interface SubagentInfo {
+  /** Claude's task id for it. */
+  id: string;
+  /** The Agent call's description ("Read a.txt contents"). */
+  description: string;
+  /** Its agent type ("general-purpose", "Explore"), or null. */
+  agentType: string | null;
+  status: SubagentStatus;
+  /** Its latest step ("Reading a.txt"), then the first line of its report once it ends; null before either. */
+  action: string | null;
+  /** It runs on after the turn that started it ends (Claude reports when it finishes). */
+  background: boolean;
+  /** Tool calls it has made. */
+  toolUses: number;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+/** A slash command Claude Code offers, as its system/commands_changed lists them ("" when it gives no text). */
+export interface SlashCommand {
+  /** Without the slash: "compact", "review-pr", "superpowers:brainstorming". */
+  name: string;
+  description: string;
+  /** What it takes after its name ("<pr-number>"), or "". */
+  argumentHint: string;
+}
+
+/**
+ * Where a command list came from. session: the task's own Claude process (its commands_changed, or until that arrives
+ * the names in its init) · cache: the latest list any task reported for that machine and project · none: no list yet.
+ */
+export type CommandSource = 'session' | 'cache' | 'none';
+export interface CommandList { commands: SlashCommand[]; source: CommandSource }
+
+export type ApprovalKind = 'permission' | 'question' | 'plan';
+export type ApprovalState = 'pending' | 'allowed' | 'denied' | 'cancelled';
+
+export interface ApprovalInfo {
+  id: string;
+  taskId: string;
+  threadId: string;
+  requestId: string;
+  kind: ApprovalKind;
+  toolName: string;
+  input: unknown;
+  summary: string;
+  reason: string | null;
+  state: ApprovalState;
+  note: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  /**
+   * Claude Code's `permission_suggestions` as sent, or null when it sent none. `decision: "always"` allows the call and
+   * gives back the ones alwaysUpdates keeps (allow rules and directories), and Claude saves the rules (in the project's
+   * `.claude/settings.local.json` for its usual `localSettings` suggestions). The coordinator always sets it; it is
+   * optional only because approvals stored before plan 6 (inside older `approval_requested` events) lack it.
+   */
+  suggestions?: PermissionUpdate[] | null;
+}
+
+export interface UsageLimit { limit: string; label: string; percent: number; resetsAt: string | null; status: string }
+export interface UsageInfo { limits: UsageLimit[]; readAt: string | null }
+
+export const AUTO_ARCHIVE_DAYS = [0, 7, 14, 30] as const;
+export type AutoArchiveDays = (typeof AUTO_ARCHIVE_DAYS)[number];
+
+export interface Settings {
+  usageAlerts: boolean;
+  notifyTurnDone: boolean;
+  /** Defaults for new tasks when neither the task nor its thread sets one; null = Claude's default. */
+  taskModel: string | null;
+  taskEffort: Effort | null;
+  /** The router process's model and effort, from its next start; null = the coordinator config, then Claude's default. */
+  routerModel: string | null;
+  routerEffort: Effort | null;
+  /** Archive threads idle this many days with nothing running (checked hourly); 0 = off. */
+  autoArchiveDays: AutoArchiveDays;
+  /**
+   * While Switchboard is in use on any device (presence on /ws), send no pushes: the user sees the app there. Off: every
+   * device gets every push. (The name predates the rule, which once covered only desktops.)
+   */
+  quietWhileOnDesktop: boolean;
+}
+
+/** GET /api/stats: today and this week are the coordinator's local day and week (from Monday). */
+export interface CoordinatorStats {
+  /** Task turns finished today: their cost and how many. */
+  costToday: number;
+  costWeek: number;
+  turnsToday: number;
+  /** Tasks starting or working, waiting for a slot or their machine (queued, held), and waiting for the user. */
+  running: number;
+  queued: number;
+  waiting: number;
+}
+
+// ---- Event logs (one per thread and one per task; seq starts at 1 with no gaps) ----
+
+export interface StoredEvent<T> { seq: number; at: string; body: T }
+
+export type TaskEventBody =
+  | { type: 'user_message'; text: string; source: Source; attachments?: AttachmentRecord[] }
+  | { type: 'assistant_text'; text: string }
+  | { type: 'tool_use'; toolUseId: string; name: string; summary: string; input: unknown }
+  | { type: 'tool_result'; toolUseId: string; isError: boolean; text: string }
+  | { type: 'approval_requested'; approval: ApprovalInfo }
+  | { type: 'approval_decided'; approvalId: string; state: ApprovalState; note: string | null }
+  | { type: 'auto_blocked'; toolName: string; toolUseId: string | null; summary: string; input: unknown }
+  | { type: 'turn_done'; result: string; isError: boolean; costUsd: number; durationMs: number | null }
+  | { type: 'state'; state: TaskState; detail: string | null }
+  | { type: 'mode'; mode: TaskMode; source: Source }
+  | { type: 'notice'; text: string };
+
+export type ThreadEventBody =
+  /**
+   * target: the machine of an `@pc` / `@mac` message, or null when it went to the router. project: the project it named
+   * (`@pc/<project>` or the body's `project`), absent when it named none.
+   */
+  | { type: 'user_message'; text: string; target: string | null; bypass: boolean; project?: string; attachments?: AttachmentRecord[] }
+  | { type: 'router_text'; text: string }
+  | { type: 'router_state'; state: RouterState; detail: string | null }
+  | { type: 'task_created'; taskId: string; machine: string; project: string; title: string; source: Source }
+  | { type: 'task_state'; taskId: string; state: TaskState; detail: string | null }
+  /** The user deleted the task: its tab, transcript and approvals are gone (the task_created above it stays, for order). */
+  | { type: 'task_deleted'; taskId: string; title: string }
+  | { type: 'notice'; text: string };
+
+export type TaskEvent = StoredEvent<TaskEventBody>;
+export type ThreadEvent = StoredEvent<ThreadEventBody>;
+
+/** Everything `/ws` sends. Clients catch up through the REST event endpoints using `seq`. */
+export type LiveMessage =
+  | { kind: 'hello'; serverTime: string }
+  | { kind: 'thread_event'; threadId: string; event: ThreadEvent }
+  | { kind: 'task_event'; taskId: string; threadId: string; event: TaskEvent }
+  | { kind: 'task_delta'; taskId: string; threadId: string; text: string }
+  | { kind: 'thread'; thread: ThreadInfo }
+  /** The thread, its tasks, their events and approvals are gone. */
+  | { kind: 'thread_deleted'; threadId: string }
+  | { kind: 'thread_delta'; threadId: string; text: string }
+  | { kind: 'task'; task: TaskInfo }
+  | { kind: 'machine'; machine: MachineStatus }
+  | { kind: 'approval'; approval: ApprovalInfo }
+  | { kind: 'usage'; usage: UsageInfo };
+
+/**
+ * What a client sends on `/ws`: its presence, on every (re)connect and, while the user uses it, at most every 30 s.
+ * device: phone for a small touch-only screen, tablet for a large one (an iPad without a trackpad), else desktop.
+ * endpoint: this browser's push subscription, or null. active: the user used this client just now (touched, clicked,
+ * typed, scrolled, or brought it to the front; a phone or tablet also while its app is in front). away: a phone or
+ * tablet app went to the background, so it is not in use any more (a desktop never sends it: a hidden desktop tab
+ * still counts until its use expires).
+ */
+export const DeviceKindSchema = z.enum(['phone', 'tablet', 'desktop']);
+export type DeviceKind = z.infer<typeof DeviceKindSchema>;
+export const ClientPresence = z.strictObject({
+  kind: z.literal('presence'),
+  device: DeviceKindSchema,
+  endpoint: z.url().max(2000).nullable(),
+  active: z.boolean(),
+  away: z.boolean().optional(),
+});
+export type ClientPresence = z.infer<typeof ClientPresence>;
+
+// ---- Request bodies ----
+
+const Text = z.string().min(1).max(100_000);
+
+/** An upload's id (coordinator): `up_` and 16 lowercase letters or digits. */
+export const UploadId = z.string().regex(/^up_[a-z0-9]{16}$/);
+/** At most 10 attachments per message. */
+export const Attachments = z.array(UploadId).max(10);
+/** inline: an image of at most 5 MB or a PDF of at most 20 MB, sent to Claude as a content block (and saved). */
+export type AttachmentKind = 'inline' | 'saved';
+export interface UploadInfo { id: string; name: string; mime: string; size: number; kind: AttachmentKind }
+/** An attachment as sent with a message. path and lines: where a task's project has it (lines null: not text). */
+export interface AttachmentRecord extends UploadInfo { path?: string; lines?: number | null }
+
+/** A message may have no text when it has attachments. */
+const MessageText = z.string().max(100_000);
+const hasContent = (b: { text?: string; prompt?: string; attachments?: string[] }) =>
+  (b.text ?? b.prompt ?? '').trim().length > 0 || (b.attachments?.length ?? 0) > 0;
+const NEEDS_CONTENT = { message: 'a message needs text or an attachment' };
+
+/** reuseEmpty: answer the newest untitled thread with no messages and no tasks instead, when there is one. */
+export const CreateThreadBody = z.strictObject({
+  title: z.string().min(1).max(200).optional(),
+  reuseEmpty: z.literal(true).optional(),
+});
+/** A thread or task title, 1–200 characters. Surrounding spaces are dropped first, so a title of only spaces is refused. */
+export const Title = z.string().trim().min(1).max(200);
+export const RenameThreadBody = z.strictObject({ title: Title });
+/** A group name, trimmed: 1–60 characters. */
+export const GroupName = z.string().trim().min(1).max(60);
+/** Any of the fields, at least one. archived: true archives (keeping an earlier archive time), false unarchives. */
+export const PatchThreadBody = z.strictObject({
+  title: Title.optional(),
+  pinned: z.boolean().optional(),
+  group: GroupName.nullable().optional(),
+  archived: z.boolean().optional(),
+  taskModel: ModelAlias.nullable().optional(),
+  taskEffort: EffortSchema.nullable().optional(),
+}).refine(b => Object.keys(b).length > 0, 'give at least one field');
+export const DeleteThreadQuery = z.strictObject({ stop: z.enum(['0', '1']).optional() });
+/** DELETE /api/tasks/:id: stop=1 stops a running task first. */
+export const DeleteTaskQuery = DeleteThreadQuery;
+/** to: null ungroups every thread in the group. */
+export const RenameGroupBody = z.strictObject({ from: GroupName, to: GroupName.nullable() });
+
+/** POST /api/threads/bulk answers at most this many ids at once. */
+export const MAX_BULK_THREADS = 500;
+export const BulkThreadActionSchema = z.enum(['archive', 'unarchive', 'delete']);
+export type BulkThreadAction = z.infer<typeof BulkThreadActionSchema>;
+/**
+ * ids: the threads, in the order they are handled (repeats count once; an id that is not a thread is skipped as
+ * not_found). stop: for delete, stop busy threads' tasks and router first instead of skipping them.
+ */
+export const BulkThreadsBody = z.strictObject({
+  action: BulkThreadActionSchema,
+  ids: z.array(z.string().min(1).max(100)).max(MAX_BULK_THREADS),
+  stop: z.boolean().optional(),
+});
+/**
+ * Why a bulk action left a thread alone. busy: a task is starting, working or waiting, or the router is busy (delete
+ * without stop), or a task was still starting after 30 s · offline: it has a process on a machine that is offline ·
+ * not_found: no such thread · deleting: it is being deleted.
+ */
+export type BulkSkipReason = 'busy' | 'offline' | 'not_found' | 'deleting';
+export interface BulkThreadsResult {
+  /** The threads the action holds for now, in request order (an archive of a thread already archived counts). */
+  done: string[];
+  skipped: Array<{ id: string; reason: BulkSkipReason }>;
+}
+
+export const CreateTaskBody = z.strictObject({
+  machine: MachineName,
+  project: ProjectName,
+  prompt: MessageText,
+  title: z.string().min(1).max(200).optional(),
+  mode: TaskModeSchema.default('auto'),
+  /** Absent: the thread's taskModel, then the Settings taskModel, then the config's defaultModel, then Claude's. */
+  model: ModelAlias.optional(),
+  /** Absent: the thread's taskEffort, then the Settings taskEffort, then Claude's. */
+  effort: EffortSchema.optional(),
+  ifOffline: z.enum(['refuse', 'hold']).default('refuse'),
+  attachments: Attachments.optional(),
+}).refine(hasContent, NEEDS_CONTENT);
+
+export const TaskMessageBody = z.strictObject({ text: MessageText, attachments: Attachments.optional() })
+  .refine(hasContent, NEEDS_CONTENT);
+/** project: for an `@pc …` message, the project its task runs in (as `@pc/<project> …` does). */
+export const ThreadMessageBody = z.strictObject({
+  text: MessageText, ifOffline: z.enum(['refuse', 'hold']).default('refuse'), project: ProjectName.optional(),
+  attachments: Attachments.optional(),
+}).refine(hasContent, NEEDS_CONTENT);
+export const ModeBody = z.strictObject({ mode: TaskModeSchema });
+/** null: Claude's default model. */
+export const TaskModelBody = z.strictObject({ model: ModelAlias.nullable() });
+/** null: Claude's default effort. */
+export const TaskEffortBody = z.strictObject({ effort: EffortSchema.nullable() });
+export const PatchTaskBody = z.strictObject({ title: Title });
+export const ResumeBody = z.strictObject({ prompt: Text.optional() });
+export const RetryBlockedBody = z.strictObject({ seq: z.number().int().min(1) });
+
+/** always: allow, and let Claude save the allow rules it suggested so it stops asking (only when alwaysUpdates finds some). */
+export const DecisionBody = z.strictObject({
+  decision: z.enum(['allow', 'deny', 'always']),
+  note: z.string().max(2000).optional(),
+  answers: z.record(z.string().max(2000), z.string().max(2000)).optional(),
+});
+
+export const PushSubscribeBody = z.strictObject({
+  endpoint: z.url(),
+  expirationTime: z.number().nullable().optional(),
+  keys: z.strictObject({ p256dh: z.string().min(1).max(500), auth: z.string().min(1).max(500) }),
+});
+export const PushUnsubscribeBody = z.strictObject({ endpoint: z.url() });
+
+export const SettingsBody = z.strictObject({
+  usageAlerts: z.boolean().optional(),
+  notifyTurnDone: z.boolean().optional(),
+  taskModel: ModelAlias.nullable().optional(),
+  taskEffort: EffortSchema.nullable().optional(),
+  routerModel: ModelAlias.nullable().optional(),
+  routerEffort: EffortSchema.nullable().optional(),
+  autoArchiveDays: z.literal(AUTO_ARCHIVE_DAYS).optional(),
+  quietWhileOnDesktop: z.boolean().optional(),
+});
+
+export const EventsQuery = z.strictObject({
+  after: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(1000).default(500),
+});
+
+export const SessionsQuery = z.strictObject({ machine: MachineName, project: ProjectName });
+export const CommandsQuery = z.strictObject({ machine: MachineName, project: ProjectName });
+export const SessionPreviewQuery = z.strictObject({
+  machine: MachineName, project: ProjectName, limit: z.coerce.number().int().min(1).max(500).default(50),
+});
+export const ContinueSessionBody = z.strictObject({
+  machine: MachineName,
+  project: ProjectName,
+  fork: z.boolean().default(true),
+  prompt: Text.optional(),
+  /** The thread to put the task in; a new thread named after the session when absent. */
+  threadId: z.uuid().optional(),
+  mode: TaskModeSchema.default('auto'),
+  model: ModelAlias.optional(),
+  effort: EffortSchema.optional(),
+});
+
+export type CreateTaskBody = z.infer<typeof CreateTaskBody>;
+export type ContinueSessionBody = z.infer<typeof ContinueSessionBody>;
+export type DecisionBody = z.infer<typeof DecisionBody>;

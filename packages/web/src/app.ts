@@ -1,0 +1,191 @@
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
+import type { Api } from './api.ts';
+import { chooseLayout, sameLayout, type Layout, type Segment } from './layout.ts';
+import type { NavDirection } from './navAnim.ts';
+import { historyMode, parseRoute, routePath, type Route } from './route.ts';
+import type { AppState, Store } from './store.ts';
+import type { Monitor, MonitorState } from './monitor.ts';
+import type { Sync } from './sync.ts';
+
+// The services every component reaches through context, and the hooks that read the store, the route and the window.
+
+export interface Services {
+  api: Api;
+  store: Store;
+  sync: Sync;
+  router: RouteStore;
+  /** The round trip, the coordinator's stats and the machines' history (plan 7, P6). */
+  monitor: Monitor;
+}
+
+export const ServicesContext = createContext<Services | null>(null);
+
+export function useServices(): Services {
+  const s = useContext(ServicesContext);
+  if (!s) throw new Error('no Services');
+  return s;
+}
+
+/** A slice of the app state. The selector must return a value from the state (or a primitive), not a new object. */
+export function useApp<T>(select: (s: AppState) => T): T {
+  const { store } = useServices();
+  return useSyncExternalStore(store.subscribe, () => select(store.get()));
+}
+
+/** A slice of the monitor's state (the same rule as useApp). */
+export function useMonitor<T>(select: (s: MonitorState) => T): T {
+  const { monitor } = useServices();
+  return useSyncExternalStore(monitor.subscribe, () => select(monitor.get()));
+}
+
+interface EntryState { prev?: string }
+
+/**
+ * The route, kept in the URL (history API). An old address is replaced by its new form at start. Each pushed entry
+ * remembers the path before it, so Back to the tree can step back through the history instead of adding an entry.
+ */
+export class RouteStore {
+  #route: Route;
+  readonly #listeners = new Set<() => void>();
+  /** Which way a change slides (navAnim.ts); App sets it for the current layout. */
+  slide: (from: Route, to: Route) => NavDirection | null = () => null;
+  /** The next change is not animated: a back swipe has already moved the screen. */
+  #still = false;
+  /** A history.back() of ours is on its way (the browser's own Back, or Safari's swipe, animates itself). */
+  #ownPop = false;
+
+  constructor(path: string) {
+    this.#route = parseRoute(path);
+    const canonical = routePath(this.#route);
+    if (canonical !== path) history.replaceState(history.state, '', canonical);
+    window.addEventListener('popstate', () => {
+      const ours = this.#ownPop;
+      this.#ownPop = false;
+      if (!ours) this.#still = true;
+      this.#set(parseRoute(location.pathname));
+    });
+  }
+
+  get = (): Route => this.#route;
+
+  /** Moves to a route; by default switching tabs replaces the entry and anything else pushes one (historyMode). */
+  go(route: Route, mode: 'push' | 'replace' = historyMode(this.#route, route)): void {
+    const path = routePath(route);
+    if (path === location.pathname) { this.#set(route); return; }
+    if (mode === 'replace') history.replaceState(history.state, '', path);
+    else history.pushState({ prev: location.pathname } satisfies EntryState, '', path);
+    this.#set(route);
+  }
+
+  /**
+   * Back to the threads tree (D1): a step back when the tree is the entry before this one, else a new entry. still:
+   * without the slide, when a back swipe has already moved the screen.
+   */
+  up(o: { still?: boolean } = {}): void {
+    if (o.still) this.#still = true;
+    if ((history.state as EntryState | null)?.prev === '/') this.#back();
+    else this.go({ name: 'threads' }, 'push');
+  }
+
+  /** Closes a sheet: a step back when it was pushed, else the route under it replaces it. */
+  close(under: Route): void {
+    if ((history.state as EntryState | null)?.prev !== undefined) this.#back();
+    else this.go(under, 'replace');
+  }
+
+  #back(): void {
+    this.#ownPop = true;
+    history.back();
+  }
+
+  subscribe = (l: () => void): (() => void) => {
+    this.#listeners.add(l);
+    return () => { this.#listeners.delete(l); };
+  };
+
+  #set(route: Route): void {
+    const still = this.#still;
+    this.#still = false;
+    const apply = () => {
+      this.#route = route;
+      for (const l of this.#listeners) l();
+    };
+    const dir = still ? null : this.slide(this.#route, route);
+    // The slide is a view transition (Safari 18 and later): the old screen is captured, the new one drawn at once
+    // (flushSync), and styles/motion.css moves the two pictures. Without it, or with reduced motion, the change is
+    // instant.
+    if (!dir || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
+    const root = document.documentElement;
+    root.dataset.nav = dir;
+    const t = document.startViewTransition(() => flushSync(apply));
+    t.finished.finally(() => { if (root.dataset.nav === dir) delete root.dataset.nav; }).catch(() => {});
+  }
+}
+
+export function useRoute(): Route {
+  const { router } = useServices();
+  return useSyncExternalStore(router.subscribe, router.get);
+}
+
+interface ViewportWithSegments { segments?: readonly Segment[] | null }
+interface PostureNavigator { devicePosture?: EventTarget & { type?: string } }
+
+function readSegments(): Segment[] | null {
+  const vp = (window as unknown as { viewport?: ViewportWithSegments }).viewport;
+  const segs = vp?.segments;
+  if (!segs || segs.length < 2) return null;
+  return segs.map(s => ({ x: s.x, y: s.y, width: s.width, height: s.height }));
+}
+
+const currentLayout = () => chooseLayout(window.innerWidth, window.innerHeight, readSegments());
+
+/** The layout for the window's current size (and the fold, when the browser reports it). */
+export function useLayout(): Layout {
+  const [layout, setLayout] = useState(currentLayout);
+  useEffect(() => {
+    const update = () => setLayout(prev => { const next = currentLayout(); return sameLayout(prev, next) ? prev : next; });
+    window.addEventListener('resize', update);
+    const posture = (navigator as unknown as PostureNavigator).devicePosture;
+    posture?.addEventListener('change', update);
+    return () => { window.removeEventListener('resize', update); posture?.removeEventListener('change', update); };
+  }, []);
+  return layout;
+}
+
+/** Keeps --kb-inset at the height the on-screen keyboard covers, so the composer stays above it (iOS). */
+export function useKeyboardInset(): void {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
+      // While the keyboard is up the status bar would sit under it; the composer takes its place (app.css).
+      document.documentElement.toggleAttribute('data-keyboard', inset > 80);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
+  }, []);
+}
+
+/** The time, refreshed every interval (for "5 min ago" and reset times). */
+export function useNow(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(t);
+  }, [intervalMs]);
+  return now;
+}
+
+/** True when a fine pointer is present (mouse or trackpad), so a hardware keyboard is likely: Enter sends. */
+export function useFinePointer(): boolean {
+  const query = '(any-pointer: fine)';
+  return useSyncExternalStore(
+    l => { const m = matchMedia(query); m.addEventListener('change', l); return () => m.removeEventListener('change', l); },
+    () => matchMedia(query).matches,
+  );
+}

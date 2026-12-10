@@ -1,0 +1,100 @@
+// Switchboard runner: node packages/runner/src/main.ts [config path]   (default ~/.switchboard/runner.json)
+import { mkdirSync, readFileSync } from 'node:fs';
+import { homedir, hostname } from 'node:os';
+import { join } from 'node:path';
+import { PROTOCOL_VERSION, type HealthInfo } from '@switchboard/protocol';
+import { defaultTailscalePath, tailscaleWhois, TailscaleCallerCheck } from './auth.ts';
+import { Cached } from './cache.ts';
+import { claudeSignedIn, findClaude } from './claudeLocator.ts';
+import { readKeychainToken, withClaudeToken } from './claudeToken.ts';
+import { defaultConfigPath, loadRunnerConfig, splitHostPort } from './config.ts';
+import { teeConsole } from './fileLog.ts';
+import { acquireInstanceLock } from './instanceLock.ts';
+import { KeepAwake } from './keepAwake.ts';
+import { ProcManager } from './procManager.ts';
+import { ProjectCatalog } from './projects.ts';
+import { createRunnerServer } from './server.ts';
+import { createSessionStore } from './sessions.ts';
+import { StatsSampler } from './stats.ts';
+
+const runnerVersion = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+const configPath = process.argv[2] ?? defaultConfigPath(homedir());
+const config = loadRunnerConfig(configPath);
+if (config.logFile) teeConsole(config.logFile);
+
+// One runner per machine: a second one would kill the first one's Claude processes in recover() below.
+if (!(await acquireInstanceLock(config.lockPort))) {
+  console.log(`another Switchboard runner already holds 127.0.0.1:${config.lockPort}; exiting`);
+  process.exit(0);
+}
+
+const claudeToken = await readKeychainToken(config.claudeTokenKeychainItem, process.platform);
+if (config.claudeTokenKeychainItem) {
+  console.log(claudeToken ? `Claude token: Keychain item ${config.claudeTokenKeychainItem}` : `warning: no Keychain item ${config.claudeTokenKeychainItem}; Claude uses its own sign-in`);
+}
+const env = withClaudeToken(process.env, claudeToken);
+const dataDir = config.dataDir ?? join(homedir(), '.switchboard');
+mkdirSync(join(dataDir, 'logs'), { recursive: true });
+
+const locator = new Cached(
+  () => findClaude({ configured: config.claudePath, platform: process.platform, env: process.env, home: homedir() }),
+  10 * 60_000,
+);
+const signedIn = new Cached(async () => claudeSignedIn(await locator.get(), env), 5 * 60_000);
+
+const catalog = new ProjectCatalog({
+  projects: config.projects, roots: config.projectRoots, platform: process.platform,
+  // Every found folder keeps its name across restarts (a folder added later never takes it).
+  namesFile: join(dataDir, 'project-names.json'), log: message => console.log(message),
+});
+const stats = new StatsSampler();
+const projectCount = catalog.list().length;
+console.log(`${projectCount} projects (${Object.keys(config.projects).length} listed, ${projectCount - Object.keys(config.projects).length} found in ${config.projectRoots.length} roots)`);
+
+const procs = new ProcManager({
+  dataDir, locator, resolveProject: name => catalog.resolve(name),
+  routerDir: config.routerDir, env, platform: process.platform,
+});
+const awake = new KeepAwake({ platform: process.platform });
+procs.on('busy', n => awake.update(n));
+await procs.recover();
+setInterval(() => procs.cleanup(), 60 * 60_000).unref();
+
+const projectsDir = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
+const sessions = createSessionStore({ projectsDir, projects: () => catalog.paths(), platform: process.platform });
+const callers = new TailscaleCallerCheck({
+  allowedCaller: config.allowedCaller,
+  allowLocalhost: config.allowLocalhost,
+  whois: tailscaleWhois(config.tailscalePath ?? defaultTailscalePath(process.platform)),
+});
+
+async function health(): Promise<HealthInfo> {
+  const claude = await locator.get();
+  const projectDetails = catalog.list();
+  const running = procs.list().filter(p => p.state === 'running');
+  return {
+    machine: config.machine, hostname: hostname(), os: process.platform, runnerVersion, protocolVersion: PROTOCOL_VERSION,
+    claude: claude ? { path: claude.path, version: claude.version } : null,
+    signedIn: await signedIn.get(),
+    projects: projectDetails.map(p => p.name),
+    projectDetails,
+    busy: running.length,
+    routerCapable: config.routerDir !== null,
+    stats: stats.sample(running.filter(p => p.kind === 'task').length),
+  };
+}
+
+for (const address of config.listen) {
+  const { host, port } = splitHostPort(address);
+  const { server } = createRunnerServer({ machine: config.machine, token: config.token, runnerVersion, procs, callers, sessions, health, resolveProject: name => catalog.resolve(name) });
+  const listen = () => server.listen(port, host, () => console.log(`switchboard runner ${runnerVersion} (${config.machine}) on ${address}`));
+  // At login Tailscale may not have its address yet: retry until it does.
+  server.on('error', err => {
+    console.error(`cannot listen on ${address}: ${(err as Error).message}; retrying in 30 s`);
+    setTimeout(listen, 30_000);
+  });
+  listen();
+}
+
+const claude = await locator.get();
+console.log(claude ? `Claude Code ${claude.version} at ${claude.path}` : 'warning: no Claude Code install found');

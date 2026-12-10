@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Switchboard" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="1024x1024" href="/icons/icon-1024.png" />
+    <title>Switchboard</title>
+    <script>
+      // A home-screen app has no console, so an error before the app has drawn anything (a script that failed to
+      // load, a crash at start) is written on the page instead of leaving it blank. Once the app has drawn, its own
+      // error handling takes over.
+      (function () {
+        function show(text) {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount > 0) return;
+          var box = document.getElementById('boot-error');
+          if (!box) {
+            box = document.createElement('pre');
+            box.id = 'boot-error';
+            box.style.cssText = 'position:fixed;inset:auto 12px 12px;margin:0;padding:10px;max-height:50vh;overflow:auto;'
+              + 'white-space:pre-wrap;font:12px ui-monospace,monospace;background:#fff;color:#b42318;border:1px solid #b42318;border-radius:8px;z-index:99';
+            document.body.appendChild(box);
+          }
+          box.textContent += String(text) + '\n';
+        }
+        addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) show('Could not load ' + (t.src || t.href));
+          else show((e.error && e.error.stack) || e.message);
+        }, true);
+        addEventListener('unhandledrejection', function (e) { show((e.reason && e.reason.stack) || String(e.reason)); });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

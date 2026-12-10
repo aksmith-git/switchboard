@@ -1,0 +1,127 @@
+# Switchboard
+
+One chat window on your phone (or a desktop browser) drives Claude Code on any number of your machines over Tailscale.
+A coordinator on one always-on machine (the hub) routes work; a runner on each machine starts and holds `claude`
+processes. Architecture: docs/architecture.md. Installing and running it: docs/notes/deploy.md. Public docs: README.md,
+CONTRIBUTING.md, SECURITY.md. Machine-specific notes for your own setup go in CLAUDE.local.md (not committed).
+
+Private notes live outside the tracked tree, in `.private/` (gitignored, its own local git repo): the original design
+spec and build plans (plans 1–9, which the "plan N", "D12", "HANDOFF-B" and "spec section N" references in comments
+point to), the design handoffs and mock-ups. New plans and specs written for this repo go in `.private/plans/` and
+`.private/specs/`, unless they are generic docs meant for docs/. A clone without `.private/` works fine.
+
+## Layout
+- packages/protocol: message schemas shared by runner, coordinator and web (zod, strict objects).
+- packages/runner: config, project allowlist, Claude locator, command line, output log, process manager, session
+  scanner, project roots (src/projects.ts: folders under projectRoots become projects, names saved in
+  project-names.json), machine stats, auth, HTTP + WebSocket server, the one-runner lock, caffeinate on macOS, the
+  Keychain token, the log file, uploads (src/uploads.ts: PUT /uploads writes into <project>/.switchboard/uploads),
+  thread titles (src/titles.ts: the `title` op, one tool-less haiku turn)
+  (src/main.ts starts it: `node packages/runner/src/main.ts [config path]`).
+- packages/coordinator: SQLite store, runner links, Claude control-protocol driver, task states, approvals, Web Push,
+  usage, presence (src/presence.ts: while Switchboard is in use on any device, phone included, no pushes go out), thread
+  titles (src/titles.ts: after a thread's first message, a runner asks haiku for a short title in the background), REST
+  API and `/ws` behind the `tailscale serve` login header, the per-thread router (src/router/: prefix parsing, the router
+  service, its MCP server at `/mcp` and tools, handoff briefs), the task MCP server at `/mcp/task` (src/tasks/tools.ts:
+  a task renames itself or its thread), existing sessions, uploads
+  (src/uploads/: kept per thread, copied into a task's project through the runner, blocks for Claude) (src/main.ts:
+  `node packages/coordinator/src/main.ts [config path]`). API contract: docs/notes/api.md. It also serves the built
+  web app from packages/web/dist.
+- packages/web: the React 19 + Vite web app (the only package with a build step). Since plan 6 it is the
+  "Workbench" design (direction B): a thread is a workspace whose tabs are the Router and its tasks, with a
+  thread/task tree and a status bar (design and build decisions D1–D16: plan 6, in .private/).
+  - **Plan 9**: attachments (the paperclip, chips, attachments.ts;
+    Attachments.tsx, shrinkImage.ts; e2e/attachments.spec.ts).
+  - **Plan 8** added bulk thread actions (BulkActions.tsx, bulk.ts) and the
+    slash command menu (SlashMenu, slash.ts; the coordinator keeps each task's commands from Claude's commands_changed).
+  - **Plan 7** (P1–P11) added:
+    - archiving, deleting, pinning, grouping, sorting and renaming threads;
+    - model and effort pickers;
+    - the project picker;
+    - the data-dense status bar (statusFit, metrics, monitor);
+    - the Home dashboard;
+    - the bigger menus (Menu.tsx submenus, actions.tsx);
+    - the Settings sections;
+    - the command palette.
+  - **Logic:** pure modules in src/*.ts, each tested in test/. Among them: route, tabs, tree, threadOrder, glyphs,
+    layout, panes, prefs, expanded, transcript, tools, diff, needs, offline, decisions, store, sync, precache, shell,
+    modelEffort, projects, palette, statusFit, metrics, settingsData, taskMenu, clipboard, presence.
+  - **Prefs:** each setting has one Pref, in ui.ts. Two components never define their own Pref on the same
+    localStorage key; when plan 7's work packages did, the merge had to unify them.
+  - **React:** src/components and src/App.tsx. The cat is in src/companion/ (three.js in a lazy chunk that phones
+    never load). Its model, public/companion/cat.glb, is **not in the repo** (gitignored; supply your own, README
+    "The companion"). vite.config.ts sets __SB_CAT_MODEL__ from whether the file exists (companion/model.ts): without
+    it App shows no cat, Settings has no Cat test link, and the model tests and e2e/companion + e2e/catTest skip.
+    Never commit a model or any image of a copyrighted character.
+  - **The cat test page** `/cat-test` (Settings → Appearance → Cat test): main.tsx shows it instead of App. A button
+    per state row, clip, blink and transition (catTest.ts, tested in catTest.test.ts against the model), played by
+    the real CompanionView, with speed, size, loop/hold, theme and notes kept in localStorage (CatTest.tsx;
+    e2e/catTest.spec.ts). CatScene's timeScale/replay/blink props exist only for it.
+  - **Styles:** src/styles. tokens.css holds the design's `--sb-*` tokens; base, shell, content, conversation and
+    pages hold the rest.
+  - **public/:** the manifest, the service worker and the icons.
+  - **e2e:** Playwright tests in e2e/ run against scripts/e2e-server.ts (two test runners with the fake Claude and a
+    coordinator, with two sessions seeded). They include axe accessibility checks (a11y.spec.ts) and the cat
+    (companion.spec.ts, WebGL through SwiftShader; skipped without a model).
+  - **The home-screen shell** follows these iOS rules (spec section 8, "Home-screen app"):
+    - no status-bar-style meta;
+    - theme-color = --sb-bg, painted on every top bar;
+    - the top inset only through --top-inset.
+  - **The build:** vite.config.ts writes the build's file list and version into dist/sw.js. It fails if three.js
+    would load at start-up.
+  - **Head and manifest changes:** changing index.html or the manifest means deleting and re-adding the home-screen
+    icon.
+- packages/deploy: pure deployment logic with tests: the configs of a hub and its machines (configs.ts), the Mac
+  LaunchAgents (launchd.ts), the Linux systemd user units (systemd.ts), the Windows start-up shortcut and logon task
+  (pcStartup.ts), the release check's scanning (releaseCheck.ts; scripts/release-check.ts runs it).
+- config/: example configs, described in config/README.md (a test checks they parse).
+- testing/fake-claude.cjs: stand-in for `claude` used by every test. testing/fixtures/claude: recorded real output.
+- scripts/: probe-claude.ts (probes the real CLI), runner-smoke.ts (real runner + real Claude, `npm run test:live`),
+  coordinator-smoke.ts (real runner + coordinator + real Claude, `npm run test:live:coordinator`), router-smoke.ts
+  (the router with the real Claude, `npm run test:live:router`), e2e-server.ts (the Playwright test server),
+  make-icons.ts (draws the app icons and favicon from the hub-and-nodes design: `node scripts/make-icons.ts`),
+  companion-shots.ts (screenshots of the cat in a dev-only preview), setup.ts (first-run setup: hub, add-machine,
+  join, doctor, service install|remove; `npm run setup`), deploy.ts (`npm run deploy`: releases on a Mac hub, over
+  SSH or `--local`), live-check.ts (`npm run test:live:deploy`), mac/install-agents.ts and mac/install-release.sh (run
+  on a release-based Mac hub), pc/install-startup.ts (a Windows runner's start-up).
+- docs/architecture.md: how the parts fit together. docs/notes/deploy.md: what runs where, deploying, checking,
+  removing. docs/notes/live-checks.md: the manual checks. docs/notes/api.md: the client API.
+- docs/notes/claude-cli.md: what the real CLI does, as probed.
+
+## Commands
+- `npm test` (vitest), `npm run typecheck`, `npm run lint`. One file: `npm test -- packages/runner/test/x.test.ts`.
+- The scripts run `node node_modules/vitest/vitest.mjs` directly, because some endpoint-protection tools block
+  `node_modules\.bin\vitest.cmd` ("Access is denied"). Do not use `npx vitest`.
+- oxlint prints nothing when there is nothing to report.
+- `npm run build:web` builds the web app; `npm run dev -w @switchboard/web` runs Vite with `/api` and `/ws` proxied
+  to a coordinator on 127.0.0.1:7700.
+- `npm run test:e2e`: builds the web app, then runs the Playwright tests (fake Claude only, about 2–3 min). Playwright
+  uses `channel: 'chromium'`, because some endpoint-protection tools block its headless shell (spawn EPERM).
+- The web package has its own tsconfig; `npm run typecheck` checks both.
+- `npm run test:live`: starts the real runner with the real Claude Code (haiku, one turn). Costs a little usage.
+- `npm run test:live:coordinator`: the real runner and coordinator with the real Claude Code (two haiku turns, one
+  Fable turn). Costs a few cents of usage.
+- `npm run test:live:router`: the router and its tasks with the real Claude Code (haiku). Costs a few cents of usage.
+- `npm run release:check`: gitleaks plus the private denylist (~/.switchboard/private/denylist.txt, optional) over
+  the commits no remote has yet (`-- --range <rev>`, `-- --tree` for every tracked file). .githooks/pre-push runs it
+  with the tests once `git config core.hooksPath .githooks` is set. Hits never print the matched text.
+- CI: .github/workflows/ci.yml (typecheck, lint and unit tests on Linux, macOS and Windows; e2e on Linux; gitleaks).
+- `npm run setup -- doctor`: checks Node, Claude Code, Tailscale and the configs on this machine.
+- `npm run deploy`: deploys the committed code as a release to a Mac hub over SSH, or on the hub with `-- --local`
+  (`-- --restart-runner` also restarts its runner). Runners on other machines run from a clone: pull, then restart.
+- `npm run test:live:deploy`: checks the deployed Switchboard through the app address (`-- --task` adds a haiku turn on
+  each machine, a few cents).
+- Over SSH to a Mac, do not judge Claude's sign-in by `claude auth status` (SSH cannot use the login Keychain the way
+  launchd does).
+
+## Rules
+- Node >= 24 runs the TypeScript directly: no build step. Import with `.ts` extensions. Only erasable syntax: no enum,
+  no namespace, no constructor parameter properties. Use `import type` for types.
+- The runner never accepts raw `claude` arguments or paths from the network: only project names from its own config.
+- Tests never start the real Claude. Never log tokens, Claude stdout content, or `claude auth status` output.
+- Never put personal data in tracked files: no real hostnames, tailnet names, Tailscale IPs, user names, home folders,
+  emails or private project names. Tests use 100.64.0.x, `*.tail1234.ts.net`, `user@example.com` and neutral folders.
+  Configs, logs, uploads and real Claude output never get committed.
+- Commit on a branch and merge to main locally. Never push, add a remote or publish unless the owner asks; a push
+  goes through the release check (never `--no-verify`, never `--force`). Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- The scripts and tests need only Node (no Python).

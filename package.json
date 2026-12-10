@@ -1,0 +1,35 @@
+{
+  "name": "switchboard",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.ts",
+    "test": "node node_modules/vitest/vitest.mjs run",
+    "test:watch": "node node_modules/vitest/vitest.mjs",
+    "lint": "oxlint",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/web/tsconfig.json",
+    "probe:claude": "node scripts/probe-claude.ts",
+    "test:live": "node scripts/runner-smoke.ts",
+    "test:live:coordinator": "node scripts/coordinator-smoke.ts",
+    "test:live:router": "node scripts/router-smoke.ts",
+    "build:web": "npm run build -w @switchboard/web",
+    "test:e2e": "npm run build:web && node node_modules/@playwright/test/cli.js test -c packages/web/playwright.config.ts",
+    "test:live:deploy": "node scripts/live-check.ts",
+    "deploy": "node scripts/deploy.ts",
+    "release:check": "node scripts/release-check.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "oxlint": "^1.97.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

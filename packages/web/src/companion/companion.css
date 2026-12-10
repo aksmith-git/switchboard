@@ -1,0 +1,77 @@
+/* The companion cat (HANDOFF-B §6): the cat in a square on the left, its two-line caption and "Give a treat" on the
+   right. Sits on --sb-bg-side (the sidebar view) or --sb-bg (an empty task group); the canvas is transparent. */
+
+.companion {
+  display: flex;
+  align-items: center;
+  gap: var(--sb-space-3);
+  min-width: 0;
+  font-family: var(--sb-font-ui);
+}
+
+.companion-stage {
+  position: relative;
+  flex: none;
+  width: var(--companion-size, 72px);
+  height: var(--companion-size, 72px);
+}
+
+.companion-placeholder { width: 100%; height: 100%; }
+
+.companion-unavailable {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--sb-space-1);
+  border: var(--sb-hairline) dashed var(--sb-border-strong);
+  border-radius: var(--sb-radius-lg);
+  color: var(--sb-fg-faint);
+  font-size: var(--sb-fs-caption);
+  line-height: 1.3;
+  text-align: center;
+}
+
+.companion-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.companion-line1, .companion-line2 {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.companion-line1 { color: var(--sb-fg); font-size: var(--sb-fs-body-pointer); line-height: 1.4; }
+.companion-line2 { color: var(--sb-fg-muted); font-size: var(--sb-fs-meta); line-height: 1.4; }
+
+/* Secondary button, 26 px tall. On touch its hit area grows to 44 px without changing how it looks. */
+.companion-feed {
+  position: relative;
+  box-sizing: border-box;
+  height: 26px;
+  margin-top: var(--sb-space-2);
+  padding: 0 10px;
+  border: var(--sb-hairline) solid var(--sb-border-strong);
+  border-radius: var(--sb-radius);
+  background: var(--sb-bg);
+  color: var(--sb-fg);
+  font: inherit;
+  font-size: var(--sb-fs-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.companion-feed:disabled { color: var(--sb-fg-faint); cursor: default; }
+.companion-feed:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) {
+  .companion-feed:hover:not(:disabled) { background: var(--sb-bg-hover); }
+}
+@media (pointer: coarse) {
+  .companion-feed::after { content: ''; position: absolute; inset: -9px -4px; }
+}

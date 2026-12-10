@@ -1,0 +1,140 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useApp, useServices } from '../app.ts';
+import { errorText } from '../api.ts';
+import { expandedKey } from '../expanded.ts';
+import { duration, money, plainText, showsDetailBanner, taskBusy, taskStateTone, toolDetail } from '../format.ts';
+import { draftKey, withTasks } from '../store.ts';
+import { subagentsKey, subagentsOf } from '../subagents.ts';
+import { workingStep } from '../tools.ts';
+import { currentCall, openCards, taskEntries, type TaskEntry } from '../transcript.ts';
+import { ApprovalCard } from './ApprovalCard.tsx';
+import { AttachmentChips, recordItems } from './Attachments.tsx';
+import { Breadcrumb } from './Breadcrumb.tsx';
+import { Composer, useTaskComposerControls } from './Composer.tsx';
+import { Icon } from './Icons.tsx';
+import { Markdown } from './Markdown.tsx';
+import { ModelPill } from './ModelPill.tsx';
+import { useSlashCommands } from './SlashCommands.tsx';
+import { ToolRow } from './ToolRow.tsx';
+import { SubagentList } from './SubagentList.tsx';
+import { stickToBottom, useAnchoredScroll } from './useAnchoredScroll.ts';
+import { WorkingLine } from './WorkingLine.tsx';
+
+/**
+ * A task tab (HANDOFF-B §5 "Task tab"): the breadcrumb, the transcript (your messages, Claude's text, tool rows,
+ * approval cards inline), the working line, and the composer with the mode button, Stop and Send. Stop and the mode
+ * are also in the ⋯ menu (actions.tsx).
+ */
+export function TaskPane({ taskId }: { taskId: string }) {
+  const { api, sync, store } = useServices();
+  const task = useApp(s => s.tasks[taskId]);
+  const log = useApp(s => s.taskLogs[taskId]);
+  const approvals = useApp(s => s.approvals);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const paneKey = `task:${taskId}`;
+  const controls = useTaskComposerControls(task);
+  const slash = useSlashCommands({ kind: 'task', task });
+
+  useEffect(() => { sync.openTask(taskId).catch(e => setError(errorText(e))); }, [sync, taskId]);
+
+  const entries = useMemo(() => taskEntries(log?.events ?? [], approvals), [log?.events, approvals]);
+  const busy = task ? taskBusy(task.state) : false;
+  const cards = useMemo(() => openCards(entries), [entries]);
+  const only = cards.length === 1 ? cards[0].id : null;
+  const current = currentCall(entries);
+  // While Claude's text streams in, the text itself shows the progress. (A /compact's "Compacting…" and "Compacted" are
+  // the coordinator's notices, drawn as status lines.)
+  const step = task && !log?.stream ? workingStep({ state: task.state, current, project: task.project }) : null;
+  const subagents = subagentsOf(task);
+  useAnchoredScroll(scroller, paneKey, `${log?.lastSeq ?? 0}:${log?.stream.length ?? 0}:${step ? 1 : 0}:${subagentsKey(subagents)}`);
+
+  const retry = async (seq: number) => {
+    setError(null);
+    try {
+      const t = await api.retryBlocked(taskId, seq);
+      store.set(s => withTasks(s, [t]));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  const send = async (text: string, _project: string | undefined, attachments: string[]) => {
+    stickToBottom(paneKey);
+    const t = await api.messageTask(taskId, text, attachments);
+    store.set(s => withTasks(s, [t]));
+  };
+
+  return (
+    <>
+      <Breadcrumb task={task} />
+      {task?.detail && showsDetailBanner(task.state) && <div className={`pane-banner tone-${taskStateTone(task.state)}`}>{plainText(task.detail)}</div>}
+      {error && <div className="pane-banner tone-danger" role="alert">{error}</div>}
+      <div className="pane-body" ref={scroller}>
+        <div className="conversation task-conversation">
+          {entries.map(e => (
+            <TaskRow key={e.seq} entry={e} paneKey={paneKey} live={busy} project={task?.project} only={only} onRetry={seq => void retry(seq)} />
+          ))}
+          {log?.stream && <div className="msg msg-assistant streaming" data-key="stream"><Markdown text={log.stream} /></div>}
+          {step && <WorkingLine step={step} />}
+          <SubagentList list={subagents} taskBusy={busy} />
+        </div>
+      </div>
+      <Composer draft={draftKey('task', taskId)} threadId={task?.threadId ?? ''} label="Message to this task" onSend={send} lead={controls.lead} trail={controls.trail}
+        pill={task ? <ModelPill target={{ kind: 'task', task }} /> : null}
+        commands={slash.commands} onCommandsWanted={slash.want} onSlash={slash.run}
+        placeholder={busy ? 'Queue a message for this task' : 'Message this task'} disabled={!task} />
+      {slash.dialog}
+    </>
+  );
+}
+
+interface RowProps {
+  entry: TaskEntry;
+  paneKey: string;
+  live: boolean;
+  project: string | undefined;
+  /** The only open card's approval id: it answers 1 / 2 / 3 without focus. */
+  only: string | null;
+  onRetry: (seq: number) => void;
+}
+
+function TaskRow({ entry, paneKey, live, project, only, onRetry }: RowProps) {
+  switch (entry.kind) {
+    case 'user':
+      return (
+        <div className="msg msg-user" data-key={entry.seq}>
+          {entry.source === 'router' && <span className="msg-target">from the router</span>}
+          {entry.text && <span className="msg-text">{entry.text}</span>}
+          {entry.attachments.length > 0 && <AttachmentChips items={recordItems(entry.attachments)} />}
+        </div>
+      );
+    case 'assistant':
+      return <div className="msg msg-assistant" data-key={entry.seq}><Markdown text={entry.text} /></div>;
+    case 'tool':
+      return (
+        <div data-key={entry.seq}>
+          <ToolRow call={entry} live={live} project={project} stateKey={expandedKey(paneKey, entry.seq)} />
+        </div>
+      );
+    case 'approval':
+      return <div data-key={entry.seq}><ApprovalCard approval={entry.approval} only={only === entry.approval.id} /></div>;
+    case 'blocked':
+      return (
+        <div className="blocked-row" data-key={entry.seq}>
+          <Icon name="warning" size={14} />
+          <span className="blocked-text">Auto mode blocked <span className="strong">{entry.toolName}</span> <span className="mono">{toolDetail(entry.toolName, entry.summary)}</span></span>
+          <button type="button" className="btn btn-sm" onClick={() => onRetry(entry.seq)}>Allow and retry</button>
+        </div>
+      );
+    case 'turn':
+      return (
+        <div className={`turn-line${entry.isError ? ' tone-danger' : ''}`} data-key={entry.seq}>
+          <Icon name={entry.isError ? 'x' : 'check'} size={13} />
+          <span>{entry.isError ? plainText(entry.result) || 'The turn ended with an error' : 'Turn done'}</span>
+          <span className="turn-meta mono">· {money(entry.costUsd)}{entry.durationMs !== null ? ` · ${duration(entry.durationMs)}` : ''}</span>
+        </div>
+      );
+    case 'status':
+      return <div className={`status-line tone-${entry.tone}`} data-key={entry.seq}>{entry.text}</div>;
+  }
+}

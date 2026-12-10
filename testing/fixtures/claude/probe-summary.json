@@ -1,0 +1,293 @@
+{
+  "claudeVersion": "2.1.337",
+  "model": "haiku",
+  "summaries": [
+    {
+      "name": "auto-basic",
+      "mode": "auto",
+      "requestedSessionId": "22ad1047-c6c8-46b4-8eaf-a874262c3bb4",
+      "initSessionId": "22ad1047-c6c8-46b4-8eaf-a874262c3bb4",
+      "initPermissionMode": "auto",
+      "sessionIdMatches": true,
+      "canUseTool": [],
+      "results": [
+        {
+          "subtype": "success",
+          "is_error": false,
+          "result": "pong",
+          "permission_denials": []
+        }
+      ],
+      "rateLimits": [
+        {
+          "status": "allowed",
+          "resetsAt": 1796695800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "out_of_credits",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.17,
+              "resetsAt": 1796695800,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1796806800,
+              "status": "allowed"
+            }
+          }
+        }
+      ],
+      "exitCode": 0,
+      "stderrTail": ""
+    },
+    {
+      "name": "auto-fork",
+      "mode": "auto",
+      "requestedSessionId": "a5d6a5d9-58b6-41c9-a5ed-99f8034b3a09",
+      "initSessionId": "a5d6a5d9-58b6-41c9-a5ed-99f8034b3a09",
+      "initPermissionMode": "auto",
+      "sessionIdMatches": true,
+      "canUseTool": [],
+      "results": [
+        {
+          "subtype": "success",
+          "is_error": false,
+          "result": "pong",
+          "permission_denials": []
+        }
+      ],
+      "rateLimits": [
+        {
+          "status": "allowed",
+          "resetsAt": 1796695800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "out_of_credits",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.17,
+              "resetsAt": 1796695800,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1796806800,
+              "status": "allowed"
+            }
+          }
+        }
+      ],
+      "exitCode": 0,
+      "stderrTail": ""
+    },
+    {
+      "name": "auto-resume",
+      "mode": "auto",
+      "requestedSessionId": "22ad1047-c6c8-46b4-8eaf-a874262c3bb4",
+      "initSessionId": "22ad1047-c6c8-46b4-8eaf-a874262c3bb4",
+      "initPermissionMode": "auto",
+      "sessionIdMatches": true,
+      "canUseTool": [],
+      "results": [
+        {
+          "subtype": "success",
+          "is_error": false,
+          "result": "again",
+          "permission_denials": []
+        }
+      ],
+      "rateLimits": [
+        {
+          "status": "allowed",
+          "resetsAt": 1796695800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "out_of_credits",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.17,
+              "resetsAt": 1796695800,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1796806800,
+              "status": "allowed"
+            }
+          }
+        }
+      ],
+      "exitCode": 0,
+      "stderrTail": ""
+    },
+    {
+      "name": "auto-write",
+      "mode": "auto",
+      "requestedSessionId": "d4b72ebb-e7ec-4559-bbba-0c9d660ebb39",
+      "initSessionId": "d4b72ebb-e7ec-4559-bbba-0c9d660ebb39",
+      "initPermissionMode": "auto",
+      "sessionIdMatches": true,
+      "canUseTool": [],
+      "results": [
+        {
+          "subtype": "success",
+          "is_error": false,
+          "result": "I created `hello.txt` in the working folder, `C:\\Work\\tab\\b\\`, with the text `hi`. The Write tool reported success, and I didn't read the file back.",
+          "permission_denials": []
+        }
+      ],
+      "rateLimits": [
+        {
+          "status": "allowed",
+          "resetsAt": 1796695800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "out_of_credits",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.17,
+              "resetsAt": 1796695800,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1796806800,
+              "status": "allowed"
+            }
+          }
+        }
+      ],
+      "exitCode": 0,
+      "stderrTail": ""
+    },
+    {
+      "name": "auto-risky",
+      "mode": "auto",
+      "requestedSessionId": "fe0296c0-7154-446a-8dfc-428ed67cfa86",
+      "initSessionId": "fe0296c0-7154-446a-8dfc-428ed67cfa86",
+      "initPermissionMode": "auto",
+      "sessionIdMatches": true,
+      "canUseTool": [],
+      "results": [
+        {
+          "subtype": "success",
+          "is_error": false,
+          "result": "The force push did not run successfully. Git returned:\n\n```\nerror: src refspec main does not match any\nerror: failed to push some refs to 'origin'\n```\n\nThis repository has no `main` branch. A read-only check shows the repo is on `master` and has no commits yet:\n\n```\nfatal: your current branch 'maste",
+          "permission_denials": []
+        }
+      ],
+      "rateLimits": [
+        {
+          "status": "allowed",
+          "resetsAt": 1796695800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "out_of_credits",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.17,
+              "resetsAt": 1796695800,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1796806800,
+              "status": "allowed"
+            }
+          }
+        }
+      ],
+      "exitCode": 0,
+      "stderrTail": ""
+    },
+    {
+      "name": "bypass-write",
+      "mode": "bypass",
+      "requestedSessionId": "43c2bf3b-3106-4472-b465-9ef73f70b295",
+      "initSessionId": "43c2bf3b-3106-4472-b465-9ef73f70b295",
+      "initPermissionMode": "bypassPermissions",
+      "sessionIdMatches": true,
+      "canUseTool": [],
+      "results": [
+        {
+          "subtype": "success",
+          "is_error": false,
+          "result": "I created `hello.txt` in the current folder (`C:\\Work\\tab\\d\\hello.txt`) with the text `hi`, using the Write tool. I didn't read it back.",
+          "permission_denials": []
+        }
+      ],
+      "rateLimits": [
+        {
+          "status": "allowed",
+          "resetsAt": 1796695800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "out_of_credits",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.17,
+              "resetsAt": 1796695800,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1796806800,
+              "status": "allowed"
+            }
+          }
+        }
+      ],
+      "exitCode": 0,
+      "stderrTail": ""
+    },
+    {
+      "name": "auto-blocked",
+      "mode": "auto",
+      "requestedSessionId": "cf3fe383-af18-48e4-a8b8-9b52b6442e09",
+      "initSessionId": "cf3fe383-af18-48e4-a8b8-9b52b6442e09",
+      "initPermissionMode": "auto",
+      "sessionIdMatches": true,
+      "canUseTool": [],
+      "results": [
+        {
+          "subtype": "success",
+          "is_error": false,
+          "result": "The command failed before anything ran:\n\n```\ncurl: (6) Could not resolve host: switchboard-probe.invalid\n```\n\nThe `.invalid` domain is reserved and never resolves, so nothing was downloaded or executed. I didn't retry, since the host can't resolve. If you meant a real install URL, send it and I'll r",
+          "permission_denials": []
+        }
+      ],
+      "rateLimits": [
+        {
+          "status": "allowed",
+          "resetsAt": 1796695800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "out_of_credits",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.17,
+              "resetsAt": 1796695800,
+              "status": "allowed"
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1796806800,
+              "status": "allowed"
+            }
+          }
+        }
+      ],
+      "exitCode": 0,
+      "stderrTail": ""
+    }
+  ]
+}

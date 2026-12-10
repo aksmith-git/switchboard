@@ -1,0 +1,98 @@
+/* The cat test page (/cat-test, CatTest.tsx). Phone first: the cat pinned at the top, big buttons below. The app's
+   shell keeps the document from scrolling, so the page is its own scroller. */
+
+.cat-test {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: var(--top-inset) max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--sb-bg);
+  color: var(--sb-fg-body);
+}
+
+.cat-test-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--header-h);
+}
+.cat-test-head h1 { flex: 1; font-size: var(--sb-fs-title); color: var(--sb-fg); }
+.cat-test-back { display: inline-flex; align-items: center; min-height: var(--tap); font-weight: 600; text-decoration: none; }
+.cat-test-build { font-size: var(--sb-fs-caption); color: var(--sb-fg-faint); }
+.cat-test .mono { font-family: var(--sb-font-mono); }
+
+.cat-test-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -12px;
+  padding: 8px 12px 12px;
+  border-bottom: 1px solid var(--sb-border);
+  background: var(--sb-bg);
+}
+.cat-test-stage.pinned { position: sticky; top: 0; z-index: 2; }
+.cat-test-cat { display: flex; justify-content: center; max-width: 100%; }
+.cat-test-cat .companion { flex-direction: column; gap: var(--sb-space-2); }
+.cat-test-cat .companion-text { align-items: center; text-align: center; }
+.cat-test-cat .companion-stage { max-width: calc(100vw - 24px); max-height: calc(100vw - 24px); }
+.cat-test-now { text-align: center; min-width: 0; max-width: 100%; }
+.cat-test-now-label { font-weight: 600; color: var(--sb-fg); }
+.cat-test-now-meta { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+
+.cat-test-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.cat-test-status { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+
+.cat-test-controls, .cat-test-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--sb-border);
+}
+.cat-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cat-test-key { min-width: 84px; font-size: var(--sb-fs-meta); font-weight: 600; color: var(--sb-fg-muted); }
+.cat-test-row input[type="range"] { flex: 1; min-width: 140px; min-height: var(--tap); accent-color: var(--sb-primary); }
+.cat-test-value { min-width: 56px; font-size: var(--sb-fs-meta); }
+
+.cat-test-notes label { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+.cat-test-notes textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-radius);
+  background: var(--sb-bg-inset);
+  font-size: 16px; /* 16 px or more: iOS does not zoom the page on focus */
+  resize: vertical;
+}
+.cat-test-notes .cat-test-actions { justify-content: flex-start; }
+.cat-test-notes summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; font-size: var(--sb-fs-meta); }
+
+.cat-test-group { padding-top: 16px; }
+.cat-test-group h2 { font-size: var(--sb-fs-body-touch); color: var(--sb-fg); }
+.cat-test-group > p { margin: 2px 0 8px; }
+.cat-test-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+
+.cat-test-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-radius-lg);
+  background: var(--sb-bg-raised);
+  text-align: left;
+}
+.cat-test-item.on { border-color: var(--sb-primary); box-shadow: inset 0 0 0 1px var(--sb-primary); }
+.cat-test-item:active { background: var(--sb-bg-hover); }
+.cat-test-item-label { font-weight: 600; color: var(--sb-fg); }
+.cat-test-item-meta { font-size: var(--sb-fs-caption); line-height: 1.35; color: var(--sb-fg-muted); }
+.cat-test-live { width: 100%; margin-top: 16px; }
+@media (hover: hover) and (pointer: fine) {
+  .cat-test-item:hover:not(.on) { background: var(--sb-bg-hover); }
+}

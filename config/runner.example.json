@@ -1,0 +1,9 @@
+{
+  "machine": "laptop",
+  "listen": ["100.64.0.2:7710"],
+  "token": "REPLACE-WITH-THE-LAPTOP-RUNNER-TOKEN-32-CHARS-OR-MORE",
+  "allowedCaller": "hub",
+  "allowLocalhost": false,
+  "projects": { "my-app": "/home/sam/code/my-app" },
+  "projectRoots": [{ "path": "/home/sam/code", "tag": "code" }]
+}

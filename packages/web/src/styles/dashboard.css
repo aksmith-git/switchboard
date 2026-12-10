@@ -1,0 +1,188 @@
+/* Plan 7, P6 and P7: the data-dense status bar's items and meters, its popovers, Home's dashboard and the phone's
+   overview strip. Direction B's tokens and VS Code density: mono numbers, tiny sparkline bars in a few --sb-* tones,
+   hairlines, 11 px uppercase section headers. Sizes are touch / pointer (D8). */
+
+/* ---- Numbers and meters ---- */
+
+.pct, .sb-num { font-variant-numeric: tabular-nums; }
+.pct.tone-warn { color: var(--sb-warn); }
+.pct.tone-err { color: var(--sb-err); font-weight: 600; }
+
+.spark { flex: none; display: block; color: var(--sb-fg-muted); }
+.spark-base { fill: var(--sb-border-strong); }
+.spark-bar { fill: currentColor; opacity: .5; }
+.spark-bar.newest { opacity: 1; }
+.spark-cpu { color: var(--sb-accent); }
+.spark-mem { color: var(--sb-info); }
+.spark.spark-warn { color: var(--sb-warn-line); }
+.spark.spark-err { color: var(--sb-err); }
+.spark-fill { flex: 1; min-width: 0; width: 100%; height: 16px; }
+
+/* ---- Status bar items ---- */
+
+.statusbar .sb-machines { flex: none; }
+.sb-faint { color: var(--sb-fg-faint); }
+.sb-label { color: var(--sb-fg-muted); }
+.sb-machine { gap: 5px; }
+.sb-machine-dots { padding: 0 4px; }
+.sb-machine-stats { gap: 6px; }
+.sb-meter { display: inline-flex; align-items: center; gap: 3px; }
+.statusbar .sb-counts { flex: none; display: inline-flex; padding: 0 3px; }
+.statusbar .sb-count { gap: 4px; padding: 0 5px; }
+.sb-count.zero { color: var(--sb-fg-faint); }
+.sb-count.zero .glyph { opacity: .7; }
+.sb-fiveHour, .sb-fable { gap: 5px; }
+.sb-fable { gap: 10px; }
+.sb-limit { display: inline-flex; align-items: center; gap: 4px; }
+.sb-conn { gap: 5px; }
+@media (pointer: fine) {
+  .statusbar .sb-item { padding: 0 7px; }
+  .statusbar .sb-machine { padding: 0 5px; }
+  .statusbar .sb-machine-dots { padding: 0 3px; }
+  .statusbar .sb-count { padding: 0 4px; }
+}
+.sb-item[aria-expanded="true"] { background: var(--sb-bg-hover); }
+/* Faint text on the hover background would fall under 4.5:1: it goes muted there, as in the tree. */
+.sb-item[aria-expanded="true"] .sb-faint, .sb-item[aria-expanded="true"] .sb-count.zero { color: var(--sb-fg-muted); }
+@media (hover: hover) and (pointer: fine) { .sb-item:hover .sb-faint, .sb-count.zero:hover { color: var(--sb-fg-muted); } }
+
+/* ---- Popovers ---- */
+
+.popover {
+  position: fixed;
+  z-index: 60;
+  width: 264px;
+  max-width: calc(100vw - 8px);
+  padding: 8px 0 6px;
+  background: var(--sb-bg-raised);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-radius-lg);
+  box-shadow: 0 6px 20px var(--sb-shadow);
+  font-size: var(--sb-fs-meta);
+  color: var(--sb-fg-body);
+}
+.popover:focus { outline: none; }
+.popover:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: -2px; }
+.pop-head { display: flex; align-items: center; gap: 6px; padding: 0 12px 7px; border-bottom: 1px solid var(--sb-border); color: var(--sb-fg); }
+.pop-foot { padding: 2px 12px 0; border-top: 1px solid var(--sb-border); }
+.pop-foot .link-btn { min-height: var(--tap); }
+.pop-note { padding: 6px 12px 2px; border-top: 1px solid var(--sb-border); color: var(--sb-fg-muted); font-size: 11.5px; }
+
+.mstats { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 0; padding: 8px 12px; align-items: center; }
+.mstats dt { color: var(--sb-fg-muted); white-space: nowrap; }
+.mstats dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sb-fg-body); }
+.mstats dd.mono { font-size: 11.5px; }
+.mstats-meter { display: flex; align-items: center; gap: 8px; }
+.mstats-meter .pct { flex: none; min-width: 4ch; text-align: right; font-size: 11.5px; }
+
+.mhead { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.mhead-name { font-weight: 600; color: var(--sb-fg); }
+.mhead-state { color: var(--sb-fg-muted); }
+
+/* ---- Home ---- */
+
+/* Home fills the main area: its width depends on the sidebar as well as the window, so the grid follows the main area
+   (a container query), not the viewport. Beyond 2400 px it stays centred. */
+.home { container: home / inline-size; flex: 1; height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--sb-bg); }
+.home-inner { max-width: min(100%, 2400px); margin: 0 auto; padding: 18px 24px 32px; display: flex; flex-direction: column; gap: 18px; font-size: 13px; }
+.layout-wide .home-inner { padding: 14px 16px 24px; }
+@container home (min-width: 1360px) { .home-inner { padding: 20px 32px 36px; } }
+.home-top { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.home-title { margin-right: auto; font-size: 18px; font-weight: 600; color: var(--sb-fg); }
+.home-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.kbd {
+  margin-left: 2px; padding: 0 4px;
+  border: 1px solid var(--sb-border-strong); border-radius: var(--sb-radius);
+  font-family: var(--sb-font-mono); font-size: 10.5px; font-weight: 400; line-height: 15px; color: var(--sb-fg-muted);
+}
+.btn-primary .kbd { color: inherit; border-color: currentColor; }
+
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px 20px; align-items: start; }
+.home-panel { min-width: 0; }
+.home-panel-machines { grid-column: 1 / -1; }
+/* The lower sections (Running now, Needs you, Usage, Recent threads): three across in a mid-width main area, all four
+   in one row from about 1360 px of main area (a 1600 px or wider window with the Desktop sidebar). */
+@container home (min-width: 1000px) { .home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container home (min-width: 1360px) { .home-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.home-h {
+  display: flex; align-items: baseline; gap: 8px;
+  margin-bottom: 6px; padding-bottom: 5px;
+  border-bottom: 1px solid var(--sb-border);
+  font-size: var(--sb-fs-caption); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sb-fg-muted);
+}
+.home-h:focus { outline: none; }
+.home-h:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
+.home-h-meta { margin-left: auto; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--sb-fg-faint); }
+.home-empty { padding: 6px 0; color: var(--sb-fg-muted); }
+.home-more { margin-top: 6px; }
+
+.home-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 0; }
+.home-tile { min-width: 0; padding: 8px 12px 9px; background: var(--sb-bg-side); border: 1px solid var(--sb-border); border-radius: var(--sb-radius-lg); }
+.home-tile dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+.home-tile dd { margin: 2px 0 0; font-size: 20px; line-height: 1.2; color: var(--sb-fg); font-variant-numeric: tabular-nums; }
+
+.home-machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.home-machine { container: machine / inline-size; min-width: 0; background: var(--sb-bg-side); border: 1px solid var(--sb-border); border-radius: var(--sb-radius-lg); }
+.home-machine-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 2px 12px; border-bottom: 1px solid var(--sb-border); }
+.home-machine-head .link-btn { min-height: var(--tap); padding: 0 6px; }
+.home-machine .mstats { padding: 8px 12px 10px; }
+/* A wide card: the meters across, then the rest in two columns. */
+@container machine (min-width: 420px) {
+  .home-machine .mstats { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
+  .home-machine .mstats-meter { grid-column: span 3; }
+}
+.home-machine .spark-fill { height: 18px; }
+
+.home-list { list-style: none; margin: 0; padding: 0; }
+.home-run, .home-thread {
+  width: 100%;
+  border: 0; border-radius: var(--sb-radius);
+  background: transparent;
+  color: var(--sb-fg-body);
+  text-align: left;
+}
+.home-run {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-areas: "g title time" ". meta cost";
+  gap: 1px 8px; align-items: center;
+  min-height: var(--tap);
+  padding: 5px 6px;
+}
+.home-run > .glyph { grid-area: g; }
+.home-run-title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sb-fg); }
+.home-run-time { grid-area: time; font-size: 11.5px; color: var(--sb-fg-body); font-variant-numeric: tabular-nums; }
+.home-run-meta { grid-area: meta; display: flex; gap: 12px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 11.5px; color: var(--sb-fg-faint); }
+.home-run-meta > span { overflow: hidden; text-overflow: ellipsis; }
+.home-run-cost { grid-area: cost; justify-self: end; font-size: 11.5px; color: var(--sb-fg-faint); font-variant-numeric: tabular-nums; }
+
+.home-thread { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 6px; }
+.home-thread-glyph { flex: none; width: 22px; display: inline-flex; justify-content: center; }
+.home-thread-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sb-fg); }
+.home-thread-meta { flex: none; font-size: 11.5px; color: var(--sb-fg-faint); }
+@media (pointer: fine) { .home-thread { min-height: 26px; } }
+
+.home-usage { display: flex; flex-direction: column; gap: 12px; padding: 4px 0; }
+.home .needs-item { padding-left: 6px; padding-right: 6px; }
+.home .needs-empty { padding: 6px 0; }
+@media (hover: hover) and (pointer: fine) {
+  .home-run:hover, .home-thread:hover { background: var(--sb-bg-hover); }
+}
+
+/* ---- The phone's overview strip ---- */
+
+.overview {
+  flex: none;
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: var(--tap);
+  padding: 0 10px 0 16px;
+  border: 0; border-top: 1px solid var(--sb-border); border-bottom: 1px solid var(--sb-border);
+  background: var(--sb-bg-side);
+  color: var(--sb-fg-body);
+  font-size: var(--sb-fs-meta);
+  white-space: nowrap; overflow: hidden;
+  text-align: left;
+}
+.ov-item { display: inline-flex; align-items: center; gap: 5px; }
+.ov-item.text-warn { color: var(--sb-warn); font-weight: 600; }
+.ov-go { flex: none; margin-left: auto; color: var(--sb-fg-faint); }

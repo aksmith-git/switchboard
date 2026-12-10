@@ -1,0 +1,37 @@
+/* The content inside the frame: modals and markdown. The transcript, tool rows, approval cards, the composer and the
+   Needs you list are in conversation.css; the pages, usage and the switcher are in pages.css. */
+
+/* ---- Modal ---- */
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; background: #0008; display: grid; place-items: center; padding: 16px; }
+.modal {
+  width: min(440px, 100%); padding: 18px;
+  border-radius: var(--sb-radius-lg); background: var(--sb-bg);
+  box-shadow: 0 10px 40px var(--sb-shadow);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.modal-title { font-size: var(--sb-fs-title); }
+.modal-body { color: var(--sb-fg-body); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-actions .btn:disabled { opacity: .5; }
+/* The bulk confirmations (plan 8, B3): tick boxes and the typed count. 44 px rows on touch. */
+.modal-check { display: flex; align-items: flex-start; gap: 10px; min-height: var(--tap); padding: 4px 0; color: var(--sb-fg); cursor: pointer; }
+.modal-check input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--sb-accent); }
+.modal-check > span { display: flex; flex-direction: column; gap: 2px; }
+.modal-check-note { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+.modal-typed { display: flex; flex-direction: column; gap: 6px; color: var(--sb-fg-body); }
+
+/* ---- Markdown ---- */
+
+.md { overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol { margin: 0.5em 0; }
+.md ul, .md ol { padding-left: 1.4em; }
+.md pre { margin: 0; padding: 10px; overflow: auto; font-family: var(--sb-font-mono); font-size: var(--sb-fs-meta); }
+.md-code { border: 1px solid var(--sb-border); border-radius: var(--sb-radius); background: var(--sb-bg-side); margin: 0.5em 0; }
+.md-code-head { display: flex; justify-content: flex-end; padding: 2px 4px; border-bottom: 1px solid var(--sb-border); }
+.md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: var(--sb-fs-meta); }
+.md th, .md td { border: 1px solid var(--sb-border); padding: 4px 8px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--sb-fg-muted); font-size: var(--sb-fs-caption); padding: 2px 6px; }

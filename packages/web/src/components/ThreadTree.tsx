@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import type { ThreadInfo } from '@switchboard/protocol';
+import { useApp, useServices } from '../app.ts';
+import { errorText } from '../api.ts';
+import { withEntry } from '../prefs.ts';
+import { withThread } from '../store.ts';
+import { runningSubagents } from '../subagents.ts';
+import {
+  filterLabel, filterThreads, GROUPINGS, sectionOpen, sectionRowId, SORTS, treeSections, type TreeSection,
+} from '../threadOrder.ts';
+import { buildTree, sectionRows, threadExpanded, treeKey, type TreeRow, type TreeThread } from '../tree.ts';
+import {
+  renamingThread, showArchived, threadGroupBy, threadSort, treeExpanded, treeFilter, treeSections as sectionsPref, useOpenTask, useOpenThread, usePref,
+} from '../ui.ts';
+import { useGroupActions, useTaskActions, useThreadActions } from './actions.tsx';
+import { sectionBulkItems, useBulkMenuItems } from './BulkActions.tsx';
+import { StateGlyph, SubagentBadge } from './Glyphs.tsx';
+import { Icon } from './Icons.tsx';
+import { ContextMenu, MoreMenu } from './Menu.tsx';
+import { useLongPress } from './useLongPress.ts';
+
+// The threads tree (HANDOFF-B §5 "Tree", plan 7 P3 and P4): a PINNED section on top, the user's groups as collapsible
+// headers (or the machine or project of each thread's latest task), the threads in no group, and a collapsed
+// "Archived (N)" section at the bottom (threadOrder.ts), each thread with its tasks nested under it. Real tree
+// semantics: role tree / treeitem / group, aria-expanded, aria-level, one row in the Tab order, and the arrow keys
+// (tree.ts). Tapping a thread opens it; its chevron opens or closes it in place. The open thread and threads that need
+// the user start expanded; what they chose by hand wins (D6). Right-click, a long press, Shift+F10 or the Menu key opens a
+// row's menu: the thread's actions, the task's, or a group header's (actions.tsx). The breadcrumb's filter shows as a
+// chip on top.
+
+export interface TreeSelection {
+  threadId: string | null;
+  /** The active task tab, when the workspace shows one. */
+  taskId: string | null;
+}
+
+type RowMenuTarget = { kind: 'thread' | 'task' | 'group'; id: string; at: { x: number; y: number; from: HTMLElement } | null };
+
+export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSelection; label?: string }) {
+  const threads = useApp(s => s.threads);
+  const tasks = useApp(s => s.tasks);
+  const approvals = useApp(s => s.approvals);
+  const expandedPref = usePref(treeExpanded);
+  const sort = usePref(threadSort);
+  const groupBy = usePref(threadGroupBy);
+  const archivedShown = usePref(showArchived);
+  const openSections = usePref(sectionsPref);
+  const filter = usePref(treeFilter);
+  const renaming = usePref(renamingThread);
+  const openTask = useOpenTask();
+  const openThread = useOpenThread();
+  const nodes = useMemo(() => buildTree(threads, tasks, approvals), [threads, tasks, approvals]);
+  const sections = useMemo(() => treeSections(filterThreads(nodes, filter), { sort, groupBy, showArchived: archivedShown }),
+    [nodes, filter, sort, groupBy, archivedShown]);
+  const byRow = useMemo(() => new Map(sections.map(s => [sectionRowId(s.key), s])), [sections]);
+  const needs = useMemo(() => new Map(nodes.map(n => [n.thread.id, n.needs])), [nodes]);
+  const isExpanded = useCallback((id: string) => threadExpanded(expandedPref[id], id === selection.threadId, needs.get(id) ?? 0),
+    [expandedPref, selection.threadId, needs]);
+  const isOpen = useCallback((rowId: string) => {
+    const s = byRow.get(rowId);
+    return s ? sectionOpen(openSections[s.key], s.kind) : true;
+  }, [byRow, openSections]);
+  const rows = useMemo(() => sectionRows(sections.map(s => ({ rowId: sectionRowId(s.key), header: s.header, nodes: s.nodes })), isExpanded, isOpen),
+    [sections, isExpanded, isOpen]);
+  const rowById = useMemo(() => new Map(rows.map(r => [r.id, r])), [rows]);
+  const selectedId = selection.taskId ?? selection.threadId;
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<RowMenuTarget | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const tree = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 6000);
+    return () => clearTimeout(t);
+  }, [error]);
+
+  const tabStop = rowById.has(focusId ?? '') ? focusId : rowById.has(selectedId ?? '') ? selectedId : rows[0]?.id ?? null;
+  const setOpen = (row: TreeRow, open: boolean) => {
+    const s = row.kind === 'section' ? byRow.get(row.id) : null;
+    if (s) sectionsPref.set(e => withEntry(e, s.key, open === sectionOpen(undefined, s.kind) ? undefined : open));
+    else treeExpanded.set(e => withEntry(e, row.id, open));
+  };
+  const focusRow = (id: string) => {
+    setFocusId(id);
+    tree.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)?.focus();
+  };
+  const activate = (row: TreeRow) => {
+    if (row.kind === 'section') setOpen(row, !row.expanded);
+    else if (row.kind === 'task') openTask(row.threadId, row.id);
+    else { setOpen(row, true); openThread(row.id); }
+  };
+  const openMenu = (el: HTMLElement, x: number, y: number) => {
+    const id = el.dataset.row;
+    const row = id ? rowById.get(id) : undefined;
+    if (!row) return;
+    // Group, machine, project and Archived headers have menus (rename and bulk actions); Pinned has none.
+    if (row.kind === 'section' && !sectionBulkItems(byRow.get(row.id)).length) return;
+    setFocusId(row.id);
+    setMenu({ kind: row.kind === 'section' ? 'group' : row.kind, id: row.id, at: { x, y, from: el } });
+  };
+  const press = useLongPress(openMenu);
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const el = e.target as HTMLElement;
+    const id = el.dataset.row;
+    if (!id) return;
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      openMenu(el, r.left + 24, r.bottom);
+      return;
+    }
+    if (e.key === 'F2') {
+      const row = rowById.get(id);
+      if (row?.kind === 'thread') { e.preventDefault(); renamingThread.set(() => id); }
+      return;
+    }
+    const action = treeKey(rows, id, e.key);
+    if (!action) return;
+    e.preventDefault();
+    if (action.kind === 'focus') focusRow(action.id);
+    else if (action.kind === 'expand' || action.kind === 'collapse') { const row = rowById.get(action.id); if (row) setOpen(row, action.kind === 'expand'); }
+    else activate(action.row);
+  };
+  const onClick = (e: MouseEvent, row: TreeRow) => {
+    setFocusId(row.id);
+    if (row.kind === 'thread' && (e.target as HTMLElement).closest('.tree-twisty')) setOpen(row, !row.expanded);
+    else activate(row);
+  };
+
+  const chip = filter && (
+    <div className="tree-filter">
+      <Icon name="layers" size={14} />
+      <span className="tree-filter-label">Showing <span className="mono">{filterLabel(filter)}</span></span>
+      <button type="button" className="icon-btn sm" aria-label="Clear the filter" onClick={() => treeFilter.set(() => null)}>
+        <Icon name="x" size={14} />
+      </button>
+    </div>
+  );
+
+  if (nodes.length === 0) return <p className="tree-empty">No threads yet. Start one with +.</p>;
+
+  const rowProps = (id: string) => ({
+    tabIndex: tabStop === id ? 0 : -1, 'data-row': id, onFocus: () => setFocusId(id), ...press,
+  });
+
+  const renderThread = (n: TreeThread, nested: boolean) => {
+    const row = rowById.get(n.thread.id);
+    if (!row) return null;
+    const current = n.thread.id === selection.threadId;
+    return (
+      <div key={n.thread.id} role="none">
+        <div role="treeitem" aria-level={row.level} aria-expanded={n.tasks.length ? row.expanded : undefined}
+          aria-selected={selectedId === n.thread.id} aria-current={current && !selection.taskId ? 'page' : undefined}
+          className={`tree-row tree-thread${nested ? ' nested' : ''}${row.expanded ? ' open' : ''}${selectedId === n.thread.id ? ' selected' : ''}`}
+          onClick={e => onClick(e, row)} {...rowProps(n.thread.id)}>
+          <span className="tree-twisty" aria-hidden="true">
+            {n.tasks.length > 0 && <Icon name={row.expanded ? 'chevronDown' : 'chevron'} size={14} />}
+          </span>
+          {renaming === n.thread.id
+            ? <InlineRename thread={n.thread} onError={e => setError(errorText(e))} />
+            : <span className="tree-title">{n.thread.title}</span>}
+          {n.thread.pinned && <Icon name="pin" size={13} className="tree-pin" label="Pinned" />}
+          {n.needs > 0
+            ? <span className="pill-count" aria-label={`${n.needs} need${n.needs === 1 ? 's' : ''} you`}>{n.needs}</span>
+            : n.latest && <span className="tree-latest"><StateGlyph state={n.latest} /></span>}
+        </div>
+        {row.expanded && n.tasks.length > 0 && (
+          <div role="group">
+            {n.tasks.map(t => {
+              const taskRow = rowById.get(t.id);
+              if (!taskRow) return null;
+              return (
+                <div key={t.id} role="treeitem" aria-level={taskRow.level} aria-selected={selectedId === t.id}
+                  aria-current={selectedId === t.id ? 'page' : undefined}
+                  className={`tree-row tree-task${nested ? ' nested' : ''}${selectedId === t.id ? ' selected' : ''}`}
+                  onClick={e => onClick(e, taskRow)} {...rowProps(t.id)}>
+                  <StateGlyph state={t.state} />
+                  <span className="tree-title">{t.title}</span>
+                  <SubagentBadge count={runningSubagents(t)} />
+                  <span className="tree-machine mono">{t.machine}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderSection = (s: TreeSection) => {
+    if (!s.header) return s.nodes.map(n => renderThread(n, false));
+    const id = sectionRowId(s.key);
+    const row = rowById.get(id);
+    if (!row) return null;
+    return (
+      <div key={id} role="none">
+        <div role="treeitem" aria-level={1} aria-expanded={s.nodes.length ? row.expanded : undefined}
+          className={`tree-row tree-section tree-section-${s.kind}`} onClick={e => onClick(e, row)} {...rowProps(id)}>
+          <span className="tree-twisty" aria-hidden="true"><Icon name={row.expanded ? 'chevronDown' : 'chevron'} size={14} /></span>
+          <span className="tree-title">{s.label}</span>
+          {s.meta && <span className="tree-section-meta mono">{s.meta}</span>}
+        </div>
+        {row.expanded && <div role="group">{s.nodes.map(n => renderThread(n, true))}</div>}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      {chip}
+      {rows.length === 0
+        ? <p className="tree-empty">{filter ? `No threads with tasks on ${filterLabel(filter)}.` : 'No threads yet. Start one with +.'}</p>
+        : (
+          <div ref={tree} className="tree" role="tree" aria-label={label} onKeyDown={onKey}>
+            {sections.map(renderSection)}
+          </div>
+        )}
+      {menu && <RowMenu key={`${menu.kind}:${menu.id}`} target={menu} section={byRow.get(menu.id)}
+        onClose={() => setMenu(m => (m ? { ...m, at: null } : m))} />}
+      {error && <div className="toast" role="alert" onClick={() => setError(null)}>{error}</div>}
+    </>
+  );
+}
+
+/** A row's menu. It stays mounted after the menu closes, so the dialog an item opens (Delete, New group…) stays too. */
+function RowMenu({ target, section, onClose }: { target: RowMenuTarget; section: TreeSection | undefined; onClose: () => void }) {
+  if (target.kind === 'group') return <GroupMenu section={section} at={target.at} onClose={onClose} />;
+  if (target.kind === 'task') return <TaskMenu taskId={target.id} at={target.at} onClose={onClose} />;
+  return <ThreadMenu threadId={target.id} at={target.at} onClose={onClose} />;
+}
+
+type MenuAt = RowMenuTarget['at'];
+
+function ThreadMenu({ threadId, at, onClose }: { threadId: string; at: MenuAt; onClose: () => void }) {
+  const { items, dialog } = useThreadActions(threadId);
+  return <>{at && <ContextMenu x={at.x} y={at.y} from={at.from} label="Thread actions" items={items} onClose={onClose} />}{dialog}</>;
+}
+
+function TaskMenu({ taskId, at, onClose }: { taskId: string; at: MenuAt; onClose: () => void }) {
+  const { items, dialog } = useTaskActions(taskId, null);
+  return <>{at && <ContextMenu x={at.x} y={at.y} from={at.from} label="Task actions" items={items} onClose={onClose} />}{dialog}</>;
+}
+
+/** A section header's menu: Rename group and Ungroup (the user's groups), then the bulk actions (plan 8, B2). */
+function GroupMenu({ section, at, onClose }: { section: TreeSection | undefined; at: MenuAt; onClose: () => void }) {
+  const { items, dialog } = useGroupActions(section?.group ?? null);
+  const bulk = sectionBulkItems(section);
+  const all = [...items, ...bulk.map((b, i) => (i === 0 && items.length ? { ...b, group: true } : b))];
+  const label = section?.kind === 'archived' ? 'Archived actions' : 'Group actions';
+  return <>{at && <ContextMenu x={at.x} y={at.y} from={at.from} label={label} items={all} onClose={onClose} />}{dialog}</>;
+}
+
+/** Renaming a thread in its row: Enter (or leaving the field) saves, Esc cancels; focus goes back to the row. */
+function InlineRename({ thread, onError }: { thread: ThreadInfo; onError: (e: unknown) => void }) {
+  const { api, store } = useServices();
+  const [value, setValue] = useState(thread.title);
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
+
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const row = input.current?.closest<HTMLElement>('[role="treeitem"]');
+    const title = value.trim();
+    renamingThread.set(() => null);
+    requestAnimationFrame(() => { if (row?.isConnected && !document.querySelector('.menu, .modal-backdrop')) row.focus(); });
+    if (!save || !title || title === thread.title || title.length > 200) return;
+    api.renameThread(thread.id, title).then(t => store.set(s => withThread(s, t)), onError);
+  };
+
+  return (
+    <input ref={input} className="input tree-rename" aria-label="Thread title" value={value} maxLength={200}
+      onChange={e => setValue(e.target.value)} onBlur={() => finish(true)}
+      onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()} onContextMenu={e => e.stopPropagation()}
+      onKeyDown={e => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      }} />
+  );
+}
+
+/**
+ * The THREADS view header's sort and group-by menus (P4), kept in prefs, and its ⋯ with the bulk actions (plan 8, B2).
+ * bulk false: the ⋯ is in the phone's top bar instead.
+ */
+export function ThreadsViewActions({ bulk = true }: { bulk?: boolean }) {
+  const sort = usePref(threadSort);
+  const groupBy = usePref(threadGroupBy);
+  const sortName = SORTS.find(([k]) => k === sort)?.[1] ?? '';
+  const groupName = GROUPINGS.find(([k]) => k === groupBy)?.[1] ?? '';
+  return (
+    <>
+      <MoreMenu label="Sort by" title={`Sort by: ${sortName}`} icon="sort" className="sm"
+        items={SORTS.map(([k, l]) => ({ label: l, checked: k === sort, onSelect: () => threadSort.set(() => k) }))} />
+      <MoreMenu label="Group by" title={`Group by: ${groupName}`} icon="layers" className="sm"
+        items={GROUPINGS.map(([k, l]) => ({ label: l, checked: k === groupBy, onSelect: () => threadGroupBy.set(() => k) }))} />
+      {bulk && <ThreadListMenu className="sm" />}
+    </>
+  );
+}
+
+/** The ⋯ with the bulk actions over every thread (plan 8, B2). */
+export function ThreadListMenu({ className }: { className?: string }) {
+  const items = useBulkMenuItems();
+  return <MoreMenu label="Thread list actions" title="Archive or delete many threads" className={className} items={items} />;
+}
+
+/** Collapses every thread in the tree (the sidebar's Collapse all). */
+export function collapseAllThreads(threadIds: readonly string[]): void {
+  treeExpanded.set(e => {
+    let next = e;
+    for (const id of threadIds) next = withEntry(next, id, false);
+    return next;
+  });
+}
