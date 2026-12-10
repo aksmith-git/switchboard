@@ -271,11 +271,11 @@ test.describe('iOS home-screen app', () => {
     expect(Date.now() - before).toBeGreaterThanOrEqual(1000);
     expect(new URL(popup.url()).pathname).toBe(`/api/uploads/${ids[0]}`);
     await popup.close();
-    // Headless Chromium on Linux can leave the opener in the background after its popup closes, and a tap then never lands.
-    await page.bringToFront();
     expect(page.url()).toBe(url);
 
-    await view.getByRole('button', { name: 'Close' }).tap();
+    // After the x-safari navigation, headless Chromium on Linux never acknowledges a touch tap on the page. The Close
+    // button's own click is what is under test here, so dispatch it in the page.
+    await view.getByRole('button', { name: 'Close' }).dispatchEvent('click');
     await expect(view).toHaveCount(0);
     expect(page.url()).toBe(url);
     await expect(box).toHaveValue('half-written draft');
