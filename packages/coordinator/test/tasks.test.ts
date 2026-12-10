@@ -479,7 +479,8 @@ describe('TaskService: subagents', () => {
     const { c, thread } = await setup();
     const release = releaseFile();
     const t = await newTask(c, thread.id, `agent ${release}`);
-    await waitUntil(() => (c.tasks.info(t.id).subagents ?? []).length === 1);
+    // The subagent is listed when it starts; its current action arrives with a later event, so wait for that too.
+    await waitUntil(() => (c.tasks.info(t.id).subagents ?? []).length === 1 && c.tasks.info(t.id).subagents?.[0]?.action === 'Finding *.txt');
     expect(stateOf(c, t.id)).toBe('working');
     expect(agents(c, t.id)).toEqual([['Count the text files', 'running', 'Finding *.txt']]);
     writeFileSync(release, '');

@@ -39,11 +39,11 @@
 
 .composer-chips { flex: none; }
 .chip-project .chip-face { max-width: 11em; }
-/* A phone's row holds the chips, the paperclip, the pill and Send: slimmer chip faces, and a picked project cut sooner. */
+/* A phone's row holds the chips, the paperclip, the pill and Send: slimmer chip faces, and a picked project cut sooner (6em leaves room for the wider system fonts of Linux and Android). */
 @media (max-width: 599px) {
   .composer-chips .chip-face { padding: 0 6px; }
   .composer-chips .chip-bypass .chip-face { padding: 0 8px; }
-  .chip-project .chip-face { max-width: 7em; }
+  .chip-project .chip-face { max-width: 6em; }
 }
 .chip-project .chip-face { display: block; line-height: calc(var(--chip-face) - 2px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
