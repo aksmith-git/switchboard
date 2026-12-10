@@ -271,6 +271,8 @@ test.describe('iOS home-screen app', () => {
     expect(Date.now() - before).toBeGreaterThanOrEqual(1000);
     expect(new URL(popup.url()).pathname).toBe(`/api/uploads/${ids[0]}`);
     await popup.close();
+    // Headless Chromium on Linux can leave the opener in the background after its popup closes, and a tap then never lands.
+    await page.bringToFront();
     expect(page.url()).toBe(url);
 
     await view.getByRole('button', { name: 'Close' }).tap();
