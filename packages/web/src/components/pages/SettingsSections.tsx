@@ -9,7 +9,7 @@ import { GROUPINGS, SORTS } from '../../threadOrder.ts';
 import { DATA_CACHE, keysToClear, shortcuts, STATUS_ITEMS, statusItemOn, swVersion, uptimeText, withStatusItem } from '../../settingsData.ts';
 import { safeStorage, setThemeChoice, subscribeTheme, themeChoiceNow, type ThemeChoice } from '../../theme.ts';
 import {
-  densityPref, showArchived, statusItems, textSizePref, threadGroupBy, threadSort, usePref,
+  densityPref, safariLinks, showArchived, statusItems, textSizePref, threadGroupBy, threadSort, usePref,
 } from '../../ui.ts';
 import { CAT_TEST_PATH } from '../../companion/catTest.ts';
 import { HAS_CAT_MODEL } from '../../companion/model.ts';
@@ -86,6 +86,7 @@ export function AppearanceSection() {
   const theme = useSyncExternalStore(subscribeTheme, themeChoiceNow);
   const density = usePref(densityPref);
   const text = usePref(textSizePref);
+  const safari = usePref(safariLinks);
   return (
     <div className="page-section-body">
       <SetRow label="Theme" note="Device follows the light or dark setting of this device.">
@@ -96,6 +97,9 @@ export function AppearanceSection() {
       </SetRow>
       <SetRow label="Text size">
         <Segmented label="Text size" value={text} options={TEXT_SIZES.map(([v, t]) => [v, t, SIZE_NAMES[v]] as const)} onChange={v => textSizePref.set(() => v)} />
+      </SetRow>
+      <SetRow label="Open links in Safari" note="iPhone and iPad home-screen app, iOS 17 or later. Off: links open in a browser sheet over the app.">
+        <Switch label="Open links in Safari" on={safari} onChange={v => safariLinks.set(() => v)} />
       </SetRow>
       {HAS_CAT_MODEL && (
         <SetRow label="Companion cat" note="Play each of the cat's animations and poses, and note what you think.">

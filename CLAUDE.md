@@ -45,7 +45,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
     - the command palette.
   - **Logic:** pure modules in src/*.ts, each tested in test/. Among them: route, tabs, tree, threadOrder, glyphs,
     layout, panes, prefs, expanded, transcript, tools, diff, needs, offline, decisions, store, sync, precache, shell,
-    modelEffort, projects, palette, statusFit, metrics, settingsData, taskMenu, clipboard, presence.
+    modelEffort, projects, palette, statusFit, metrics, settingsData, taskMenu, clipboard, presence, links
+    (links in chat open outside the app: the document click listener and the iOS hand-over to Safari).
   - **Prefs:** each setting has one Pref, in ui.ts. Two components never define their own Pref on the same
     localStorage key; when plan 7's work packages did, the merge had to unify them.
   - **React:** src/components and src/App.tsx. The cat is in src/companion/ (three.js in a lazy chunk that phones

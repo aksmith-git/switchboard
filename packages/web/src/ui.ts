@@ -5,6 +5,7 @@ import { parseDensity, parseTextSize } from './appearance.ts';
 import {
   parseRecord, parseShowArchived, Pref, SHOW_ARCHIVED_KEY, withEntry,
 } from './prefs.ts';
+import { parseSafariLinks } from './links.ts';
 import { parseRecents } from './projects.ts';
 import { parseStatusItems } from './settingsData.ts';
 import { ROUTER_TAB } from './route.ts';
@@ -51,6 +52,8 @@ export const showArchived = new Pref(storage, SHOW_ARCHIVED_KEY, parseShowArchiv
 /** Settings → Appearance (appearance.ts). */
 export const densityPref = new Pref(storage, 'switchboard.density', parseDensity);
 export const textSizePref = new Pref(storage, 'switchboard.textSize', parseTextSize);
+/** Settings → Appearance → "Open links in Safari" (links.ts): the iOS home-screen app hands links to Safari. */
+export const safariLinks = new Pref(storage, 'switchboard.safariLinks', parseSafariLinks);
 /** Settings → Status bar: which items show (settingsData.ts StatusItems). */
 export const statusItems = new Pref(storage, 'switchboard.statusItems', parseStatusItems);
 /** The project picker's recently used projects per machine (projects.ts). */

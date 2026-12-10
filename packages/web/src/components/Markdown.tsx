@@ -3,10 +3,12 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ElementContent } from 'hast';
 import { Icon } from './Icons.tsx';
+import { safeUrl } from '../links.ts';
 
 // Model text as markdown (from an earlier project). react-markdown builds
-// React elements (raw HTML is not rendered) and drops javascript: and other unsafe links. Images show as links, so a
-// reply cannot make the browser fetch anything by itself.
+// React elements (raw HTML is not rendered); links keep only http, https, mailto and tel addresses (safeUrl), so no
+// javascript: link. Images show as links, so a reply cannot make the browser fetch anything by itself. Every link opens
+// in a new browsing context, and external ones leave the app (links.ts).
 
 const textOf = (nodes: readonly ElementContent[]): string =>
   nodes.map(n => (n.type === 'text' ? n.value : n.type === 'element' ? textOf(n.children) : '')).join('');
@@ -31,7 +33,10 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
 }
 
 const components: Components = {
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+  // A link safeUrl dropped has an empty href: its text only.
+  a: ({ node: _node, href, ...props }) => (href
+    ? <a {...props} href={href} target="_blank" rel="noopener noreferrer" />
+    : <span className="md-dropped-link">{props.children}</span>),
   img: ({ src, alt }) => (typeof src === 'string' && src
     ? <a href={src} target="_blank" rel="noopener noreferrer">{alt || src}</a>
     : <>{alt}</>),
@@ -53,7 +58,7 @@ const plugins = [remarkGfm];
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={plugins} components={components}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={safeUrl}>{text}</ReactMarkdown>
     </div>
   );
 });
