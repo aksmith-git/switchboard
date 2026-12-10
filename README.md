@@ -154,7 +154,7 @@ Make sure Tailscale is connected on the phone, then open `https://<hub>.<tailnet
 - **Android:** in Chrome, open the menu → **Install app** (or **Add to Home screen**), then allow notifications.
 - **Desktop:** use the install button in the address bar, or just keep a tab open.
 
-Updating, removing, running releases on a Mac hub, and every config option: [docs/notes/deploy.md](docs/notes/deploy.md)
+Updating, removing, running releases on a Mac hub, and every config option: [docs/notes/deploy.md](docs/notes/deploy.md). How changes are made and published: [docs/notes/workflow.md](docs/notes/workflow.md)
 and [config/README.md](config/README.md).
 
 ## Using it

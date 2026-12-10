@@ -14,6 +14,7 @@ import type { Attachments } from '../uploads/service.ts';
 import type { UsageMonitor } from '../usage.ts';
 import { DEFAULT_OWNER, type Owner } from '../owner.ts';
 import { buildRouterPrompt } from './prompt.ts';
+import { readProjectIndex, type ProjectIndex } from './projectIndex.ts';
 
 export interface RouterServiceOptions {
   store: Store;
@@ -24,6 +25,8 @@ export interface RouterServiceOptions {
   /** The machine that hosts router sessions; null = the first online machine whose runner is router-capable. */
   routerMachine: string | null;
   model: string | null;
+  /** The owner's project index file, read on each router start; null = none. */
+  projectIndexFile?: string | null;
   /** Where router sessions reach the MCP server; set before the first message (the API's address). */
   mcpUrl: string | null;
   maxAutoHandoffs: number;
@@ -247,6 +250,19 @@ export class RouterService {
     }).catch(e => this.#log(`router ${threadId}: ${(e as Error).message}`));
   }
 
+  /** The project index for a router that is starting (read afresh, so edits apply); null without a usable file. Logs problems, never the text. */
+  #projectIndex(): ProjectIndex | null {
+    const path = this.#o.projectIndexFile;
+    if (!path) return null;
+    const res = readProjectIndex(path);
+    if (!res.ok) {
+      this.#log(`router project index not used: ${res.reason}`);
+      return null;
+    }
+    if (res.index.truncated) this.#log(`router project index is ${res.index.chars} characters; only the first ${res.index.text.length} are used`);
+    return res.index;
+  }
+
   async #spawn(threadId: string): Promise<void> {
     const { store, machines } = this.#o;
     const r = store.getRouter(threadId)!;
@@ -256,7 +272,7 @@ export class RouterService {
       const token = randomBytes(32).toString('hex');
       const systemPrompt = buildRouterPrompt({
         machines: machines.list(), maxAutoHandoffs: this.#o.maxAutoHandoffs, maxTasksPerMachine: this.#o.maxTasksPerMachine,
-        owner: this.#owner,
+        owner: this.#owner, projectIndex: this.#projectIndex(),
       });
       this.#update(threadId, { state: 'starting', detail: null, machine });
       // Settings first (they apply from the router's next start), then the coordinator config, then Claude's default.

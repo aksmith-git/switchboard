@@ -42,6 +42,8 @@ export interface CoordinatorOptions {
   /** The machine that hosts router sessions; null or absent = the first router-capable machine. */
   routerMachine?: string | null;
   routerModel?: string | null;
+  /** A file of app names and where they live, put in the router's prompt on each router start; null or absent = none. */
+  projectIndexFile?: string | null;
   /** The model that names threads after their first message (default haiku); null = no generated titles. */
   titleModel?: string | null;
   /** The MCP address router sessions are given (can also be set later on routers.mcpUrl). */
@@ -109,7 +111,7 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   });
   const sessions = new SessionService({ store, machines, tasks });
   const routers = new RouterService({
-    store, bus, machines, usage, attachments, routerMachine: o.routerMachine ?? null, model: o.routerModel ?? null, mcpUrl: o.mcpUrl ?? null,
+    store, bus, machines, usage, attachments, routerMachine: o.routerMachine ?? null, model: o.routerModel ?? null, projectIndexFile: o.projectIndexFile ?? null, mcpUrl: o.mcpUrl ?? null,
     maxAutoHandoffs: o.maxAutoHandoffs ?? 5, maxTasksPerMachine: o.maxTasksPerMachine, idleStopMs: o.idleStopMs,
     initTimeoutMs: o.initTimeoutMs, stopGraceMs: o.stopGraceMs, owner, log,
   });

@@ -72,6 +72,13 @@ npm run release:check -- --tree             # every tracked file as it is now, b
 
 Hits name the file or commit and the denylist line, never the matched text.
 
+## Workflow for maintainers
+
+Changes are made on short-lived branches, checked, merged into `main` and pushed through the pre-push release check;
+CI must be green before a deploy. Claude tasks commit or push only when asked. Changes made on another machine are
+handed over as a branch or as `git format-patch` files. The steps, deploying and tagging are in
+[docs/notes/workflow.md](docs/notes/workflow.md).
+
 ## Pull requests
 
 - Keep each pull request to one change, with tests.

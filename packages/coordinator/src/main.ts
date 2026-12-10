@@ -26,6 +26,7 @@ const coordinator = createCoordinator({
   maxAutoHandoffs: config.limits.maxAutoHandoffs,
   routerMachine: config.router.machine,
   routerModel: config.router.model,
+  projectIndexFile: config.router.projectIndexFile,
   titleModel: config.titleModel,
   mcpUrl: mcpUrlFor(config),
   taskMcpUrl: taskMcpUrlFor(config),

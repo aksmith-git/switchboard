@@ -11,5 +11,5 @@
     "privateKey": "REPLACE-WITH-A-VAPID-PRIVATE-KEY",
     "subject": "https://hub.tail1234.ts.net"
   },
-  "router": { "machine": "hub" }
+  "router": { "machine": "hub", "projectIndexFile": "/home/sam/.switchboard/private/app-index.md" }
 }

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { MachineName, ModelAlias } from '@switchboard/protocol';
 
@@ -44,6 +44,11 @@ const CoordinatorConfigSchema = z.strictObject({
     model: ModelAlias.nullable().default(null),
     /** Where router sessions reach the MCP server; null = http://<listen>/mcp (right when the router runs on the Mac). */
     mcpUrl: z.url().nullable().default(null),
+    /**
+     * An absolute path to a text or Markdown file (kept outside this repo) that tells the router which app each name or
+     * nickname means and where it lives. Its text goes into the router's prompt each time a router starts. null = none.
+     */
+    projectIndexFile: z.string().min(1).refine(p => isAbsolute(p), 'use an absolute path').nullable().default(null),
   }).prefault({}),
 });
 
