@@ -1,9 +1,13 @@
 import type { StoredEvent } from '@switchboard/protocol';
 import type { Api, Page } from './api.ts';
 import { exportFileName, threadMarkdown } from './exportThread.ts';
+import { iosMajor, isStandalone } from './links.ts';
+import { viewer } from './viewer.ts';
 
 // Export a thread as markdown (Settings → Data, and the palette): fetches the Router's events and each task's, every
-// page of them, writes the markdown (exportThread.ts) and downloads it as a .md file through a Blob.
+// page of them, writes the markdown (exportThread.ts) and downloads it as a .md file through a Blob. In the iOS
+// home-screen app a download can leave the app with no way back, so the file opens in the viewer instead, whose Share
+// saves it (Save to Files).
 
 async function allEvents<T>(fetchPage: (after: number) => Promise<Page<T>>): Promise<StoredEvent<T>[]> {
   const out: StoredEvent<T>[] = [];
@@ -29,7 +33,12 @@ export async function exportThread(api: Api, threadId: string, now = new Date())
 }
 
 export function saveText(name: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  const blob = new Blob([text], { type: `${type};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  if (isStandalone() && iosMajor(navigator.userAgent, navigator.maxTouchPoints) !== null) {
+    viewer.open([{ url, name, mime: type, size: blob.size, blob, owned: true }]);
+    return;
+  }
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

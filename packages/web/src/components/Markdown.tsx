@@ -8,7 +8,7 @@ import { safeUrl } from '../links.ts';
 // Model text as markdown (from an earlier project). react-markdown builds
 // React elements (raw HTML is not rendered); links keep only http, https, mailto and tel addresses (safeUrl), so no
 // javascript: link. Images show as links, so a reply cannot make the browser fetch anything by itself. Every link opens
-// in a new browsing context, and external ones leave the app (links.ts).
+// in a new browsing context, and external ones leave the app (links.ts); a link to an upload opens the file viewer.
 
 const textOf = (nodes: readonly ElementContent[]): string =>
   nodes.map(n => (n.type === 'text' ? n.value : n.type === 'element' ? textOf(n.children) : '')).join('');

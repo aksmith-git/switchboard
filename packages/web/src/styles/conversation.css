@@ -349,9 +349,10 @@
   font-size: var(--sb-fs-meta); line-height: 1.3;
 }
 .att-open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding-right: 4px; color: inherit; text-decoration: none; }
-a.att-open { border-radius: var(--sb-radius); }
-a.att-open:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
-@media (hover: hover) and (pointer: fine) { a.att-open:hover .att-name { text-decoration: underline; } }
+:is(a, button).att-open { border-radius: var(--sb-radius); }
+button.att-open { padding-left: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+:is(a, button).att-open:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { :is(a, button).att-open:hover .att-name { text-decoration: underline; } }
 .att-chip.tone-danger { border-color: var(--sb-err); background: var(--sb-err-bg); }
 .att-chip.tone-danger .att-size { color: var(--sb-err); }
 .att-thumb { flex: none; width: 24px; height: 24px; object-fit: cover; border-radius: 4px; background: var(--sb-bg-hover); }

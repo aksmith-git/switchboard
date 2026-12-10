@@ -46,6 +46,8 @@ function uploadIdParam(req: FastifyRequest): string {
 }
 
 const UploadQuery = z.strictObject({ thread: z.string().min(1), name: z.string().min(1).max(200) });
+/** GET /api/uploads/:id?download=1: the file as an attachment (the viewer's Download), whatever its type. */
+const FileQuery = z.strictObject({ download: z.literal('1').optional() });
 
 /** A file name for Content-Disposition's filename* (RFC 5987): encodeURIComponent leaves ' ( ) * as they are. */
 const dispositionName = (name: string) =>
@@ -167,11 +169,13 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
     });
   });
   app.get('/api/uploads/:id', async (req, reply) => {
-    const u = c.store.getUpload(uploadIdParam(req));
+    const id = uploadIdParam(req);
+    const q = FileQuery.parse(req.query);
+    const u = c.store.getUpload(id);
     if (!u) throw new ApiError(404, 'not_found', 'there is no such upload');
     return reply.header('content-type', u.mime).header('content-length', u.size)
       .header('x-content-type-options', 'nosniff')
-      .header('content-disposition', `${showsInline(u.mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${dispositionName(u.name)}`)
+      .header('content-disposition', `${showsInline(u.mime) && !q.download ? 'inline' : 'attachment'}; filename*=UTF-8''${dispositionName(u.name)}`)
       .send(c.attachments.stream(u.id));
   });
   app.post('/api/threads/:id/router/stop', async req => c.routers.stop(needThread(idParam(req)).id));

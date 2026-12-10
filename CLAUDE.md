@@ -46,7 +46,9 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   - **Logic:** pure modules in src/*.ts, each tested in test/. Among them: route, tabs, tree, threadOrder, glyphs,
     layout, panes, prefs, expanded, transcript, tools, diff, needs, offline, decisions, store, sync, precache, shell,
     modelEffort, projects, palette, statusFit, metrics, settingsData, taskMenu, clipboard, presence, links
-    (links in chat open outside the app: the document click listener and the iOS hand-over to Safari).
+    (links in chat open outside the app: the document click listener and the iOS hand-over to Safari), viewer
+    (attachments open in the file viewer over the app, components/Viewer.tsx: Close, Escape, Back and swipes close it;
+    Open in Safari, Share, Download; e2e/viewer.spec.ts).
   - **Prefs:** each setting has one Pref, in ui.ts. Two components never define their own Pref on the same
     localStorage key; when plan 7's work packages did, the merge had to unify them.
   - **React:** src/components and src/App.tsx. The cat is in src/companion/ (three.js in a lazy chunk that phones

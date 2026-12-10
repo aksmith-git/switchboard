@@ -62,8 +62,11 @@ export class RouteStore {
     window.addEventListener('popstate', () => {
       const ours = this.#ownPop;
       this.#ownPop = false;
+      const route = parseRoute(location.pathname);
+      // The file viewer's entry has this screen's address (viewer.ts): stepping over it leaves the screen alone.
+      if (routePath(route) === routePath(this.#route)) return;
       if (!ours) this.#still = true;
-      this.#set(parseRoute(location.pathname));
+      this.#set(route);
     });
   }
 

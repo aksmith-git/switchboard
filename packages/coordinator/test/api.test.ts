@@ -265,6 +265,21 @@ describe('uploads', () => {
     const got = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}`, headers: { 'tailscale-user-login': LOGIN } });
     expect(got.rawPayload.equals(png)).toBe(true);
     expect(got.headers['content-disposition']).toBe("inline; filename*=UTF-8''it%27s%20%281%29.png");
+    // ?download=1 (the viewer's Download) makes even an image an attachment; any other query is refused.
+    const saved = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}?download=1`, headers: { 'tailscale-user-login': LOGIN } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.headers['content-disposition']).toBe("attachment; filename*=UTF-8''it%27s%20%281%29.png");
+    expect(saved.rawPayload.equals(png)).toBe(true);
+    for (const query of ['download=0', 'download=yes', 'x=1']) {
+      const bad = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}?${query}`, headers: { 'tailscale-user-login': LOGIN } });
+      expect(bad.statusCode).toBe(400);
+    }
+    // The viewer's HEAD (its name, type and size for a link in a reply) answers the headers alone.
+    const head = await app!.inject({ method: 'HEAD', url: `/api/uploads/${img.id}`, headers: { 'tailscale-user-login': LOGIN } });
+    expect(head.statusCode).toBe(200);
+    expect(head.headers['content-type']).toBe('image/png');
+    expect(head.headers['content-disposition']).toBe("inline; filename*=UTF-8''it%27s%20%281%29.png");
+    expect(head.body).toBe('');
     const created = await call('POST', `/api/threads/${thread.id}/tasks`, { machine: 'pc', project: 'demo', prompt: '', attachments: [img.id] });
     expect(created.status).toBe(201);
     const task = created.body as unknown as TaskInfo;

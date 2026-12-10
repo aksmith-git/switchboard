@@ -22,6 +22,7 @@ import { ThreadsScreen } from './components/ThreadsScreen.tsx';
 import { BulkHost } from './components/BulkActions.tsx';
 import { TaskDeleteHost, ThreadDeleteHost } from './components/actions.tsx';
 import { CommandPalette } from './components/CommandPalette.tsx';
+import { ViewerHost } from './components/Viewer.tsx';
 import { RouterGroup, TaskGroup, useWorkspace, WorkspaceHead } from './components/Workspace.tsx';
 import { useSwipeBack } from './components/useSwipeBack.ts';
 
@@ -136,7 +137,7 @@ export function App() {
         // Esc with nothing open goes Home on Wide and Desktop (P7): not from a text field, a menu or a dialog (the
         // project picker included).
         else if ((layout.kind === 'wide' || layout.kind === 'desktop') && route.name !== 'threads' && !typing(e.target)
-          && !document.querySelector('.menu, .modal-backdrop, .sheet-backdrop, .pp-backdrop, .pp-sheet')) {
+          && !document.querySelector('.menu, .modal-backdrop, .sheet-backdrop, .pp-backdrop, .pp-sheet, .viewer')) {
           e.preventDefault();
           goHome();
         }
@@ -250,6 +251,7 @@ export function App() {
       <BulkHost />
       <ThreadDeleteHost />
       <TaskDeleteHost />
+      <ViewerHost />
       {route.name === 'needs' && !desktop && <NeedsSheet onClose={() => router.close(under.current)} />}
       {switcher && (
         <CommandPalette context={{ threadId: ws.threadId, tab: ws.threadId ? ws.tab : null }} onClose={() => setSwitcher(false)}

@@ -9,6 +9,11 @@
 // so the iOS home-screen app hands external links over as that. If Safari does not come to the front in time (the
 // scheme is not handled), the link opens the usual way instead. Settings → Appearance → "Open links in Safari" turns
 // this off. iOS 16 never gets the scheme: there, links open in the in-app sheet, which keeps the app as it was.
+//
+// A link to an uploaded file (/api/uploads/<id>, in a reply) opens the file viewer (viewer.ts) instead, and the
+// attachment chips open it themselves (data-viewer). The viewer's Open in Safari goes through openOutside.
+
+import { uploadIdOf } from './viewer.ts';
 
 /** The schemes a link in chat may use: anything else renders as plain text (react-markdown's urlTransform). */
 const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
@@ -70,6 +75,8 @@ export interface ClickInfo {
   button: number;
   modified: boolean;
   download: boolean;
+  /** The link opens the viewer itself (an attachment chip, data-viewer): the listener leaves it alone. */
+  own?: boolean;
 }
 
 /**
@@ -77,14 +84,20 @@ export interface ClickInfo {
  * - 'native': the browser handles it (same-origin, mailto, tel, a modified or middle click, a download, an external
  *   link that already opens in a new tab);
  * - 'window': open in a new browsing context with window.open (an external link without target=_blank);
- * - 'safari': hand over to Safari (the iOS home-screen app).
+ * - 'safari': hand over to Safari (the iOS home-screen app);
+ * - 'viewer': a link to an uploaded file opens the file viewer.
  */
-export function linkAction(click: ClickInfo, env: LinkEnv): 'native' | 'window' | 'safari' {
-  if (click.button !== 0 || click.modified || click.download) return 'native';
+export function linkAction(click: ClickInfo, env: LinkEnv): 'native' | 'window' | 'safari' | 'viewer' {
+  if (click.button !== 0 || click.modified || click.download || click.own) return 'native';
+  if (uploadIdOf(click.href, env.origin)) return 'viewer';
   if (!externalUrl(click.href, env.origin)) return 'native';
-  if (env.standalone && env.safari && env.ios !== null && iosTakesSafariScheme(env.ios)) return 'safari';
+  if (outsideMode(env) === 'safari') return 'safari';
   return click.target === '_blank' ? 'native' : 'window';
 }
+
+/** How a page leaves the app: handed to Safari (the iOS home-screen app, when it takes the scheme) or a new tab. */
+export const outsideMode = (env: LinkEnv): 'safari' | 'tab' =>
+  (env.standalone && env.safari && env.ios !== null && iosTakesSafariScheme(env.ios) ? 'safari' : 'tab');
 
 /** How long Safari has to come to the front before the link opens the usual way. */
 export const SAFARI_WAIT_MS = 1200;
@@ -98,6 +111,21 @@ export interface LinkDeps {
   leftSince: (t: number) => boolean;
   now: () => number;
   later: (fn: () => void, ms: number) => void;
+  /** Opens the viewer on an upload. */
+  view: (uploadId: string) => void;
+}
+
+/**
+ * Opens an address outside the app: in Safari from the iOS home-screen app (the usual way if Safari does not come to
+ * the front in time), elsewhere in a new browsing context. A relative address is this origin's.
+ */
+export function openOutsideWith(href: string, deps: LinkDeps): void {
+  const env = deps.env();
+  const url = new URL(href, env.origin);
+  if (outsideMode(env) === 'tab') { deps.open(url.href); return; }
+  const at = deps.now();
+  deps.go(safariUrl(url));
+  deps.later(() => { if (!deps.leftSince(at)) deps.open(url.href); }, SAFARI_WAIT_MS);
 }
 
 /** Opens a clicked link: true when it did so itself, and the caller prevents the browser's default. */
@@ -108,9 +136,11 @@ export function handleLinkClick(click: ClickInfo, deps: LinkDeps): boolean {
     deps.open(click.href);
     return true;
   }
-  const at = deps.now();
-  deps.go(safariUrl(new URL(click.href)));
-  deps.later(() => { if (!deps.leftSince(at)) deps.open(click.href); }, SAFARI_WAIT_MS);
+  if (action === 'viewer') {
+    deps.view(uploadIdOf(click.href, deps.env().origin)!);
+    return true;
+  }
+  openOutsideWith(click.href, deps);
   return true;
 }
 
@@ -122,11 +152,27 @@ function clickInfo(e: MouseEvent): ClickInfo | null {
   return {
     href: a.href, target: a.target, button: e.button,
     modified: e.metaKey || e.ctrlKey || e.shiftKey || e.altKey, download: a.hasAttribute('download'),
+    own: a.hasAttribute('data-viewer'),
   };
 }
 
-/** Listens for link clicks on the whole document (capture phase), for links rendered now and later. */
-export function installExternalLinks(env: () => LinkEnv): () => void {
+/** The listener's dependencies once installed: openOutside uses them. */
+let installed: LinkDeps | null = null;
+
+/** Opens an address outside the app (the viewer's Open in Safari): see openOutsideWith. */
+export function openOutside(href: string): void {
+  if (installed) openOutsideWith(href, installed);
+  else window.open(new URL(href, location.origin).href, '_blank', 'noopener,noreferrer');
+}
+
+/** The link settings now (the viewer's buttons), or null before installExternalLinks. */
+export const linkEnv = (): LinkEnv | null => installed?.env() ?? null;
+
+/**
+ * Listens for link clicks on the whole document (capture phase), for links rendered now and later. view opens the
+ * viewer on an upload.
+ */
+export function installExternalLinks(env: () => LinkEnv, view: (uploadId: string) => void): () => void {
   let left = -Infinity;
   const leave = () => { left = performance.now(); };
   const onVisibility = () => { if (document.visibilityState === 'hidden') leave(); };
@@ -140,7 +186,9 @@ export function installExternalLinks(env: () => LinkEnv): () => void {
     leftSince: t => left >= t || document.visibilityState === 'hidden',
     now: () => performance.now(),
     later: (fn, ms) => { setTimeout(fn, ms); },
+    view,
   };
+  installed = deps;
   const onClick = (e: MouseEvent) => {
     if (e.defaultPrevented) return;
     const click = clickInfo(e);
@@ -148,6 +196,7 @@ export function installExternalLinks(env: () => LinkEnv): () => void {
   };
   document.addEventListener('click', onClick, true);
   return () => {
+    if (installed === deps) installed = null;
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('pagehide', leave);

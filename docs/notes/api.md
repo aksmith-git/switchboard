@@ -62,7 +62,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `POST /api/threads/:id/tasks` | `{ machine, project, prompt, title?, mode?: "auto" \| "bypass", model?, effort?, ifOffline?: "refuse" \| "hold", attachments? }` | `201 TaskInfo`. Without `model` or `effort`, the defaults apply (below). `attachments`: see Attachments |
 | `POST /api/threads/:id/messages` | `{ text, ifOffline?: "refuse" \| "hold", project?, attachments? }` | `MessageResult`: `{ target: "router" }` or `{ target: "task", task }` (below) |
 | `POST /api/uploads?thread=<id>&name=<name>` | The file, raw, with its `content-type` | `201 UploadInfo`: `{ id, name, mime, size, kind }` (see Attachments) |
-| `GET /api/uploads/:id` | | The file (see Attachments) |
+| `GET /api/uploads/:id?download=1` | | The file (see Attachments); `HEAD` answers its headers alone |
 | `POST /api/threads/:id/router/stop` | | `ThreadInfo`. Interrupts the router's turn and drops its queued messages |
 | `GET /api/sessions?machine&project` | | `SessionInfo[]`, newest first; `openElsewhere` when the file changed in the last 2 minutes |
 | `GET /api/sessions/:id?machine&project&limit=50` | | `SessionMessage[]`: the last messages, for a preview |
@@ -152,7 +152,9 @@ folder and answers `201 UploadInfo`:
 **The file:** `GET /api/uploads/:id` answers the file with its `mime` as `content-type`, `content-length`, and
 `x-content-type-options: nosniff`. `content-disposition` is `inline` for PNG, JPEG, GIF, WebP and PDF, so the browser
 shows them, and `attachment` for anything else (SVG and HTML included, which could run script), with the name as
-`filename*=UTF-8''…` (RFC 5987). An unknown or malformed id is `404 not_found`.
+`filename*=UTF-8''…` (RFC 5987). With `?download=1` (the viewer's Download) it is `attachment` for every type; any
+other query is `400 bad_request`. `HEAD` answers the same headers without the file (the viewer reads the name, type
+and size of an upload a reply links to). An unknown or malformed id is `404 not_found`.
 
 **Sending:** the three message bodies (`POST /api/threads/:id/messages`, `POST /api/tasks/:id/messages` and
 `POST /api/threads/:id/tasks`) take `attachments`: at most 10 upload ids, each listed once.
@@ -180,7 +182,7 @@ shows them, and `attachment` for anything else (SVG and HTML included, which cou
 - a task's: `AttachmentRecord[]`, which adds `path` (where the project has the file, such as
   `.switchboard/uploads/2026-12-09-server.log`) and `lines` (the line count, or null when the file is not text).
 
-The web app shows them as chips that open `GET /api/uploads/:id`.
+The web app shows them as chips that open the file viewer, which loads `GET /api/uploads/:id`.
 
 **Cleanup:** an upload is marked sent once a message carrying it reaches Claude. Uploads never sent are deleted after
 24 hours (the sweep runs hourly). Deleting a thread deletes its uploads.

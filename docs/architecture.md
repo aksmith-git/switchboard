@@ -109,6 +109,10 @@ Files and photos can go to the router or a task (the paperclip, paste or drop; a
   reaches the file system.
 - The router has no project, so nothing is saved for it; it gets upload ids it can pass on to `start_task` or
   `message_task`.
+- In the web app a chip (or a link to an upload in a reply) opens the file viewer over the app, never the file itself:
+  in the iOS home-screen app, going to a file would leave no way back. Images show in the viewer, other files as a card;
+  Open in Safari, Share and Download take the file out. The file's address needs only the Tailscale login, which
+  `tailscale serve` adds for any app on the device, so Safari opens it as the app does, with no token in the URL.
 
 ## Failure handling
 

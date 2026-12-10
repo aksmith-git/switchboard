@@ -26,6 +26,7 @@ import { Sync } from './sync.ts';
 import { withWaitingReopened } from './tabs.ts';
 import { closedTabs, densityPref, safariLinks, textSizePref } from './ui.ts';
 import { installExternalLinks, iosMajor, isStandalone } from './links.ts';
+import { headItem, viewer } from './viewer.ts';
 import { applyAppearance } from './appearance.ts';
 import { applyTheme, readThemeChoice, safeStorage } from './theme.ts';
 import { isCatTestPath } from './companion/catTest.ts';
@@ -146,7 +147,18 @@ textSizePref.subscribe(appearance);
 trackStatusBar();
 // Links in chat open outside the app, in Safari from the iOS home-screen app (links.ts).
 const ios = iosMajor(navigator.userAgent, navigator.maxTouchPoints);
-installExternalLinks(() => ({ origin: location.origin, standalone: isStandalone(), ios, safari: safariLinks.get() }));
+// A link to an uploaded file opens the file viewer (viewer.ts), which Back closes; moving to another screen closes it too.
+installExternalLinks(
+  () => ({ origin: location.origin, standalone: isStandalone(), ios, safari: safariLinks.get() }),
+  id => { void headItem(id, fetch).then(item => viewer.open([item])); },
+);
+window.addEventListener('popstate', () => viewer.popped());
+let shownPath = location.pathname;
+router.subscribe(() => {
+  if (location.pathname === shownPath) return;
+  shownPath = location.pathname;
+  viewer.dismiss();
+});
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   // The page opens from the worker's cache, so a deploy arrives as a new worker. It is checked for whenever the app

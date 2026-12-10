@@ -48,6 +48,12 @@ const ICONS = {
   paperclip: <path d="M10.8 5.2 6.3 9.7a1.3 1.3 0 0 0 1.8 1.8l4.7-4.7a2.6 2.6 0 0 0-3.7-3.7L4.4 7.8a3.9 3.9 0 0 0 5.5 5.5l3.6-3.6" />,
   /** An attached file that is not an image. */
   file: <><path d="M4 2.5h5.2L12 5.3v8.2H4z" /><path d="M9 2.5v3h3" /></>,
+  /** Open outside the app (the file viewer): a box with an arrow leaving it. */
+  external: <><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5" /><path d="M11.5 9.5v4h-9v-9h4" /></>,
+  /** Share (the file viewer): the iOS share glyph, an arrow out of a tray. */
+  share: <><path d="M8 10V2.5M5.3 5.2 8 2.5l2.7 2.7" /><path d="M5.5 7H3.5v6.5h9V7h-2" /></>,
+  /** Download (the file viewer): an arrow into a tray. */
+  download: <><path d="M8 2.5V10M5.3 7.3 8 10l2.7-2.7" /><path d="M2.5 11v2.5h11V11" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

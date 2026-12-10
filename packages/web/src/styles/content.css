@@ -35,3 +35,60 @@
 .md table { border-collapse: collapse; font-size: var(--sb-fs-meta); }
 .md th, .md td { border: 1px solid var(--sb-border); padding: 4px 8px; }
 .copy-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--sb-fg-muted); font-size: var(--sb-fs-caption); padding: 2px 6px; }
+
+/* ---- The file viewer (Viewer.tsx): over the whole app, in the app's own colours; the top bar is --sb-bg like every
+   other top bar, under the status bar through --top-inset. A drag moves the file (--viewer-fade dims it). ---- */
+.viewer {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; flex-direction: column;
+  background: var(--sb-bg); color: var(--sb-fg);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overscroll-behavior: contain; touch-action: none;
+}
+.viewer-bar {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: calc(var(--top-inset) + 6px) 10px 6px;
+  background: var(--sb-bg); border-bottom: 1px solid var(--sb-border);
+}
+.viewer-close {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; min-width: 44px; padding: 0 16px 0 10px;
+  border: 1px solid var(--sb-border-strong); border-radius: var(--sb-radius);
+  font-size: var(--sb-fs-title); font-weight: 600; color: var(--sb-fg); background: var(--sb-bg);
+}
+.viewer-title { min-width: 0; display: flex; flex-direction: column; }
+.viewer-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-meta { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-stage {
+  flex: 1; min-height: 0; position: relative; overflow: hidden; display: grid;
+  background: var(--sb-bg-inset); touch-action: none; touch-action: pinch-zoom;
+}
+.viewer-frame {
+  display: grid; place-items: center; width: 100%; height: 100%; padding: 12px; box-sizing: border-box;
+  opacity: calc(1 - var(--viewer-fade, 0)); transition: transform .2s ease, opacity .2s ease;
+}
+.viewer[data-drag] .viewer-frame { transition: none; }
+.viewer-img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; -webkit-user-select: none; -webkit-touch-callout: default; }
+.viewer-stage.zoomed { overflow: auto; display: block; touch-action: pan-x pan-y pinch-zoom; }
+.viewer-stage.zoomed .viewer-frame { width: max-content; height: max-content; min-width: 100%; min-height: 100%; }
+.viewer-stage.zoomed .viewer-img { max-width: none; max-height: none; cursor: zoom-out; }
+.viewer-card { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 320px; text-align: center; color: var(--sb-fg-muted); }
+.viewer-card-name { color: var(--sb-fg); font-weight: 600; overflow-wrap: anywhere; }
+.viewer-card-meta { font-size: var(--sb-fs-meta); }
+.viewer-step {
+  position: absolute; top: 50%; translate: 0 -50%;
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--sb-bg); border: 1px solid var(--sb-border-strong); color: var(--sb-fg);
+}
+.viewer-prev { left: 8px; }
+.viewer-next { right: 8px; }
+.viewer-step:disabled { opacity: .35; }
+.viewer-actions {
+  flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 10px;
+  background: var(--sb-bg); border-top: 1px solid var(--sb-border);
+}
+.viewer-actions .btn { min-height: 44px; }
+.viewer-actions .btn:disabled { opacity: .5; }
+.viewer button:focus-visible, .viewer a:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .viewer-close:hover, .viewer-step:not(:disabled):hover { background: var(--sb-bg-hover); } }
+@media (prefers-reduced-motion: reduce) { .viewer-frame { transition: none; } }
