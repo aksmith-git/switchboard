@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyOverlay, describeOverlay, listOverlay, resolveOverlayDir, sha256, verifyOverlay } from '../src/overlay.ts';
 
@@ -25,7 +25,7 @@ describe('resolveOverlayDir', () => {
   });
   it('expands ~, keeps absolute paths and reads relative ones from home', () => {
     expect(resolveOverlayDir('~/assets', '/h')).toBe(join('/h', 'assets'));
-    expect(resolveOverlayDir('/srv/assets', '/h')).toBe('/srv/assets');
+    expect(resolveOverlayDir('/srv/assets', '/h')).toBe(resolve('/srv/assets'));
     expect(resolveOverlayDir('assets', '/h')).toBe(join('/h', 'assets'));
   });
 });
