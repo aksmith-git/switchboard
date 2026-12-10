@@ -211,6 +211,9 @@ It needs the animation clips the companion plays: see `STATE_CLIPS`, `EMOTES` an
 (`packages/web/test/companionModel.test.ts` checks a model has them). The file is gitignored. Only use a model you
 have the rights to.
 
+To keep a custom model across checkouts and deploys without ever committing it, use the **private assets overlay**: see
+[docs/notes/deploy.md](docs/notes/deploy.md#private-assets-overlay).
+
 ## Troubleshooting
 
 - **`node scripts/setup.ts doctor`** on any machine checks Node, Claude Code and its sign-in, Tailscale and the configs,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addedLines, formatHits, parseDenylist, parsePrePush, pushRange, scanBytes, scanDiff, scanText, scanValue,
+  addedLines, blockedPaths, formatHits, parseDenylist, parsePrePush, pushRange, scanBytes, scanDiff, scanText, scanValue,
 } from '../src/releaseCheck.ts';
 
 describe('parseDenylist', () => {
@@ -118,5 +118,17 @@ describe('formatHits', () => {
       '  a.md:3 matches denylist line 2',
       '  commit abc author matches denylist line 5',
     ]);
+  });
+});
+
+describe('blockedPaths', () => {
+  it('blocks 3D models and private overlay paths, nothing else', () => {
+    expect(blockedPaths([
+      'packages/web/public/companion/cat.glb', 'x/Model.GLB', 'a/b.gltf', 'private/overlay/companion/cat.glb',
+      'overlay/companion/x.bin', 'packages/web/public/sw.js', 'docs/notes/deploy.md', 'packages/web/src/companion/CatScene.tsx',
+    ])).toEqual(['packages/web/public/companion/cat.glb', 'x/Model.GLB', 'a/b.gltf', 'private/overlay/companion/cat.glb', 'overlay/companion/x.bin']);
+  });
+  it('understands Windows separators', () => {
+    expect(blockedPaths(['packages\\web\\public\\companion\\cat.glb'])).toHaveLength(1);
   });
 });

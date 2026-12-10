@@ -142,5 +142,15 @@ export function pushRange(u: PushUpdate): string[] | null {
 
 /** One line per hit, with no matched text. */
 export function formatHits(hits: readonly Hit[]): string[] {
-  return hits.map(h => `  ${h.where}${h.line ? `:${h.line}` : ''} matches denylist line ${h.rule}`);
+  return hits.map(h => `  ${h.where}${h.line ? `:${h.line}` : ''} ${h.rule === 0 ? 'must not be committed (private assets stay outside the repo)' : `matches denylist line ${h.rule}`}`);
+}
+
+/**
+ * Paths that must never be committed: 3D models (.glb, .gltf), which are private assets here (a custom companion
+ * model), and anything in a private assets overlay folder (`private/overlay/`, `overlay/companion/`; docs/notes/deploy.md).
+ * A deleted file is not a problem, so pass added or changed paths. Hits use rule 0 (formatHits words it).
+ */
+const BLOCKED_PATH = /(^|\/)(private\/overlay\/|overlay\/companion\/)|\.(glb|gltf)$/i;
+export function blockedPaths(paths: readonly string[]): string[] {
+  return paths.filter(p => BLOCKED_PATH.test(p.replace(/\\/g, '/')));
 }

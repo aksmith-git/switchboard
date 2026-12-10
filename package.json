@@ -19,6 +19,7 @@
     "test:live": "node scripts/runner-smoke.ts",
     "test:live:coordinator": "node scripts/coordinator-smoke.ts",
     "test:live:router": "node scripts/router-smoke.ts",
+    "prebuild:web": "node scripts/apply-overlay.ts",
     "build:web": "npm run build -w @switchboard/web",
     "test:e2e": "npm run build:web && node node_modules/@playwright/test/cli.js test -c packages/web/playwright.config.ts",
     "test:live:deploy": "node scripts/live-check.ts",

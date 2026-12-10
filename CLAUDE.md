@@ -55,6 +55,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
     never load). Its model, public/companion/cat.glb, is **not in the repo** (gitignored; supply your own, README
     "The companion"). vite.config.ts sets __SB_CAT_MODEL__ from whether the file exists (companion/model.ts): without
     it App shows no cat, Settings has no Cat test link, and the model tests and e2e/companion + e2e/catTest skip.
+    `npm run build:web` first copies the private assets overlay (scripts/apply-overlay.ts, packages/deploy/src/overlay.ts;
+    docs/notes/deploy.md) over public/, and the release check blocks any .glb/.gltf or overlay path.
     Never commit a model or any image of a copyrighted character.
   - **The cat test page** `/cat-test` (Settings → Appearance → Cat test): main.tsx shows it instead of App. A button
     per state row, clip, blink and transition (catTest.ts, tested in catTest.test.ts against the model), played by

@@ -7,19 +7,23 @@
 // ~/.switchboard/deploy.json says where and how:
 //   { "hub": "user@address",                  the SSH target (not needed with --local; "mac" is read too)
 //     "app": "https://hub.<tailnet>.ts.net",  the app address (live-check.ts)
-//     "launchdLabelPrefix": "dev.switchboard" optional: the hub's LaunchAgent label prefix }
+//     "launchdLabelPrefix": "dev.switchboard", optional: the hub's LaunchAgent label prefix
+//     "privateOverlay": "~/.switchboard/private/overlay" } optional: the private assets overlay (docs/notes/deploy.md)
+// The build copies the overlay over packages/web/public first (npm run build:web, scripts/apply-overlay.ts); after the
+// install, every overlay file's hash is checked against the copy the hub serves (~/Switchboard/current/packages/web/dist).
 // Machines other than the hub run their runner from a clone and are updated with git pull (docs/notes/deploy.md).
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { checkLabelPrefix } from '../packages/deploy/src/launchd.ts';
+import { listOverlay, resolveOverlayDir } from '../packages/deploy/src/overlay.ts';
 
 const repo = resolve(import.meta.dirname, '..');
 const restartRunner = process.argv.includes('--restart-runner');
 const local = process.argv.includes('--local');
 const deployFile = join(homedir(), '.switchboard', 'deploy.json');
-const deploy = (existsSync(deployFile) ? JSON.parse(readFileSync(deployFile, 'utf8')) : {}) as { hub?: string; mac?: string; launchdLabelPrefix?: string };
+const deploy = (existsSync(deployFile) ? JSON.parse(readFileSync(deployFile, 'utf8')) : {}) as { hub?: string; mac?: string; launchdLabelPrefix?: string; privateOverlay?: string };
 const target = deploy.hub ?? deploy.mac;
 if (!local && !target) throw new Error(`put the hub's SSH target in ${deployFile} ({"hub": "user@address"}), or deploy on the hub with --local`);
 if (local && process.platform !== 'darwin') throw new Error('--local deploys a release on a Mac hub; run it on the hub');
@@ -63,4 +67,18 @@ await onHub(`tar -x -C ~/${dir}/packages/web`, { cmd: 'tar', args: ['-c', '-C', 
 
 console.log('installing on the hub');
 await onHub(`${labelEnv}bash ~/${dir}/scripts/mac/install-release.sh ${name}${restartRunner ? ' --restart-runner' : ''}`);
+
+// The overlay was applied by the build above; what the hub now serves must be byte-identical to it.
+const overlay = listOverlay(resolveOverlayDir(process.env.SWITCHBOARD_OVERLAY_DIR || deploy.privateOverlay));
+if (overlay.length === 0) console.warn('!!! deployed WITHOUT private assets: no overlay files, so the hub serves the public defaults');
+else {
+  console.log(`verifying ${overlay.length} overlay file${overlay.length === 1 ? '' : 's'} on the hub`);
+  for (const f of overlay) {
+    if (!/^[\w./-]+$/.test(f.rel)) throw new Error(`overlay file name is not plain: ${f.rel}`);
+    // The coordinator serves this dist folder (via the current link); its address needs a tailnet sign-in, so compare on disk.
+    const file = `~/Switchboard/current/packages/web/dist/${f.rel}`;
+    await onHub(`got=$(shasum -a 256 < ${file} | cut -d' ' -f1) && [ "$got" = ${f.sha256} ] || { echo "overlay MISMATCH on the hub: ${f.rel} (hub $got, overlay ${f.sha256})" >&2; exit 1; }`);
+    console.log(`  ${f.rel}  sha256 ${f.sha256}  matches the hub`);
+  }
+}
 console.log(`deployed ${name}`);

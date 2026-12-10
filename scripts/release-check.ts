@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  formatHits, parseDenylist, parsePrePush, pushRange, scanBytes, scanDiff, scanText, scanValue,
+  blockedPaths, formatHits, parseDenylist, parsePrePush, pushRange, scanBytes, scanDiff, scanText, scanValue,
   type DenyRule, type Hit,
 } from '../packages/deploy/src/releaseCheck.ts';
 
@@ -70,6 +70,8 @@ function scanCommits(rules: readonly DenyRule[], revs: string[]): { hits: Hit[];
     hits.push(...scanDiff(git(['show', '--format=', '-p', '--no-color', '--no-ext-diff', '--first-parent', sha]), rules)
       .map(h => ({ ...h, where: `${h.where} (commit ${short})` })));
     // Paths, and binary files (a diff only says "Binary files differ").
+    const added = new Set(git(['show', '--format=', '--name-only', '--diff-filter=AMCR', '--no-renames', '--first-parent', sha]).split('\n').filter(Boolean));
+    for (const p of blockedPaths([...added])) hits.push({ where: `private asset path ${p} (commit ${short})`, rule: 0 });
     for (const l of git(['show', '--format=', '--numstat', '--no-renames', '--first-parent', sha]).split('\n')) {
       const m = /^(-|\d+)\t(-|\d+)\t(.+)$/.exec(l);
       if (!m) continue;
@@ -87,6 +89,7 @@ function scanCommits(rules: readonly DenyRule[], revs: string[]): { hits: Hit[];
 function scanTree(rules: readonly DenyRule[]): { hits: Hit[]; count: number } {
   const files = gitBytes(['ls-files', '-z']).toString('utf8').split('\0').filter(Boolean);
   const hits: Hit[] = [];
+  for (const p of blockedPaths(files)) hits.push({ where: `private asset path ${p}`, rule: 0 });
   for (const f of files) {
     hits.push(...scanValue(f, rules, `path ${f}`));
     const p = join(repo, f);

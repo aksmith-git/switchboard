@@ -88,6 +88,28 @@ deploy.json's `launchdLabelPrefix` names another. The prefix in use is kept in `
 cd ~/.switchboard && mkdir -p backups && sqlite3 coordinator.db ".backup backups/coordinator-$(date +%Y%m%d-%H%M%S).db"
 ```
 
+## Private assets overlay
+
+Some assets belong to one installation and must never be committed: for example a custom companion model
+(`companion/cat.glb`, see the README). The overlay keeps them in a folder outside the repository and applies them to
+every build, so any checkout, worktree or fresh clone builds and deploys the same files.
+
+- **Where:** `~/.switchboard/private/overlay/` by default. Change it with `"privateOverlay": "<path>"` in
+  `~/.switchboard/deploy.json`, or the `SWITCHBOARD_OVERLAY_DIR` environment variable (which wins). `~` is the home folder.
+- **Layout:** the same as `packages/web/public`. `<overlay>/companion/cat.glb` becomes `public/companion/cat.glb`.
+  Dot files and symbolic links are skipped. An overlay folder inside the repository is refused.
+- **When:** `npm run build:web` (so `npm run deploy`, `npm run test:e2e` and local builds) runs
+  `scripts/apply-overlay.ts` first. It prints each file it copied with its SHA-256. If the folder does not exist it
+  prints a loud warning and carries on: the app builds and runs with the public defaults (without a companion model,
+  no companion).
+- **Check after a deploy:** `npm run deploy` compares the SHA-256 of every overlay file with the copy in the hub's
+  `~/Switchboard/current/packages/web/dist/` (the folder the coordinator serves) and fails on a mismatch. It warns when
+  the overlay is empty or absent.
+- **Never committed:** `.gitignore` covers `*.glb`, `*.gltf` and overlay folders; `npm run release:check` (the pre-push
+  hook) refuses any `.glb`/`.gltf` or overlay path in a commit or in `--tree`, and `.gitleaks.toml` flags them too.
+- **Updating an asset:** replace the file in the overlay, then deploy. Keep a dated copy of the old one somewhere
+  outside the repository if you may want it back.
+
 ## Check
 
 ```

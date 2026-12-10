@@ -26,3 +26,11 @@ targetRules = ["generic-api-key"]
 paths = [
   '''^testing/fixtures/claude/.*\.jsonl$''',
 ]
+
+# Private assets (a custom companion model, a private overlay folder) must never be committed. gitleaks flags the path
+# whatever the content; the release check (scripts/release-check.ts) blocks the same paths before gitleaks runs.
+[[rules]]
+id = "private-asset-file"
+description = "3D model or private overlay file"
+path = '''(?i)(\.(glb|gltf)$|(^|/)private/overlay/)'''
+regex = '''(?s).'''
