@@ -3,14 +3,13 @@ import { useApp, useServices } from '../app.ts';
 import { orList, routerPlaceholder } from '../composer.ts';
 import { draftKey, withTasks } from '../store.ts';
 import { lastQuestion, threadEntries, threadRows, type ThreadRow } from '../transcript.ts';
-import { AttachmentChips, recordItems } from './Attachments.tsx';
 import { Composer } from './Composer.tsx';
-import { FoldedMarkdown } from './FoldedMarkdown.tsx';
 import { Markdown } from './Markdown.tsx';
 import { ModelPill } from './ModelPill.tsx';
 import { PinnedQuestion } from './PinnedQuestion.tsx';
 import { useSlashCommands } from './SlashCommands.tsx';
 import { TaskList } from './TaskList.tsx';
+import { UserMessage } from './UserMessage.tsx';
 import { routerStep } from '../tools.ts';
 import { stickToBottom, useAnchoredScroll } from './useAnchoredScroll.ts';
 import { WorkingLine } from './WorkingLine.tsx';
@@ -75,14 +74,11 @@ function Row({ row, threadId, openTaskId }: { row: ThreadRow; threadId: string; 
   switch (row.kind) {
     case 'user':
       return (
-        <div className="msg msg-user" data-key={row.seq}>
-          {row.target && <span className={`msg-target mono${row.bypass ? ' bypass' : ''}`}>@{row.target}{row.bypass ? '!' : ''}</span>}
-          {row.text && <span className="msg-text">{row.text}</span>}
-          {row.attachments.length > 0 && <AttachmentChips items={recordItems(row.attachments)} />}
-        </div>
+        <UserMessage paneKey={`thread:${threadId}`} seq={row.seq} text={row.text} attachments={row.attachments}
+          chip={row.target ? <span className={`msg-target mono${row.bypass ? ' bypass' : ''}`}>@{row.target}{row.bypass ? '!' : ''}</span> : undefined} />
       );
     case 'router':
-      return <div className="msg msg-router" data-key={row.seq}><FoldedMarkdown id={`${threadId}:${row.seq}`} text={row.text} /></div>;
+      return <div className="msg msg-router" data-key={row.seq}><Markdown text={row.text} /></div>;
     case 'tasks':
       return <div data-key={row.seq}><TaskList threadId={threadId} tasks={row.tasks} openTaskId={openTaskId} /></div>;
     case 'status':

@@ -40,7 +40,19 @@
   background: var(--sb-bg-inset); border: 1px solid var(--sb-border);
   color: var(--sb-fg); line-height: 1.45;
 }
-.msg-user .msg-text { white-space: pre-wrap; }
+/* Your messages: the @machine chip beside the text; long text collapses to a few lines with a clean cut and an
+   ellipsis (UserMessage.tsx), no fade. */
+.msg-main { display: flex; align-items: baseline; gap: 8px; }
+.msg-main .msg-target { flex: none; margin-right: 0; }
+.msg-user .msg-text { flex: 1; min-width: 0; white-space: pre-wrap; }
+.msg-user .msg-text.clamped {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.msg-toggle {
+  display: inline-flex; align-items: center; min-height: var(--hit); padding: 0; border: 0; background: transparent;
+  font-size: var(--sb-fs-meta); color: var(--sb-accent); cursor: pointer;
+}
+.msg-toggle:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
 .msg-target {
   display: inline-block; margin-right: 8px;
   font-size: var(--sb-fs-meta); color: var(--sb-fg-muted);
@@ -54,7 +66,6 @@
 .pinned-q-inner {
   position: absolute; top: 0; left: 0; right: 0;
   background: var(--sb-bg); border-bottom: 1px solid var(--sb-border);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.08);
 }
 .pinned-q-bar {
   display: flex; align-items: center; gap: 8px; width: 100%; max-width: 880px; min-height: var(--hit); margin: 0 auto;
@@ -448,15 +459,3 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
 }
 .subagent[data-status="failed"] .subagent-action { color: var(--sb-err); }
 
-/* A long router reply folded to its first lines (fold.ts, FoldedMarkdown.tsx). */
-.fold-body { position: relative; }
-.fold[data-open="false"] .fold-body { max-height: 7.5em; overflow: hidden; }
-.fold[data-open="false"] .fold-body::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.5em; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--sb-bg, Canvas));
-}
-.fold-toggle {
-  display: inline-flex; align-items: center; min-height: var(--hit); padding: 0; border: 0; background: transparent;
-  font-size: var(--sb-fs-meta); color: var(--sb-accent); cursor: pointer;
-}
-.fold-toggle:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }

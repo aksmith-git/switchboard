@@ -2,12 +2,15 @@ import { useEffect, useState, type RefObject } from 'react';
 import { questionText, scrolledPast, type ThreadUserRow } from '../transcript.ts';
 import { Icon } from './Icons.tsx';
 
+/** What the bar needs of a message: a router-tab row, or a task-tab row (which has no target). */
+export type PinnedRow = Pick<ThreadUserRow, 'seq' | 'text' | 'attachments'> & Partial<Pick<ThreadUserRow, 'target' | 'bypass'>>;
+
 /**
- * The user's last message, pinned over the top of the router tab once it has scrolled out of view above, so they do not
+ * The user's last message, pinned over the top of the router or a task tab once it has scrolled out of view above, so they do not
  * have to scroll back to see what they asked. One line; a tap shows all of it, with "Show in chat" to scroll back to it.
  * It sits before the pane body as a zero-height layer, so it never moves the transcript (or its scroll anchor).
  */
-export function PinnedQuestion({ scroller, row }: { scroller: RefObject<HTMLElement | null>; row: ThreadUserRow | null }) {
+export function PinnedQuestion({ scroller, row }: { scroller: RefObject<HTMLElement | null>; row: PinnedRow | null }) {
   const [shown, setShown] = useState(false);
   const [open, setOpen] = useState(false);
   const seq = row?.seq;

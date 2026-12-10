@@ -124,17 +124,17 @@ export function threadRows(entries: readonly ThreadEntry[]): ThreadRow[] {
 
 export type ThreadUserRow = Extract<ThreadRow, { kind: 'user' }>;
 
-/** The user's last message in the router tab (pinned at the top of the pane once it scrolls out of view above), or null. */
-export function lastQuestion(rows: readonly ThreadRow[]): ThreadUserRow | null {
+/** The user's last message in a tab (pinned at the top of the pane once it scrolls out of view above), or null. */
+export function lastQuestion<R extends { kind: string }>(rows: readonly R[]): Extract<R, { kind: 'user' }> | null {
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
-    if (r.kind === 'user') return r;
+    if (r.kind === 'user') return r as Extract<R, { kind: 'user' }>;
   }
   return null;
 }
 
 /** The pinned message's text: its own, or its attachments when it has no text. */
-export function questionText(row: ThreadUserRow): string {
+export function questionText(row: Pick<ThreadUserRow, 'text' | 'attachments'>): string {
   if (row.text.trim()) return row.text;
   const n = row.attachments.length;
   return n === 1 ? row.attachments[0].name : `${n} attachments`;

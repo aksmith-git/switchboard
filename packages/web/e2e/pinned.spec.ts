@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { machinesOnline, newThread } from './helpers.ts';
 
-// The router tab pins the user's last message at the top once it scrolls out of view above: one line, a tap shows all of
+// The router tab (and a task tab, userCollapse.spec.ts) pins the user's last message at the top once it scrolls out of view above: one line, a tap shows all of
 // it, and "Show in chat" scrolls back to it. The fake router only echoes the message, so the test adds a tall block
 // after the reply (a long answer) and scrolls to the end.
 

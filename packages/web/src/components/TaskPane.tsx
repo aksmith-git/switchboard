@@ -6,16 +6,17 @@ import { duration, money, plainText, showsDetailBanner, taskBusy, taskStateTone,
 import { draftKey, withTasks } from '../store.ts';
 import { subagentsKey, subagentsOf } from '../subagents.ts';
 import { workingStep } from '../tools.ts';
-import { currentCall, openCards, taskEntries, type TaskEntry } from '../transcript.ts';
+import { currentCall, lastQuestion, openCards, taskEntries, type TaskEntry } from '../transcript.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
-import { AttachmentChips, recordItems } from './Attachments.tsx';
 import { Breadcrumb } from './Breadcrumb.tsx';
 import { Composer, useTaskComposerControls } from './Composer.tsx';
 import { Icon } from './Icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { ModelPill } from './ModelPill.tsx';
+import { PinnedQuestion } from './PinnedQuestion.tsx';
 import { useSlashCommands } from './SlashCommands.tsx';
 import { ToolRow } from './ToolRow.tsx';
+import { UserMessage } from './UserMessage.tsx';
 import { SubagentList } from './SubagentList.tsx';
 import { stickToBottom, useAnchoredScroll } from './useAnchoredScroll.ts';
 import { WorkingLine } from './WorkingLine.tsx';
@@ -41,6 +42,7 @@ export function TaskPane({ taskId }: { taskId: string }) {
   const entries = useMemo(() => taskEntries(log?.events ?? [], approvals), [log?.events, approvals]);
   const busy = task ? taskBusy(task.state) : false;
   const cards = useMemo(() => openCards(entries), [entries]);
+  const question = useMemo(() => lastQuestion(entries), [entries]);
   const only = cards.length === 1 ? cards[0].id : null;
   const current = currentCall(entries);
   // While Claude's text streams in, the text itself shows the progress. (A /compact's "Compacting…" and "Compacted" are
@@ -69,6 +71,7 @@ export function TaskPane({ taskId }: { taskId: string }) {
       <Breadcrumb task={task} />
       {task?.detail && showsDetailBanner(task.state) && <div className={`pane-banner tone-${taskStateTone(task.state)}`}>{plainText(task.detail)}</div>}
       {error && <div className="pane-banner tone-danger" role="alert">{error}</div>}
+      <PinnedQuestion key={taskId} scroller={scroller} row={question} />
       <div className="pane-body" ref={scroller}>
         <div className="conversation task-conversation">
           {entries.map(e => (
@@ -102,11 +105,8 @@ function TaskRow({ entry, paneKey, live, project, only, onRetry }: RowProps) {
   switch (entry.kind) {
     case 'user':
       return (
-        <div className="msg msg-user" data-key={entry.seq}>
-          {entry.source === 'router' && <span className="msg-target">from the router</span>}
-          {entry.text && <span className="msg-text">{entry.text}</span>}
-          {entry.attachments.length > 0 && <AttachmentChips items={recordItems(entry.attachments)} />}
-        </div>
+        <UserMessage paneKey={paneKey} seq={entry.seq} text={entry.text} attachments={entry.attachments}
+          chip={entry.source === 'router' ? <span className="msg-target">from the router</span> : undefined} />
       );
     case 'assistant':
       return <div className="msg msg-assistant" data-key={entry.seq}><Markdown text={entry.text} /></div>;

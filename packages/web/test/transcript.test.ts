@@ -120,6 +120,17 @@ describe('thread conversation', () => {
     expect(lastQuestion(rows.filter(r => r.kind !== 'user'))).toBeNull();
   });
 
+  it('finds the last message to pin in a task tab', () => {
+    const entries = taskEntries(ev<TaskEventBody>([
+      { type: 'user_message', text: 'first', source: 'user' },
+      { type: 'assistant_text', text: 'ok' },
+      { type: 'user_message', text: 'second', source: 'router' },
+      { type: 'assistant_text', text: 'doing it' },
+    ]), {});
+    expect(lastQuestion(entries)).toMatchObject({ text: 'second', source: 'router' });
+    expect(lastQuestion(entries.filter(e => e.kind !== 'user'))).toBeNull();
+  });
+
   it('shows a pinned message with only attachments by their names', () => {
     const att = (name: string) => ({ id: 'up_aaaaaaaaaaaaaaaa', name, mime: 'image/png', size: 1, kind: 'inline' as const });
     const row = { kind: 'user' as const, seq: 1, text: '  ', target: null, bypass: false, attachments: [att('a.png')] };
