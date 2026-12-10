@@ -28,7 +28,17 @@ function nextBody(page: Page, method: string, path: RegExp): Promise<unknown> {
 async function oneRow(page: Page, pane: string, names: (string | RegExp)[], width: number, touch: boolean): Promise<void> {
   const row = page.locator(`section.pane-${pane} .composer-row`);
   // The pill picks its label from measurements (a ResizeObserver): let it settle.
-  await expect.poll(() => row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  try {
+    await expect.poll(() => row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  } catch (e) {
+    // Say what the row looked like: the widths differ between platforms' fonts, and a bare "1" explains nothing.
+    const layout = await row.evaluate(el => JSON.stringify({
+      scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, width: el.getBoundingClientRect().width,
+      fit: el.querySelector('.pill-face')?.getAttribute('data-fit'),
+      children: Array.from(el.children).map(c => [c.className || c.tagName, c.getBoundingClientRect().width]),
+    }));
+    throw new Error(`${(e as Error).message}\nrow layout: ${layout}`);
+  }
   const boxes = [];
   for (const name of names) {
     const b = await row.getByRole('button', { name }).boundingBox();
