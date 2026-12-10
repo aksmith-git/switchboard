@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import { trackKeyboardInset } from './keyboardInset.ts';
 import type { Api } from './api.ts';
 import { chooseLayout, sameLayout, type Layout, type Segment } from './layout.ts';
 import type { NavDirection } from './navAnim.ts';
@@ -158,20 +159,7 @@ export function useLayout(): Layout {
 
 /** Keeps --kb-inset at the height the on-screen keyboard covers, so the composer stays above it (iOS). */
 export function useKeyboardInset(): void {
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const update = () => {
-      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      document.documentElement.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
-      // While the keyboard is up the status bar would sit under it; the composer takes its place (app.css).
-      document.documentElement.toggleAttribute('data-keyboard', inset > 80);
-    };
-    update();
-    vv.addEventListener('resize', update);
-    vv.addEventListener('scroll', update);
-    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
-  }, []);
+  useEffect(() => trackKeyboardInset(), []);
 }
 
 /** The time, refreshed every interval (for "5 min ago" and reset times). */

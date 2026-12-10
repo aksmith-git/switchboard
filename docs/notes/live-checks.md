@@ -54,3 +54,17 @@ The app address is `https://<hub>.<tailnet>.ts.net` (`app` in `~/.switchboard/de
   the older standalone install.
 - HTTPS certificates must be turned on for the tailnet (admin console → DNS → HTTPS Certificates) before
   `tailscale serve` can serve the app. Service workers, push and home-screen install need HTTPS.
+
+## iOS keyboard and the composer (iPhone and iPad, home-screen app)
+
+Playwright cannot raise a real keyboard (keyboard.spec.ts uses a stand-in visual viewport), so check on the devices:
+
+1. Router composer: tap `@mac`, choose a project (or "Let the router choose"). The text is in the box, the keyboard opens once (no
+   close-and-reopen), and the whole composer (box, chips, attach, send) sits just above the keyboard with no scrolling.
+   The latest message is still visible above it.
+2. Tap `!` while typing: the keyboard stays up and the box keeps the focus.
+3. A task tab's composer and the approval card's answer box: tapping in them lifts them above the keyboard the same way.
+4. Dismiss the keyboard (tap outside, or Done), then switch to another app and back, and rotate the device: the composer is
+   back at the bottom with no gap.
+5. iPad (also with a hardware keyboard attached, and in Split View): same as 1 and 4; with a hardware keyboard the
+   composer must not jump up.

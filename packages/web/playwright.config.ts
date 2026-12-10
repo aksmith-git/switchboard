@@ -11,9 +11,13 @@ export default defineConfig({
   outputDir: '../../test-results',
   use: {
     baseURL: 'http://127.0.0.1:7795',
-    channel: 'chromium',
     trace: 'retain-on-failure',
   },
+  // keyboard.spec.ts runs in WebKit (an iPhone's engine); everything else in Chromium.
+  projects: [
+    { name: 'chromium', testIgnore: /keyboard\.spec\.ts/, use: { channel: 'chromium' } },
+    { name: 'webkit', testMatch: /keyboard\.spec\.ts/, use: { browserName: 'webkit' } },
+  ],
   webServer: {
     command: 'node scripts/e2e-server.ts',
     cwd: '../..',

@@ -96,11 +96,15 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
   const setText = (t: string) => store.set(s => withDraft(s, draft, t));
   const { prefix, body } = splitPrefix(text, machines);
   const inputId = composerId(draft);
-  const focusInput = () => requestAnimationFrame(() => {
+  const focusNow = () => {
     const el = document.getElementById(inputId) as HTMLTextAreaElement | null;
-    el?.focus();
-    el?.setSelectionRange(el.value.length, el.value.length);
-  });
+    if (!el || document.activeElement === el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  };
+  // Straight away (inside the tap, which iOS needs to open the keyboard), and once more after the render, which is a
+  // no-op when the box already has the focus. No scrollIntoView: the keyboard inset (keyboardInset.ts) places the box.
+  const focusInput = () => { focusNow(); requestAnimationFrame(focusNow); };
 
   // Typing `@pc/`: the machine's projects, ranked by what follows the slash, in a list above the box.
   const inline = machines.length ? inlineProjectQuery(text, machines) : null;
@@ -305,7 +309,9 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
             }
             if (sendsOnKey(e.nativeEvent, enterSends)) { e.preventDefault(); trySend(); }
           }} />
-        <div className="composer-row">
+        {/* A tap on a button here must not blur the box: the keyboard would close and open again (iOS). Only mousedown: preventing pointerdown makes WebKit drop the tap. */}
+        <div className="composer-row"
+          onMouseDown={e => { if ((e.target as Element).closest('.composer-chips button, .att-btn, .send-btn')) e.preventDefault(); }}>
           {machines.length > 0 ? (
             <div className="composer-chips">
               {machines.map(m => {

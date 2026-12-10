@@ -49,7 +49,12 @@ export function ProjectPicker({ machine, projects, current, active, anchor, shee
 
   useEffect(() => {
     input.current?.focus();
-    return () => { if (anchor?.isConnected) anchor.focus(); };
+    // Back to the chip, unless a pick already moved the focus on (to the message box): a second move would make the
+    // iOS keyboard close and open again.
+    return () => {
+      const at = document.activeElement;
+      if (anchor?.isConnected && (!at || at === document.body || at === input.current)) anchor.focus();
+    };
   }, [anchor]);
   useEffect(() => {
     list.current?.querySelector(`[data-index="${cur}"]`)?.scrollIntoView({ block: 'nearest' });
