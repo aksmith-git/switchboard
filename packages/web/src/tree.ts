@@ -49,11 +49,11 @@ export function workspaceSubline(taskCount: number): string {
 }
 
 /**
- * Whether a thread is expanded in the tree (D6, `png/01` and `png/05`): what the user chose by hand wins; otherwise the
- * open thread, and any thread with tasks that need them, start expanded.
+ * Whether a thread is expanded in the tree (D6, `png/01` and `png/05`): what the user chose by hand wins; otherwise a
+ * thread with tasks that need them starts expanded. Opening a thread never expands it.
  */
-export function threadExpanded(choice: boolean | undefined, isOpen: boolean, needs: number): boolean {
-  return choice ?? (isOpen || needs > 0);
+export function threadExpanded(choice: boolean | undefined, needs: number): boolean {
+  return choice ?? needs > 0;
 }
 
 export interface TreeRow {

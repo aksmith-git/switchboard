@@ -10,7 +10,7 @@ import { isPage, resolveRoute, ROUTER_TAB, type Page, type Route } from './route
 import { isEdgeSwipe } from './scroll.ts';
 import { withThread } from './store.ts';
 import { tabForNumber } from './tabs.ts';
-import { collapsedViews, onRevealTree, treeExpanded } from './ui.ts';
+import { collapsedViews, onRevealTree } from './ui.ts';
 import { ActivityRail, type RailItem } from './components/ActivityRail.tsx';
 import { Home, type HomeActions } from './components/Home.tsx';
 import { NeedsSheet } from './components/NeedsYou.tsx';
@@ -88,8 +88,6 @@ export function App() {
   };
   useEffect(() => onRevealTree(() => reveal.current()), []);
 
-  // The open thread is expanded in the tree (D6).
-  useEffect(() => { if (ws.threadId) treeExpanded.set(e => withEntry(e, ws.threadId!, true)); }, [ws.threadId]);
   useEffect(() => { setDrawer(false); }, [route, layout.kind]);
 
   // The drawer takes focus when it opens (the tree's current row) and gives it back to its opener when it closes.

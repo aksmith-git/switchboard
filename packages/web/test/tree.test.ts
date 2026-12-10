@@ -114,23 +114,22 @@ describe('sectioned rows', () => {
 });
 
 describe('which threads are expanded', () => {
-  it('expands the open thread and threads that need the user, and leaves the rest closed', () => {
-    expect(threadExpanded(undefined, true, 0)).toBe(true);
-    expect(threadExpanded(undefined, false, 2)).toBe(true);
-    expect(threadExpanded(undefined, false, 0)).toBe(false);
+  it('expands threads that need the user, and leaves the rest closed (opening a thread does not expand it)', () => {
+    expect(threadExpanded(undefined, 2)).toBe(true);
+    expect(threadExpanded(undefined, 0)).toBe(false);
   });
 
   it('keeps what the user chose by hand, even for a thread that needs them', () => {
-    expect(threadExpanded(false, false, 2)).toBe(false);
-    expect(threadExpanded(false, true, 1)).toBe(false);
-    expect(threadExpanded(true, false, 0)).toBe(true);
+    expect(threadExpanded(false, 2)).toBe(false);
+    expect(threadExpanded(false, 1)).toBe(false);
+    expect(threadExpanded(true, 0)).toBe(true);
   });
 
   it('gives the tree rows of a thread that needs the user', () => {
     const tree = buildTree(threads, tasks, approvals);
-    const shown = treeRows(tree, id => threadExpanded(undefined, false, tree.find(n => n.thread.id === id)!.needs));
+    const shown = treeRows(tree, id => threadExpanded(undefined, tree.find(n => n.thread.id === id)!.needs));
     expect(shown.map(r => r.id)).toEqual(['A', 'a1', 'a2', 'B', 'C']);
-    const collapsed = treeRows(tree, id => threadExpanded(id === 'A' ? false : undefined, false, tree.find(n => n.thread.id === id)!.needs));
+    const collapsed = treeRows(tree, id => threadExpanded(id === 'A' ? false : undefined, tree.find(n => n.thread.id === id)!.needs));
     expect(collapsed.map(r => r.id)).toEqual(['A', 'B', 'C']);
   });
 });

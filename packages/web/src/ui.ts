@@ -20,7 +20,7 @@ const storage = safeStorage();
 export const closedTabs = new Pref<ClosedTabs>(storage, 'switchboard.closedTabs', parseClosed);
 /** The task the right group last showed, per thread (D3). */
 export const rightTasks = new Pref(storage, 'switchboard.rightTask', parseRecord<string>('string'));
-/** Threads opened or closed in the tree by hand (D6); the open thread is expanded unless closed here. */
+/** Threads opened or closed in the tree by hand (D6); opening a thread does not change this. */
 export const treeExpanded = new Pref(storage, 'switchboard.treeExpanded', parseRecord<boolean>('boolean'));
 /** Sidebar views collapsed by hand (HANDOFF-B §5 "Sidebar views"): true is collapsed. */
 export const collapsedViews = new Pref(storage, 'switchboard.views', parseRecord<boolean>('boolean'));

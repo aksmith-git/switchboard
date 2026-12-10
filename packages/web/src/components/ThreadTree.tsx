@@ -23,8 +23,8 @@ import { useLongPress } from './useLongPress.ts';
 // headers (or the machine or project of each thread's latest task), the threads in no group, and a collapsed
 // "Archived (N)" section at the bottom (threadOrder.ts), each thread with its tasks nested under it. Real tree
 // semantics: role tree / treeitem / group, aria-expanded, aria-level, one row in the Tab order, and the arrow keys
-// (tree.ts). Tapping a thread opens it; its chevron opens or closes it in place. The open thread and threads that need
-// the user start expanded; what they chose by hand wins (D6). Right-click, a long press, Shift+F10 or the Menu key opens a
+// (tree.ts). Tapping a thread opens it; its chevron opens or closes it in place. Threads that need the user start
+// expanded (opening a thread never expands it); what they chose by hand wins (D6). Right-click, a long press, Shift+F10 or the Menu key opens a
 // row's menu: the thread's actions, the task's, or a group header's (actions.tsx). The breadcrumb's filter shows as a
 // chip on top.
 
@@ -54,8 +54,8 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
     [nodes, filter, sort, groupBy, archivedShown]);
   const byRow = useMemo(() => new Map(sections.map(s => [sectionRowId(s.key), s])), [sections]);
   const needs = useMemo(() => new Map(nodes.map(n => [n.thread.id, n.needs])), [nodes]);
-  const isExpanded = useCallback((id: string) => threadExpanded(expandedPref[id], id === selection.threadId, needs.get(id) ?? 0),
-    [expandedPref, selection.threadId, needs]);
+  const isExpanded = useCallback((id: string) => threadExpanded(expandedPref[id], needs.get(id) ?? 0),
+    [expandedPref, needs]);
   const isOpen = useCallback((rowId: string) => {
     const s = byRow.get(rowId);
     return s ? sectionOpen(openSections[s.key], s.kind) : true;
