@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { directTask, newThread } from './helpers.ts';
+import { directTask, newThread, expandInTree } from './helpers.ts';
 
 // The home-screen shell (spec section 8) and the sizes of D8: theme-color is the colour of the top bar in each theme,
 // the document never scrolls, touch gets 44 px targets and a fine pointer gets compact rows.
@@ -68,6 +68,7 @@ test.describe('desktop', () => {
   test('a fine pointer gets the compact sizes: 35 px tabs, 26 px thread rows, a 24 px status bar', async ({ page }) => {
     const threadId = await newThread(page, 'Compact rows');
     await directTask(page, threadId, 'a task');
+    await expandInTree(page, threadId);
     await page.goto(`/thread/${threadId}/router`);
     // Only this thread's task: other tests' threads that need the user are expanded too.
     const ownTasks = `[data-row="${threadId}"] + [role="group"] .tree-task`;

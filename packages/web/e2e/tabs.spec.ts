@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { directTask, newThread, routerTasks, taskState } from './helpers.ts';
+import { directTask, newThread, routerTasks, taskState, expandInTree } from './helpers.ts';
 
 // The workspace's tabs (plan 6, D1-D4) and the frame's keys: history, closed tabs, Ctrl/Cmd+1-9, the old addresses,
 // the tree's arrow keys and the status bar's bell.
@@ -91,6 +91,7 @@ test.describe('desktop', () => {
     const threadId = await newThread(page, 'Closing');
     const { 'keep me': a, 'close me': b } = await routerTasks(page, threadId, [{ title: 'keep me', prompt: 'one' }, { title: 'close me', prompt: 'two' }]);
     await taskState(page, b, 'idle');
+    await expandInTree(page, threadId);
     await page.goto(`/thread/${threadId}/${b}`);
     const group = page.locator('section.pane-task');
     await group.getByRole('button', { name: 'Task actions' }).click();
@@ -166,6 +167,7 @@ test.describe('desktop', () => {
   test('the tree has tree roles and arrow keys', async ({ page }) => {
     const threadId = await newThread(page, 'Arrow keys');
     await directTask(page, threadId, 'child row');
+    await expandInTree(page, threadId);
     await page.goto(`/thread/${threadId}/router`);
     const tree = page.getByRole('tree', { name: 'Threads' });
     const row = tree.getByRole('treeitem', { name: /Arrow keys/ });

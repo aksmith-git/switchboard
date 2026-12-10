@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { directTask, machinesOnline, newThread, taskState } from './helpers.ts';
+import { directTask, machinesOnline, newThread, taskState, expandInTree } from './helpers.ts';
 
 // Plan 8, S2 to S4: the slash command menu in both composers, Switchboard's own commands, and Claude's commands sent as
 // typed. The list comes from the coordinator (GET /api/tasks/:id/commands), which has it from the fake Claude's init and
@@ -50,6 +50,7 @@ for (const size of [PHONE, DESKTOP]) {
 
     test("typing / opens the grouped menu with the task's commands; it filters, the arrows move, Tab completes, Esc closes, a click picks", async ({ page }) => {
       const { threadId, taskId } = await idleTask(page, `Slash menu ${size.name}`);
+      await expandInTree(page, threadId);
       await page.goto(`/thread/${threadId}/${taskId}`);
       const input = box(page, 'task');
       await expect(menu(page)).toHaveCount(0);

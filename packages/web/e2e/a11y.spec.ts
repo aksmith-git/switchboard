@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { machinesOnline, newThread, taskState } from './helpers.ts';
+import { machinesOnline, newThread, taskState, expandInTree } from './helpers.ts';
 
 // The accessibility pass (plan 6 WP6, HANDOFF-B §8): axe-core on every screen in light and dark, failing on serious
 // and critical violations, colour contrast included. A thread is seeded with a permission card, a plan card and a
@@ -338,6 +338,7 @@ test.describe('desktop keyboard', () => {
 
   test('Tab goes rail, sidebar, Router, task, status bar, and every stop shows the focus ring', async ({ page }) => {
     const { threadId, bashId } = await seed(page);
+    await expandInTree(page, threadId);
     await page.goto(`/thread/${threadId}/${bashId}`);
     await expect(page.locator('section.pane-task').getByRole('region', { name: 'Allow Bash to run this?' })).toBeVisible();
     await machinesOnline(page);

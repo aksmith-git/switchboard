@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { directTask, machinesOnline, newThread, taskState } from './helpers.ts';
+import { directTask, machinesOnline, newThread, taskState, expandInTree } from './helpers.ts';
 
 // Subagents (TaskInfo.subagents): the fake Claude's "agents <file>" starts two background subagents and ends its turn
 // while they run (as Claude Code 2.1.339 does by default); when the file exists one completes and one fails, and Claude
@@ -103,6 +103,7 @@ test.describe('desktop', () => {
   test('badges a task row with its running subagents until they end', async ({ page }) => {
     const { threadId, taskId, release } = await agentsTask(page, 'Subagent badge', 'agents');
     await taskState(page, taskId, 'idle');
+    await expandInTree(page, threadId);
     await page.goto(`/thread/${threadId}/${taskId}`);
     const tree = page.getByRole('tree', { name: 'Threads' });
     const badge = tree.getByRole('img', { name: '2 subagents running' });

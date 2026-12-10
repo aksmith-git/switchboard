@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { directTask, machinesOnline, newThread, routerTasks, taskState } from './helpers.ts';
+import { directTask, machinesOnline, newThread, routerTasks, taskState, expandInTree } from './helpers.ts';
 
 // Deleting one task from a thread (its ⋯ menu → Delete task…): it asks first, the tab goes and the next one shows, the
 // tree drops the task, and the router tab keeps its row struck out. A running task is asked about as "Stop and delete".
@@ -18,6 +18,7 @@ test.describe('desktop', () => {
     const threadId = await newThread(page, 'Delete a task');
     const { 'keep me': keep, 'delete me': gone } = await routerTasks(page, threadId, [{ title: 'keep me', prompt: 'one' }, { title: 'delete me', prompt: 'two' }]);
     await taskState(page, gone, 'idle');
+    await expandInTree(page, threadId);
     await page.goto(`/thread/${threadId}/${gone}`);
     const group = page.locator('section.pane-task');
     await expect(group.getByRole('tab', { name: /delete me/ })).toHaveAttribute('aria-selected', 'true');

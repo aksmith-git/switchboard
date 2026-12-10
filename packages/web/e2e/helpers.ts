@@ -43,3 +43,14 @@ export async function routerTasks(page: Page, threadId: string, tasks: { title: 
 export async function taskState(page: Page, taskId: string, state: string): Promise<void> {
   await expect.poll(async () => ((await (await page.request.get(`/api/tasks/${taskId}`)).json()) as { state: string }).state).toBe(state);
 }
+
+/** Opening a thread no longer expands it in the tree: expand it the way the user would have, before the page loads. */
+export async function expandInTree(page: Page, ...threadIds: string[]): Promise<void> {
+  await page.addInitScript(ids => {
+    const key = 'switchboard.treeExpanded';
+    let have: Record<string, boolean> = {};
+    try { have = JSON.parse(localStorage.getItem(key) ?? '{}'); } catch { have = {}; }
+    for (const id of ids) have[id] = true;
+    localStorage.setItem(key, JSON.stringify(have));
+  }, threadIds);
+}
