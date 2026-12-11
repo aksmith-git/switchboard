@@ -88,7 +88,8 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
   const activate = (row: TreeRow) => {
     if (row.kind === 'section') setOpen(row, !row.expanded);
     else if (row.kind === 'task') openTask(row.threadId, row.id);
-    else { setOpen(row, true); openThread(row.id); }
+    // Opening a thread never expands it: only the chevron and ArrowRight / ArrowLeft do.
+    else openThread(row.id);
   };
   const openMenu = (el: HTMLElement, x: number, y: number) => {
     const id = el.dataset.row;

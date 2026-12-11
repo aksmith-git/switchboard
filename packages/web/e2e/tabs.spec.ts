@@ -164,6 +164,24 @@ test.describe('desktop', () => {
     await expect.poll(() => strip.evaluate(el => el.scrollLeft)).toBe(box.max);
   });
 
+  test('clicking a collapsed thread opens it but leaves it collapsed until its chevron is used', async ({ page }) => {
+    const threadId = await newThread(page, 'Stay collapsed');
+    const taskId = await directTask(page, threadId, 'hidden child');
+    await taskState(page, taskId, 'idle');
+    await page.goto('/');
+    const tree = page.getByRole('tree', { name: 'Threads' });
+    const row = tree.getByRole('treeitem', { name: /Stay collapsed/ });
+    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/thread/${threadId}/router$`));
+    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(tree.getByRole('treeitem', { name: /hidden child/ })).toHaveCount(0);
+    // Opening a task from elsewhere and coming back does not expand it either; only the chevron does.
+    await row.locator('.tree-twisty').click();
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    await expect(tree.getByRole('treeitem', { name: /hidden child/ })).toBeVisible();
+  });
+
   test('the tree has tree roles and arrow keys', async ({ page }) => {
     const threadId = await newThread(page, 'Arrow keys');
     await directTask(page, threadId, 'child row');
