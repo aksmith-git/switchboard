@@ -35,7 +35,9 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   - **Plan 8** added bulk thread actions (BulkActions.tsx, bulk.ts) and the
     slash command menu (SlashMenu, slash.ts; the coordinator keeps each task's commands from Claude's commands_changed).
   - **Plan 7** (P1–P11) added:
-    - archiving, deleting, pinning, grouping, sorting and renaming threads;
+    - archiving, deleting, pinning, grouping, sorting and renaming threads (later: the user's groups and their order,
+      and manual thread order, kept on the coordinator: `thread_groups` table, `threads.position`; drag by the grip
+      (useReorder.ts, reorder.ts) or Move up / Move down in the menus);
     - model and effort pickers;
     - the project picker;
     - the data-dense status bar (statusFit, metrics, monitor);

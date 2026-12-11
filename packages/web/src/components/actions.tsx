@@ -45,10 +45,14 @@ export function startInlineRename(threadId: string): boolean {
   return true;
 }
 
-export function useThreadActions(threadId: string | null): { items: MenuItem[]; dialog: ReactNode } {
+/** Where a thread sits in its list, for Move up and Move down (absent: the thread cannot be moved there). */
+export interface ThreadMoves { up?: () => void; down?: () => void }
+
+export function useThreadActions(threadId: string | null, moves: ThreadMoves = {}): { items: MenuItem[]; dialog: ReactNode } {
   const { api, store } = useServices();
   const thread = useApp(s => (threadId ? s.threads.find(t => t.id === threadId) : undefined));
   const threads = useApp(s => s.threads);
+  const groupList = useApp(s => s.groups);
   const [dialog, setDialog] = useState<'rename' | 'newGroup' | null>(null);
   const [toast, say] = useToast();
   if (!thread) return { items: [], dialog: toast };
@@ -59,10 +63,12 @@ export function useThreadActions(threadId: string | null): { items: MenuItem[]; 
 
   const working = thread.routerState === 'working' || thread.routerState === 'starting';
   const group = thread.group;
-  const groups = existingGroups(threads);
+  const groups = existingGroups(threads, groupList);
   const items: MenuItem[] = [
     { label: 'Rename…', onSelect: () => { if (!startInlineRename(id)) setDialog('rename'); } },
     { label: thread.pinned ? 'Unpin' : 'Pin', onSelect: () => void patch({ pinned: !thread.pinned }) },
+    ...(moves.up ? [{ label: 'Move up', onSelect: moves.up }] : []),
+    ...(moves.down ? [{ label: 'Move down', onSelect: moves.down }] : []),
     {
       label: 'Move to group', hint: group ?? undefined,
       submenu: [
@@ -233,8 +239,14 @@ export function TaskDeleteHost() {
   );
 }
 
-/** A group header's menu: Rename group and Ungroup (every thread in it). */
-export function useGroupActions(group: string | null): { items: MenuItem[]; dialog: ReactNode } {
+/** Where a group sits among the groups, for Move up and Move down (absent: it cannot move that way). */
+export type GroupMoves = ThreadMoves;
+
+/**
+ * A group header's menu: Rename group, Move up and down among the groups, and Delete group (its threads stay, ungrouped).
+ * A group has no ungroup of its own any more: deleting it is that.
+ */
+export function useGroupActions(group: string | null, moves: GroupMoves = {}): { items: MenuItem[]; dialog: ReactNode } {
   const { api, store } = useServices();
   const [renaming, setRenaming] = useState(false);
   const [toast, say] = useToast();
@@ -243,7 +255,17 @@ export function useGroupActions(group: string | null): { items: MenuItem[]; dial
   const apply = (changed: readonly ThreadInfo[]) => store.set(s => changed.reduce(withThread, s));
   const items: MenuItem[] = [
     { label: 'Rename group…', onSelect: () => setRenaming(true) },
-    { label: 'Ungroup', onSelect: () => { api.renameGroup(group, null).then(apply, say.fail); } },
+    ...(moves.up ? [{ label: 'Move up', onSelect: moves.up }] : []),
+    ...(moves.down ? [{ label: 'Move down', onSelect: moves.down }] : []),
+    {
+      label: 'Delete group', onSelect: () => {
+        api.deleteGroup(group).then(changed => {
+          apply(changed);
+          store.set(s => ({ ...s, groups: s.groups.filter(g => g.name !== group) }));
+          say.info(changed.length ? `Group deleted; ${changed.length} thread${changed.length === 1 ? '' : 's'} moved to the list` : 'Group deleted');
+        }, say.fail);
+      },
+    },
   ];
   const dialog = (
     <>
@@ -252,13 +274,29 @@ export function useGroupActions(group: string | null): { items: MenuItem[]; dial
         <PromptDialog title="Rename group" label="Group name" initial={group} maxLength={GROUP_MAX} onCancel={() => setRenaming(false)}
           onSave={async name => {
             const to = cleanGroupName(name);
-            if (to !== group) apply(await api.renameGroup(group, to));
+            if (to !== group) {
+              apply(await api.renameGroup(group, to));
+              store.set(s => ({ ...s, groups: s.groups.map(g => (g.name === group ? { ...g, name: to ?? g.name } : g)) }));
+            }
             setRenaming(false);
           }} />
       )}
     </>
   );
   return { items, dialog };
+}
+
+/** The "New group…" dialog of the thread list's menus: makes an empty group (it goes last). */
+export function NewGroupDialog({ onClose }: { onClose: () => void }) {
+  const { api, store } = useServices();
+  return (
+    <PromptDialog title="New group" label="Group name" initial="" maxLength={GROUP_MAX} saveLabel="Create" onCancel={onClose}
+      onSave={async name => {
+        const groups = await api.createGroup(name);
+        store.set(s => ({ ...s, groups }));
+        onClose();
+      }} />
+  );
 }
 
 /**

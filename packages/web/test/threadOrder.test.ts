@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveMessage, TaskInfo, ThreadInfo } from '@switchboard/protocol';
 import {
-  cleanGroupName, compareThreads, existingGroups, filterLabel, filterThreads, lastActivity, latestTask, parseGroupBy, parseSort, sectionOpen,
+  cleanGroupName, compareThreads, existingGroups, filterLabel, filterThreads, lastActivity, latestTask, moveBy, moveTo, parseGroupBy, parseSort, sectionOpen,
   sectionRowId, sortThreads, treeSections,
 } from '../src/threadOrder.ts';
 import { applyLive, initialState, withTasks, withThread, withThreads, type AppState } from '../src/store.ts';
@@ -21,7 +21,7 @@ const ids = (nodes: readonly TreeThread[]) => nodes.map(n => n.thread.id);
 
 describe('reading the prefs', () => {
   it('keeps a known sort or grouping and falls back on anything else', () => {
-    expect(['activity', 'name', 'created', 'needs'].map(parseSort)).toEqual(['activity', 'name', 'created', 'needs']);
+    expect(['activity', 'name', 'created', 'needs', 'manual'].map(parseSort)).toEqual(['activity', 'name', 'created', 'needs', 'manual']);
     expect([undefined, 'size', 3, null].map(parseSort)).toEqual(['activity', 'activity', 'activity', 'activity']);
     expect(['group', 'machine', 'project', 'none'].map(parseGroupBy)).toEqual(['group', 'machine', 'project', 'none']);
     expect([undefined, 'folder', {}].map(parseGroupBy)).toEqual(['group', 'group', 'group']);
@@ -205,5 +205,50 @@ describe('sections', () => {
 
   it('lists the groups in use, by name', () => {
     expect(existingGroups(all.map(n => n.thread))).toEqual(['home', 'Work']);
+  });
+});
+
+describe('manual order, group order and pins', () => {
+  const g = (...names: string[]) => names.map((name, position) => ({ name, position }));
+  const t = (id: string, o: Partial<ThreadInfo> & { updated?: number } = {}) => node(thread(id, o));
+
+  it('puts threads never placed first (newest first), then the placed ones by position; pinned stay on top', () => {
+    const nodes = [
+      t('placed2', { position: 2, updated: 9 }), t('old', { updated: 1 }), t('placed1', { position: 1, updated: 2 }),
+      t('new', { updated: 8 }), t('pin', { pinned: true, position: 5, updated: 0 }), t('pin2', { pinned: true, position: 4, updated: 0 }),
+    ];
+    expect(ids(sortThreads(nodes, 'manual'))).toEqual(['pin2', 'pin', 'new', 'old', 'placed1', 'placed2']);
+    // Without manual, positions are ignored.
+    expect(ids(sortThreads(nodes, 'activity'))).toEqual(['pin', 'pin2', 'placed2', 'new', 'placed1', 'old']);
+  });
+
+  it('lists the groups in the user\'s order, with the empty ones, and the ungrouped list apart', () => {
+    const nodes = [t('a', { group: 'Zed', updated: 3 }), t('b', { group: 'Alpha', updated: 2 }), t('c', { updated: 1 }), t('d', { pinned: true, group: 'Zed' })];
+    const o = { sort: 'activity' as const, groupBy: 'group' as const, groups: g('Zed', 'Empty', 'Alpha') };
+    expect(treeSections(nodes, o).map(s => s.key)).toEqual(['pinned', 'group:Zed', 'group:Alpha', 'loose']);
+    const s = treeSections(nodes, { ...o, emptyGroups: true });
+    expect(s.map(x => [x.key, x.nodes.length, x.meta])).toEqual([
+      ['pinned', 1, null], ['group:Zed', 1, '1'], ['group:Empty', 0, '0'], ['group:Alpha', 1, '1'], ['loose', 1, null],
+    ]);
+    // A group the list has not heard of yet follows the known ones, by name; another grouping ignores the user's order.
+    const extra = treeSections([...nodes, t('e', { group: 'Beta' })], o).map(x => x.key);
+    expect(extra).toEqual(['pinned', 'group:Zed', 'group:Alpha', 'group:Beta', 'loose']);
+    expect(treeSections(nodes, { ...o, emptyGroups: true, groupBy: 'none' }).map(x => x.key)).toEqual(['pinned', 'loose']);
+  });
+
+  it('names the groups: the user\'s first, then the ones threads are in', () => {
+    expect(existingGroups([thread('a', { group: 'B' }), thread('b', { group: 'A' }), thread('c', { group: 'Z' })], g('Z', 'Empty'))).toEqual(['Z', 'Empty', 'A', 'B']);
+    expect(existingGroups([thread('a', { group: 'b' }), thread('c', { group: 'A' })])).toEqual(['A', 'b']);
+  });
+
+  it('moves an id by places or to an index, without changing the input', () => {
+    const l = ['a', 'b', 'c', 'd'];
+    expect(moveBy(l, 'c', -1)).toEqual(['a', 'c', 'b', 'd']);
+    expect(moveBy(l, 'b', 5)).toEqual(['a', 'c', 'd', 'b']);
+    expect(moveBy(l, 'a', -1)).toBe(l);
+    expect(moveBy(l, 'x', 1)).toBe(l);
+    expect(moveTo(l, 'a', 2)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveTo(l, 'd', 0)).toEqual(['d', 'a', 'b', 'c']);
+    expect(l).toEqual(['a', 'b', 'c', 'd']);
   });
 });

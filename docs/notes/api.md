@@ -57,7 +57,12 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `PATCH /api/threads/:id` | any of `{ title, pinned, group, archived, taskModel, taskEffort }`, at least one (below) | `ThreadInfo`. Every client also gets a live `thread` message. `updatedAt` is unchanged, so the thread list does not reorder |
 | `DELETE /api/threads/:id?stop=1` | | `204`. Removes the thread (below). `stop` is `0` or `1` |
 | `POST /api/threads/bulk` | `{ action: "archive" \| "unarchive" \| "delete", ids: string[], stop?: boolean }` | `BulkThreadsResult`: `{ done: string[], skipped: { id, reason }[] }` (below) |
-| `POST /api/thread-groups/rename` | `{ from, to }`: group names (1–60 characters once trimmed); `to` null ungroups | `ThreadInfo[]`: the threads it changed (each also sent as a live `thread`); `[]` when no thread is in `from` |
+| `POST /api/thread-groups/rename` | `{ from, to }`: group names (1–60 characters once trimmed); `to` null ungroups (and deletes the group) | `ThreadInfo[]`: the threads it changed (each also sent as a live `thread`); `[]` when no thread is in `from` |
+| `GET /api/thread-groups` | | `GroupInfo[]` (`{ name, position }`): the user's groups in order, empty ones too |
+| `POST /api/thread-groups/create` | `{ name }` | `GroupInfo[]`. Nothing happens when the group exists; a new group goes last. Live `groups` |
+| `POST /api/thread-groups/delete` | `{ name }` | `ThreadInfo[]`: the threads it changed. The group goes; its threads stay, ungrouped (and `rename` with `to: null` does the same) |
+| `POST /api/thread-groups/order` | `{ names: string[] }` (1–500) | `GroupInfo[]`. The named groups go first in this order (names that are not groups are skipped); the others follow in their order. Live `groups` |
+| `POST /api/threads/order` | `{ ids: string[] }` (1–500) | `ThreadInfo[]`: the threads it set. Each gets `position` 1, 2, 3… in this order (ids that are not threads are skipped); `updatedAt` is unchanged. Send the whole list you reordered (pinned, one group, or the ungrouped threads) |
 | `GET /api/threads/:id/events?after=0&limit=500` | | `{ events: ThreadEvent[], lastSeq }` |
 | `POST /api/threads/:id/tasks` | `{ machine, project, prompt, title?, mode?: "auto" \| "bypass", model?, effort?, ifOffline?: "refuse" \| "hold", attachments? }` | `201 TaskInfo`. Without `model` or `effort`, the defaults apply (below). `attachments`: see Attachments |
 | `POST /api/threads/:id/messages` | `{ text, ifOffline?: "refuse" \| "hold", project?, attachments? }` | `MessageResult`: `{ target: "router" }` or `{ target: "task", task }` (below) |
@@ -196,7 +201,8 @@ packages/protocol/src/runner.ts (docs/notes/claude-cli.md).
 
 ## Threads: pin, group, archive, delete (plan 7)
 
-`ThreadInfo` has `pinned` (boolean), `group` (string or null), `archivedAt` (time or null), and the defaults for its new
+`ThreadInfo` has `pinned` (boolean), `group` (string or null), `position` (number or null: the thread's place in its own list, for
+manual order; null until the user places it, and again when it moves to another group or is pinned or unpinned), `archivedAt` (time or null), and the defaults for its new
 tasks, `taskModel` and `taskEffort` (null: none).
 
 - **`PATCH /api/threads/:id`** is strict and needs at least one field: `title` (1–200 once trimmed), `pinned`, `group`
@@ -476,6 +482,7 @@ server pings every 30 s and drops a client that does not answer.
 | `task_delta` | `taskId`, `threadId`, `text` | Claude streams text (never stored; the full text arrives as `assistant_text`) |
 | `task` | `task: TaskInfo` | A task's card changes (state, detail, last action, cost, mode, `commandsVersion`) |
 | `thread` | `thread: ThreadInfo` | A thread is created, its router changes state or its queue changes, or it is renamed, pinned, grouped, archived (by hand or auto-archive) or given task defaults |
+| `groups` | `groups: GroupInfo[]` | The user's groups changed (created, renamed, deleted, reordered, or a thread was put in a new one): the whole list in order |
 | `thread_deleted` | `threadId` | A thread was deleted, with its tasks, their events and approvals: drop them |
 | `thread_delta` | `threadId`, `text` | The router streams text (never stored; the full text arrives as `router_text`) |
 | `machine` | `machine: MachineStatus` | A machine's status changes (its health, read every 30 s, or a task taking or freeing one of its slots) |

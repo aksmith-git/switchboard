@@ -133,7 +133,7 @@ describe('sync: a task deleted while this device was away', () => {
     const t = task('k1');
     const missing = () => Promise.reject(new ApiError(404, 'not_found', 'there is no such task'));
     const api = {
-      machines: async () => [], threads: async () => [thread('a')], pendingApprovals: async () => [], usage: async () => ({ limits: [], readAt: null }),
+      machines: async () => [], threads: async () => [thread('a')], pendingApprovals: async () => [], usage: async () => ({ limits: [], readAt: null }), groups: async () => [],
       settings: async () => ({}), tasks: async () => [t], task: async () => t,
       taskEvents: async () => ({ events: [], lastSeq: 0 }),
     } as unknown as Api;

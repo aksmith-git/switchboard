@@ -228,7 +228,7 @@ test.describe('desktop', () => {
     await expect.poll(async () => (await thread(page, id)).thread.pinned).toBe(false);
   });
 
-  test('groups: a new group, another thread moved in, the group renamed, then ungrouped', async ({ page }) => {
+  test('groups: a new group, another thread moved in, the group renamed, then deleted (its threads stay)', async ({ page }) => {
     const one = await newThread(page, 'Grouped one');
     const two = await newThread(page, 'Grouped two');
     await page.goto('/');
@@ -259,7 +259,7 @@ test.describe('desktop', () => {
     await expect.poll(async () => (await thread(page, one)).thread.group).toBe('Customers e2e');
 
     await section(page, /^Customers e2e/).click({ button: 'right' });
-    await page.getByRole('menu', { name: 'Group actions' }).getByRole('menuitem', { name: 'Ungroup' }).click();
+    await page.getByRole('menu', { name: 'Group actions' }).getByRole('menuitem', { name: 'Delete group', exact: true }).click();
     await expect(section(page, /^Customers e2e/)).toHaveCount(0);
     await expect(row(page, 'Grouped one')).toHaveAttribute('aria-level', '1');
     await expect.poll(async () => (await thread(page, two)).thread.group).toBeNull();

@@ -1,5 +1,5 @@
 import type {
-  ApprovalInfo, LiveMessage, MachineStatus, Settings, StoredEvent, TaskEventBody, TaskInfo, ThreadEventBody, ThreadInfo, UsageInfo,
+  ApprovalInfo, GroupInfo, LiveMessage, MachineStatus, Settings, StoredEvent, TaskEventBody, TaskInfo, ThreadEventBody, ThreadInfo, UsageInfo,
 } from '@switchboard/protocol';
 import type { Chip } from './attachments.ts';
 import { taskBusy } from './format.ts';
@@ -18,6 +18,8 @@ export interface AppState {
   machines: MachineStatus[];
   /** Most recently active first. */
   threads: ThreadInfo[];
+  /** The user's groups, in their order (empty ones too). */
+  groups: GroupInfo[];
   tasks: Record<string, TaskInfo>;
   approvals: Record<string, ApprovalInfo>;
   /** The latest reading per machine (each machine can be on its own Claude account), by machine name. */
@@ -45,7 +47,7 @@ export interface AppState {
 export type Gap = { kind: 'thread' | 'task'; id: string } | { kind: 'threads' };
 
 export const initialState = (drafts: Record<string, string> = {}): AppState => ({
-  conn: 'connecting', machines: [], threads: [], tasks: {}, approvals: {}, usage: [], settings: null,
+  conn: 'connecting', machines: [], threads: [], groups: [], tasks: {}, approvals: {}, usage: [], settings: null,
   threadLogs: {}, taskLogs: {}, drafts, chips: {}, deleting: [], deletedTasks: [],
 });
 
@@ -74,6 +76,16 @@ export function withThread(s: AppState, thread: ThreadInfo): AppState {
   const quiet = thread.routerState !== 'working' && thread.routerState !== 'starting';
   const threadLogs = log && quiet && log.stream ? { ...s.threadLogs, [thread.id]: withoutStream(log) } : s.threadLogs;
   return { ...s, threads, threadLogs };
+}
+
+/** The threads in this order at once (positions 1, 2, 3…), before the coordinator's answer comes. */
+export function withPositions(s: AppState, ids: readonly string[]): AppState {
+  let next = s;
+  ids.forEach((id, i) => {
+    const t = next.threads.find(x => x.id === id);
+    if (t && t.position !== i + 1) next = withThread(next, { ...t, position: i + 1 });
+  });
+  return next;
 }
 
 /** A deleted thread: drops it, its tasks, their approvals and logs, and their drafts and chips. */
@@ -306,6 +318,8 @@ export function applyLive(s: AppState, m: LiveMessage): { state: AppState; gaps:
     }
     case 'thread':
       return { state: withThread(s, m.thread), gaps: [] };
+    case 'groups':
+      return { state: { ...s, groups: m.groups }, gaps: [] };
     case 'thread_deleted':
       return { state: withDeleted(s, m.threadId), gaps: [] };
     case 'task':

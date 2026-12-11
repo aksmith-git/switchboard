@@ -6,7 +6,7 @@ import websocket from '@fastify/websocket';
 import type { LiveMessage } from '@switchboard/protocol';
 import {
   BulkThreadsBody, ClientPresence, CommandsQuery, ContinueSessionBody, CreateTaskBody, CreateThreadBody, DecisionBody, DeleteTaskQuery, DeleteThreadQuery, EventsQuery, ModeBody, PatchTaskBody,
-  PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery,
+  GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody,
   SessionsQuery, SettingsBody, TaskEffortBody, TaskMessageBody, TaskModelBody, ThreadMessageBody, UploadId,
 } from '@switchboard/protocol';
 import type { Coordinator } from '../coordinator.ts';
@@ -142,6 +142,11 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
     const body = RenameGroupBody.parse(req.body);
     return c.threads.renameGroup(body.from, body.to);
   });
+  app.get('/api/thread-groups', async () => c.threads.groups());
+  app.post('/api/thread-groups/create', async req => c.threads.createGroup(GroupNameBody.parse(req.body).name));
+  app.post('/api/thread-groups/delete', async req => c.threads.deleteGroup(GroupNameBody.parse(req.body).name));
+  app.post('/api/thread-groups/order', async req => c.threads.orderGroups(GroupOrderBody.parse(req.body).names));
+  app.post('/api/threads/order', async req => c.threads.orderThreads(ThreadOrderBody.parse(req.body).ids));
   app.get('/api/threads/:id/events', async req => page(threadStream(needThread(idParam(req)).id), req.query));
   app.post('/api/threads/:id/tasks', async (req, reply) => {
     const threadId = idParam(req);

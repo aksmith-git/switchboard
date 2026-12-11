@@ -59,10 +59,10 @@ export class Sync {
     const tasks = this.#once('tasks', () => this.#allTasks()).then(() => null, (e: unknown) => e);
     const arrived = new Set<string>();
     this.#arriving.add(arrived);
-    const [machines, , pending, usage, settings] = await Promise.all([
-      api.machines(), this.#once('threads', () => this.#threads()), api.pendingApprovals(), api.usage(), api.settings(),
+    const [machines, , pending, usage, settings, groups] = await Promise.all([
+      api.machines(), this.#once('threads', () => this.#threads()), api.pendingApprovals(), api.usage(), api.settings(), api.groups(),
     ]).finally(() => this.#arriving.delete(arrived));
-    this.#store.set(s => withPendingApprovals({ ...s, machines: [...machines].sort((a, b) => a.name.localeCompare(b.name)), usage, settings }, pending, arrived));
+    this.#store.set(s => withPendingApprovals({ ...s, machines: [...machines].sort((a, b) => a.name.localeCompare(b.name)), usage, settings, groups }, pending, arrived));
     // A failed /api/tasks is reported after the catch-up below, so the open logs are never left behind.
     const tasksError = await tasks;
     const s = this.#store.get();

@@ -80,7 +80,7 @@ export const BULK_LABEL: Record<BulkKind, string> = {
   deleteArchived: 'Delete all archived…',
   deleteAll: 'Delete all threads…',
   archiveSection: 'Archive group',
-  deleteSection: 'Delete group…',
+  deleteSection: 'Delete threads in group…',
 };
 
 /** The confirmation's title and body for a count. */

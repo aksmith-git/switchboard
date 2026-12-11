@@ -153,6 +153,67 @@ describe('POST /api/thread-groups/rename', () => {
   });
 });
 
+const groupNames = async () => ((await call('GET', '/api/thread-groups')).body as unknown as { name: string }[]).map(g => g.name);
+const liveGroups = (c: TestCoordinator) => c.live.flatMap(m => (m.kind === 'groups' ? [m.groups.map(g => g.name)] : []));
+
+describe('thread groups and manual order', () => {
+  it('creates, orders, renames and deletes groups, keeping the threads of a deleted group', async () => {
+    const { c } = await setup();
+    const a = c.store.createThread('a');
+    expect((await call('POST', '/api/thread-groups/create', { name: ' Work ' })).status).toBe(200);
+    await call('POST', '/api/thread-groups/create', { name: 'Home' });
+    await call('POST', '/api/thread-groups/create', { name: 'Work' });
+    expect(await groupNames()).toEqual(['Work', 'Home']);
+    // A group a thread is put in exists from then on, last in order.
+    await call('PATCH', `/api/threads/${a.id}`, { group: 'Clients' });
+    expect(await groupNames()).toEqual(['Work', 'Home', 'Clients']);
+    await call('POST', '/api/thread-groups/order', { names: ['Clients', 'Nope', 'Work'] });
+    expect(await groupNames()).toEqual(['Clients', 'Work', 'Home']);
+    expect(liveGroups(c).at(-1)).toEqual(['Clients', 'Work', 'Home']);
+    // A rename keeps the group's place; renaming onto another group merges into it.
+    await call('POST', '/api/thread-groups/rename', { from: 'Clients', to: 'Customers' });
+    expect(await groupNames()).toEqual(['Customers', 'Work', 'Home']);
+    expect(c.store.getThread(a.id)!.group).toBe('Customers');
+    await call('POST', '/api/thread-groups/rename', { from: 'Customers', to: 'Home' });
+    expect(await groupNames()).toEqual(['Work', 'Home']);
+    expect(c.store.getThread(a.id)!.group).toBe('Home');
+    // Deleting a group keeps its threads, ungrouped.
+    const r = await call('POST', '/api/thread-groups/delete', { name: 'Home' });
+    expect((r.body as unknown as ThreadInfo[]).map(t => t.id)).toEqual([a.id]);
+    expect(c.store.getThread(a.id)).toMatchObject({ group: null });
+    expect(await groupNames()).toEqual(['Work']);
+    for (const [path, bad] of [['create', {}], ['create', { name: '' }], ['delete', { name: 'x', y: 1 }], ['order', { names: [] }], ['order', {}]] as const) {
+      expect((await call('POST', `/api/thread-groups/${path}`, bad)).status, `${path} ${JSON.stringify(bad)}`).toBe(400);
+    }
+  });
+
+  it('orders threads, telling every client, without moving them in the list', async () => {
+    const { c } = await setup();
+    const [a, b, d] = ['a', 'b', 'd'].map(t => c.store.createThread(t));
+    expect(a.position ?? null).toBeNull();
+    const r = await call('POST', '/api/threads/order', { ids: [d.id, a.id, NO_SUCH_ID, d.id] });
+    expect((r.body as unknown as ThreadInfo[]).map(t => [t.id, t.position])).toEqual([[d.id, 1], [a.id, 2]]);
+    expect(c.store.getThread(b.id)!.position ?? null).toBeNull();
+    expect(c.store.getThread(a.id)!.updatedAt).toBe(a.updatedAt);
+    expect(liveThreads(c).map(t => t.id)).toEqual([d.id, a.id]);
+    for (const bad of [{}, { ids: [] }, { ids: [1] }]) expect((await call('POST', '/api/threads/order', bad)).status, JSON.stringify(bad)).toBe(400);
+  });
+
+  it('keeps the groups already in use when the database is upgraded, and drops a deleted thread\'s group, pin and place', async () => {
+    const { c } = await setup();
+    const t = c.store.createThread('t');
+    const other = c.store.createThread('other');
+    c.store.patchThread(t.id, { group: 'Work', pinned: true });
+    c.store.orderThreads([other.id, t.id]);
+    await c.threads.delete(t.id, false);
+    expect(c.store.getThread(t.id)).toBeNull();
+    expect(c.store.db.prepare('select count(*) as n from threads where id = ?').get(t.id)).toEqual({ n: 0 });
+    // The group stays (it was made by the user) with the other thread's place untouched.
+    expect(await groupNames()).toEqual(['Work']);
+    expect(c.store.getThread(other.id)!.position).toBe(1);
+  });
+});
+
 describe('DELETE /api/threads/:id', () => {
   it('removes the thread, its tasks, their events and approvals, ends idle processes, and tells every client', async () => {
     const { c, pc } = await setup();

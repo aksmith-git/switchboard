@@ -1,5 +1,5 @@
 import type {
-  BulkSkipReason, BulkThreadAction, BulkThreadsResult, MessageResult, ThreadEventBody, ThreadInfo, UploadInfo,
+  BulkSkipReason, BulkThreadAction, BulkThreadsResult, GroupInfo, MessageResult, ThreadEventBody, ThreadInfo, UploadInfo,
 } from '@switchboard/protocol';
 import type { Bus } from './bus.ts';
 import { oneLine } from './claude/events.ts';
@@ -83,13 +83,45 @@ export class ThreadService {
       patch.archivedAt = null;
       if (thread.archivedAt) patch.unarchivedAt = this.#nowIso();
     }
+    // A thread that changes list (a group, the pinned section) has no place in the new one: it comes first there.
+    if ((patch.group !== undefined && patch.group !== thread.group) || (patch.pinned !== undefined && patch.pinned !== thread.pinned)) patch.position = null;
     store.patchThread(threadId, patch);
+    if (typeof patch.group === 'string') this.#publishGroups();
     return this.#publish(threadId);
   }
 
-  /** Renames a group on every thread in it (to null ungroups them); answers the threads it changed. */
+  /** Renames a group on every thread in it (to null ungroups them and deletes it); answers the threads it changed. */
   renameGroup(from: string, to: string | null): ThreadInfo[] {
-    return this.#o.store.renameGroup(from, to).map(id => this.#publish(id));
+    const changed = this.#o.store.renameGroup(from, to).map(id => this.#publish(id));
+    this.#publishGroups();
+    return changed;
+  }
+
+  /** The user's groups in order. */
+  groups(): GroupInfo[] {
+    return this.#o.store.listGroups();
+  }
+
+  /** Makes a group (nothing happens when it exists); answers the groups. Every client gets a live `groups`. */
+  createGroup(name: string): GroupInfo[] {
+    this.#o.store.createGroup(name);
+    return this.#publishGroups();
+  }
+
+  /** Deletes a group: its threads stay, ungrouped. Answers the threads it changed. */
+  deleteGroup(name: string): ThreadInfo[] {
+    return this.renameGroup(name, null);
+  }
+
+  /** The named groups go first, in this order. */
+  orderGroups(names: readonly string[]): GroupInfo[] {
+    this.#o.store.orderGroups(names);
+    return this.#publishGroups();
+  }
+
+  /** Puts threads in this order within their list (positions 1, 2, 3…); answers the threads it changed. */
+  orderThreads(ids: readonly string[]): ThreadInfo[] {
+    return this.#o.store.orderThreads(ids).map(id => this.#publish(id));
   }
 
   /**
@@ -323,6 +355,12 @@ export class ThreadService {
 
   #nowIso(): string {
     return new Date((this.#o.now ?? Date.now)()).toISOString();
+  }
+
+  #publishGroups(): GroupInfo[] {
+    const groups = this.#o.store.listGroups();
+    this.#o.bus.publish({ kind: 'groups', groups });
+    return groups;
   }
 
   #publish(threadId: string): ThreadInfo {

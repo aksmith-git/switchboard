@@ -79,12 +79,17 @@ export interface ThreadInfo {
   pinned: boolean;
   /** The user's group for the thread (1–60 characters), or null. */
   group: string | null;
+  /** The thread's place in the user's own order (Sort by Manual), within its pinned, group or ungrouped list; null: never placed, so it comes first, newest first. */
+  position?: number | null;
   /** When the thread was archived (by hand or by auto-archive), or null. */
   archivedAt: string | null;
   /** Defaults for new tasks in this thread (before the Settings defaults); null = no thread default. */
   taskModel: string | null;
   taskEffort: Effort | null;
 }
+
+/** A group of threads the user made: its name and place among the groups (0 first). Empty groups are kept. */
+export interface GroupInfo { name: string; position: number }
 
 /** An existing Claude Code session on a machine (CLI, VS Code or Switchboard). */
 export interface SessionInfo extends SessionSummary {
@@ -280,6 +285,8 @@ export type LiveMessage =
   | { kind: 'thread'; thread: ThreadInfo }
   /** The thread, its tasks, their events and approvals are gone. */
   | { kind: 'thread_deleted'; threadId: string }
+  /** The user's groups changed (created, renamed, deleted, reordered): the whole list, in order. */
+  | { kind: 'groups'; groups: GroupInfo[] }
   | { kind: 'thread_delta'; threadId: string; text: string }
   | { kind: 'task'; task: TaskInfo }
   | { kind: 'machine'; machine: MachineStatus }
@@ -351,9 +358,16 @@ export const DeleteThreadQuery = z.strictObject({ stop: z.enum(['0', '1']).optio
 export const DeleteTaskQuery = DeleteThreadQuery;
 /** to: null ungroups every thread in the group. */
 export const RenameGroupBody = z.strictObject({ from: GroupName, to: GroupName.nullable() });
+/** POST /api/thread-groups/create and /delete (a delete keeps the threads, ungrouped). */
+export const GroupNameBody = z.strictObject({ name: GroupName });
+/** POST /api/thread-groups/order: the groups in their new order (groups not named keep their order after these). */
+export const GroupOrderBody = z.strictObject({ names: z.array(GroupName).min(1).max(500) });
+
 
 /** POST /api/threads/bulk answers at most this many ids at once. */
 export const MAX_BULK_THREADS = 500;
+/** POST /api/threads/order: threads in their new order; each gets the next position, so they keep it in their list. */
+export const ThreadOrderBody = z.strictObject({ ids: z.array(z.string().min(1).max(100)).min(1).max(MAX_BULK_THREADS) });
 export const BulkThreadActionSchema = z.enum(['archive', 'unarchive', 'delete']);
 export type BulkThreadAction = z.infer<typeof BulkThreadActionSchema>;
 /**

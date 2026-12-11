@@ -22,6 +22,7 @@ function fakeApi(threadEvents: StoredEvent<ThreadEventBody>[], taskEvents: Store
     threads: async () => { calls.push('threads'); return [thread]; },
     pendingApprovals: async () => { calls.push('approvals'); return []; },
     usage: async () => { calls.push('usage'); return { limits: [], readAt: null }; },
+    groups: async () => { calls.push('groups'); return []; },
     settings: async () => { calls.push('settings'); return { usageAlerts: true, notifyTurnDone: false }; },
     thread: async (id: string) => { calls.push(`thread ${id}`); return { thread, tasks: [task] }; },
     task: async (id: string) => { calls.push(`task ${id}`); return task; },
@@ -65,7 +66,7 @@ describe('sync', () => {
     taskEvents.push(notice(3));
     calls.length = 0;
     await sync.refresh();
-    expect(calls).toEqual(expect.arrayContaining(['machines', 'threads', 'approvals', 'usage', 'settings', 'thread-events th1 1', 'task k1', 'task-events k1 2']));
+    expect(calls).toEqual(expect.arrayContaining(['machines', 'threads', 'approvals', 'usage', 'settings', 'groups', 'thread-events th1 1', 'task k1', 'task-events k1 2']));
     expect([store.get().threadLogs.th1.lastSeq, store.get().taskLogs.k1.lastSeq]).toEqual([2, 3]);
   });
 

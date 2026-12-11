@@ -181,8 +181,9 @@ for (const size of [PHONE, DESKTOP]) {
         await page.reload();
         const header = section(page, new RegExp(`^${esc(group)}`));
         let menu = await headerMenu(page, header, size.touch, 'Group actions');
-        await expect(menu.getByRole('menuitem')).toHaveText(['Rename group…', 'Ungroup', 'Archive group', 'Delete group…']);
-        await menu.getByRole('menuitem', { name: 'Delete group…' }).click();
+        const items = await menu.getByRole('menuitem').allTextContents();
+        expect(items.filter(i => !i.startsWith('Move '))).toEqual(['Rename group…', 'Delete group', 'Archive group', 'Delete threads in group…']);
+        await menu.getByRole('menuitem', { name: 'Delete threads in group…' }).click();
         const dialog = page.getByRole('alertdialog', { name: `Delete 2 threads in “${group}”?` });
         await expect(dialog).toBeVisible();
         let body = nextBulk(page);

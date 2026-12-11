@@ -1,18 +1,20 @@
-import type { TaskInfo, ThreadInfo } from '@switchboard/protocol';
+import type { GroupInfo, TaskInfo, ThreadInfo } from '@switchboard/protocol';
 import type { TreeThread } from './tree.ts';
 
 // How the threads tree is ordered and grouped (plan 7, P3 and P4), all on the client and kept in prefs:
-// - sort: recent activity (default), name, created, or needs-you first; pinned threads always come first;
-// - group by: the user's groups (default), the machine or project of each thread's latest task, or none;
+// - sort: recent activity (default), name, created, needs-you first, or manual (the user's own order, kept on the
+//   coordinator: threads never placed come first, newest first); pinned threads always come first;
+// - group by: the user's groups (default; their order and the empty ones come from the coordinator), the machine or project of each thread's latest task, or none;
 // - a PINNED section on top, the groups, the threads in no group, and a collapsed "Archived (N)" section at the bottom;
 // - the breadcrumb's filter: one machine, or one machine's project.
 // Pure (threadOrder.test.ts); ThreadTree draws the sections.
 
-export type ThreadSort = 'activity' | 'name' | 'created' | 'needs';
+export type ThreadSort = 'activity' | 'name' | 'created' | 'needs' | 'manual';
 export type ThreadGroupBy = 'group' | 'machine' | 'project' | 'none';
 
 export const SORTS: readonly (readonly [ThreadSort, string])[] = [
   ['activity', 'Recent activity'], ['name', 'Name'], ['created', 'Created'], ['needs', 'Needs you first'],
+  ['manual', 'Manual'],
 ];
 export const GROUPINGS: readonly (readonly [ThreadGroupBy, string])[] = [
   ['group', 'Your groups'], ['machine', 'Machine'], ['project', 'Project'], ['none', 'None'],
@@ -46,7 +48,12 @@ export function compareThreads(sort: ThreadSort): (a: TreeThread, b: TreeThread)
     const pin = Number(b.thread.pinned) - Number(a.thread.pinned);
     if (pin) return pin;
     let c = 0;
-    if (sort === 'name') c = byName(a.thread, b.thread);
+    if (sort === 'manual') {
+      // Never placed (a new thread, or one that changed list) first; the rest by position.
+      const pa = a.thread.position ?? null;
+      const pb = b.thread.position ?? null;
+      if (pa !== pb) c = pa === null ? -1 : pb === null ? 1 : pa - pb;
+    } else if (sort === 'name') c = byName(a.thread, b.thread);
     else if (sort === 'created') c = b.thread.createdAt.localeCompare(a.thread.createdAt);
     else if (sort === 'needs') c = Number(b.needs > 0) - Number(a.needs > 0);
     return c || lastActivity(b).localeCompare(lastActivity(a)) || a.thread.id.localeCompare(b.thread.id);
@@ -85,7 +92,7 @@ export interface TreeSection {
   meta: string | null;
   /** Drawn as a header row (every kind but loose). */
   header: boolean;
-  /** The group's name, for a `group` section (Rename group, Ungroup). */
+  /** The group's name, for a `group` section (Rename group, Delete group). */
   group: string | null;
   nodes: TreeThread[];
 }
@@ -103,18 +110,39 @@ export function cleanGroupName(name: string): string | null {
   return g && g.length <= GROUP_MAX ? g : null;
 }
 
-/** The groups in use, by name. */
-export function existingGroups(threads: readonly ThreadInfo[]): string[] {
-  const names = new Set<string>();
-  for (const t of threads) { if (t.group) names.add(t.group); }
-  return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+const byText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+
+/** The groups: the user's, in their order, then any a thread is in that the list has not heard of yet, by name. */
+export function existingGroups(threads: readonly ThreadInfo[], groups: readonly GroupInfo[] = []): string[] {
+  const names = groups.map(g => g.name);
+  const extra = new Set<string>();
+  for (const t of threads) { if (t.group && !names.includes(t.group)) extra.add(t.group); }
+  return [...names, ...[...extra].sort(byText)];
+}
+
+/** `ids` with `id` moved by `delta` places, stopping at either end; the same array when it cannot move. */
+export function moveBy<T>(ids: readonly T[], id: T, delta: number): readonly T[] {
+  const from = ids.indexOf(id);
+  const to = Math.max(0, Math.min(ids.length - 1, from + delta));
+  return from < 0 || to === from ? ids : moveTo(ids, id, to);
+}
+
+/** `ids` with `id` at index `to` (an index in the result). */
+export function moveTo<T>(ids: readonly T[], id: T, to: number): readonly T[] {
+  const rest = ids.filter(x => x !== id);
+  rest.splice(Math.max(0, Math.min(rest.length, to)), 0, id);
+  return rest;
 }
 
 const byLabel = (a: TreeSection, b: TreeSection) =>
   a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }) || (a.meta ?? '').localeCompare(b.meta ?? '');
 
 /** The tree's sections, top to bottom; empty sections are left out, and Archived when showArchived is false (Settings). */
-export function treeSections(nodes: readonly TreeThread[], o: { sort: ThreadSort; groupBy: ThreadGroupBy; showArchived?: boolean }): TreeSection[] {
+export function treeSections(nodes: readonly TreeThread[], o: {
+  sort: ThreadSort; groupBy: ThreadGroupBy; showArchived?: boolean;
+  /** The user's groups in order: the order of the group sections, and (with emptyGroups) a header for each, even with no thread. */
+  groups?: readonly GroupInfo[]; emptyGroups?: boolean;
+}): TreeSection[] {
   const sorted = sortThreads(nodes, o.sort);
   const live = sorted.filter(n => !n.thread.archivedAt);
   const archived = sorted.filter(n => !!n.thread.archivedAt);
@@ -130,7 +158,12 @@ export function treeSections(nodes: readonly TreeThread[], o: { sort: ThreadSort
     if (!s) { s = { ...key, header: true, nodes: [] }; named.set(key.key, s); }
     s.nodes.push(n);
   }
-  const groups = [...named.values()].sort(byLabel);
+  if (o.groupBy === 'group' && o.emptyGroups) {
+    for (const g of o.groups ?? []) if (!named.has(`group:${g.name}`)) named.set(`group:${g.name}`, { key: `group:${g.name}`, kind: 'group', label: g.name, meta: null, group: g.name, header: true, nodes: [] });
+  }
+  const place = new Map((o.groups ?? []).map((g, i) => [g.name, i]));
+  const rank = (s: TreeSection) => (s.group === null ? Infinity : place.get(s.group) ?? Infinity);
+  const groups = [...named.values()].sort((a, b) => rank(a) - rank(b) || byLabel(a, b));
   for (const g of groups) if (g.kind === 'group') g.meta = String(g.nodes.length);
 
   const out: TreeSection[] = [];

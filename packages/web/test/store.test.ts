@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApprovalInfo, TaskInfo, ThreadInfo } from '@switchboard/protocol';
 import {
-  applyLive, draftKey, initialState, Store, withChips, withDraft, withPendingApprovals, withTaskPage, withTasks, withThreadPage, withThreads,
+  applyLive, draftKey, initialState, Store, withChips, withDraft, withPendingApprovals, withTaskPage, withTasks, withPositions, withThreadPage, withThreads,
 } from '../src/store.ts';
 import type { Chip } from '../src/attachments.ts';
 
@@ -20,6 +20,14 @@ const approval = (id: string, state: ApprovalInfo['state'] = 'pending'): Approva
 });
 
 describe('app state', () => {
+  it('takes the groups from a live message, and shows a new order of threads at once without moving them in the list', () => {
+    let s = applyLive(initialState(), { kind: 'groups', groups: [{ name: 'Work', position: 0 }, { name: 'Home', position: 1 }] }).state;
+    expect(s.groups.map(g => g.name)).toEqual(['Work', 'Home']);
+    s = withThreads(s, [thread('a', 3), thread('b', 2), thread('c', 1)]);
+    s = withPositions(s, ['c', 'a', 'nope']);
+    expect(s.threads.map(t => [t.id, t.position ?? null])).toEqual([['a', 2], ['b', null], ['c', 1]]);
+  });
+
   it('keeps threads in order of activity, and moves a thread up when an event arrives', () => {
     let s = withThreads(initialState(), [thread('a', 1), thread('b', 2)]);
     expect(s.threads.map(t => t.id)).toEqual(['b', 'a']);

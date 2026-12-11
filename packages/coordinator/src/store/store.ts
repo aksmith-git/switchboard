@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type {
   ApprovalInfo, AttachmentRecord, ApprovalState, CoordinatorStats, Effort, PermissionUpdate, RouterState, SlashCommand, Source, StoredEvent, TaskInfo, TaskMode,
-  TaskState, ThreadInfo,
+  TaskState, ThreadInfo, GroupInfo,
 } from '@switchboard/protocol';
 
 const THREAD_PREFIX = 'thread:';
@@ -58,7 +58,7 @@ export type NewTask =
  * The thread fields the user changes (undefined: unchanged; null clears group, archivedAt and the defaults), and
  * unarchivedAt: when they last brought it back from the archive (not in ThreadInfo; auto-archive reads it).
  */
-export type ThreadPatch = Partial<Pick<ThreadInfo, 'title' | 'pinned' | 'group' | 'archivedAt' | 'taskModel' | 'taskEffort'>>
+export type ThreadPatch = Partial<Pick<ThreadInfo, 'title' | 'pinned' | 'group' | 'position' | 'archivedAt' | 'taskModel' | 'taskEffort'>>
   & { unarchivedAt?: string | null };
 
 export type TaskPatch =Partial<Omit<TaskRow, 'id' | 'threadId' | 'createdAt' | 'updatedAt'>>;
@@ -144,7 +144,7 @@ const TASK_COLUMNS = new Set([
 ]);
 /** ThreadPatch field → its column. */
 const THREAD_COLUMNS: Record<keyof ThreadPatch, string> = {
-  title: 'title', pinned: 'pinned', group: '"group"', archivedAt: 'archived_at', taskModel: 'task_model', taskEffort: 'task_effort',
+  title: 'title', pinned: 'pinned', group: '"group"', position: 'position', archivedAt: 'archived_at', taskModel: 'task_model', taskEffort: 'task_effort',
   unarchivedAt: 'unarchived_at',
 };
 const APPROVAL_COLUMNS = new Set(['state', 'note', 'response', 'sent', 'reminded', 'decidedAt']);
@@ -232,6 +232,8 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       args.push(toDb(v));
     }
     if (sets.length > 0) this.db.prepare(`update threads set ${sets.join(', ')} where id = ?`).run(...args, id);
+    // A group a thread is put in is one of the user's groups from then on (it goes last among them).
+    if (typeof patch.group === 'string') this.createGroup(patch.group);
   }
 
   /** Moves every thread in group `from` to `to` (null ungroups them); returns the ids of the threads it changed. */
@@ -239,7 +241,49 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
     return this.tx(() => {
       const ids = (this.db.prepare('select id from threads where "group" = ?').all(from) as Row[]).map(r => r.id as string);
       this.db.prepare('update threads set "group" = ? where "group" = ?').run(to, from);
+      // The group keeps its place under its new name; renamed to a group that exists, it merges into that one.
+      if (to === null) this.db.prepare('delete from thread_groups where name = ?').run(from);
+      else if (to !== from) {
+        if (this.#hasGroup(to)) this.db.prepare('delete from thread_groups where name = ?').run(from);
+        else this.db.prepare('update thread_groups set name = ? where name = ?').run(to, from);
+      }
       return ids;
+    });
+  }
+
+  #hasGroup(name: string): boolean {
+    return !!this.db.prepare('select 1 from thread_groups where name = ?').get(name);
+  }
+
+  /** The user's groups in order. */
+  listGroups(): GroupInfo[] {
+    return (this.db.prepare('select name, position from thread_groups order by position, name collate nocase').all() as Row[])
+      .map(r => ({ name: r.name as string, position: r.position as number }));
+  }
+
+  /** Makes the group when it does not exist (last in order). */
+  createGroup(name: string): void {
+    this.db.prepare('insert or ignore into thread_groups (name, position) select ?, coalesce(max(position) + 1, 0) from thread_groups').run(name);
+  }
+
+  /** Puts the named groups first, in that order (names that are not groups are skipped); the others follow in their order. */
+  orderGroups(names: readonly string[]): void {
+    this.tx(() => {
+      const first = names.filter((n, i) => names.indexOf(n) === i && this.#hasGroup(n));
+      const rest = this.listGroups().map(g => g.name).filter(n => !first.includes(n));
+      [...first, ...rest].forEach((name, i) => this.db.prepare('update thread_groups set position = ? where name = ?').run(i, name));
+    });
+  }
+
+  /** Gives the threads positions 1, 2, 3… in this order (ids that are not threads are skipped); returns the ids it set. */
+  orderThreads(ids: readonly string[]): string[] {
+    return this.tx(() => {
+      const done: string[] = [];
+      for (const id of new Set(ids)) {
+        const r = this.db.prepare('update threads set position = ? where id = ?').run(done.length + 1, id);
+        if (r.changes > 0) done.push(id);
+      }
+      return done;
     });
   }
 
@@ -322,7 +366,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       (select coalesce(max(seq), 0) from events where stream = 'thread:' || t.id) as last_seq,
       coalesce(r.state, 'none') as router_state, r.detail as router_detail,
       coalesce(json_array_length(r.queue), 0) as router_queued, r.machine as router_machine,
-      t.pinned, t."group", t.archived_at, t.task_model, t.task_effort
+      t.pinned, t."group", t.position, t.archived_at, t.task_model, t.task_effort
       from threads t left join routers r on r.thread_id = t.id`;
   }
 

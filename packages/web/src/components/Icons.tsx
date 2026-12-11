@@ -8,6 +8,8 @@ const ICONS = {
   back: <path d="M10 3.5 5.5 8l4.5 4.5" />,
   chevron: <path d="M6 3.5 10.5 8 6 12.5" />,
   chevronDown: <path d="M3.5 6 8 10.5 12.5 6" />,
+  /** The drag handle of a row you can reorder. */
+  grip: <path d="M5.5 4h.2M10.5 4h.2M5.5 8h.2M10.5 8h.2M5.5 12h.2M10.5 12h.2" strokeWidth={2.2} />,
   menu: <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
   more: <path d="M3.5 8h.2M8 8h.2M12.5 8h.2" strokeWidth={2.2} />,
   plus: <path d="M8 3v10M3 8h10" />,

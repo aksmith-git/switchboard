@@ -7,7 +7,8 @@ import { openDb, SCHEMA_VERSION } from '../src/store/db.ts';
 import { Store, taskStream, threadStream, type RouterRow } from '../src/store/store.ts';
 
 /** Undoes migration 7 (the task MCP token), back to the plan 9 schema. */
-const TO_V6 = 'drop index tasks_token; alter table tasks drop column token_hash;';
+const TO_V8 = 'drop table thread_groups; alter table threads drop column position;';
+const TO_V6 = `${TO_V8} drop index tasks_token; alter table tasks drop column token_hash;`;
 /** Undoes migrations 7 and 6 (plan 9), back to the plan 8 schema. */
 const TO_V5 = `${TO_V6} alter table tasks drop column pending_attachments; drop table uploads;`;
 /** Undoes migrations 7 to 5 (plan 8), back to the plan 7 schema. */
@@ -181,7 +182,7 @@ describe('Store', () => {
     old.db.exec(`${TO_V4} pragma user_version = 4`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(8);
+    expect(SCHEMA_VERSION).toBe(9);
     expect((upgraded.db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(SCHEMA_VERSION);
     expect(upgraded.taskInfo(upgraded.getTask(task.id)!)).toMatchObject({ id: task.id, commandsVersion: 0 });
     expect([upgraded.taskCommands(task.id), upgraded.projectCommands('pc', 'demo')]).toEqual([null, null]);
@@ -264,6 +265,20 @@ describe('uploads', () => {
     expect(store.getUpload(u.id)).toBeNull();
   });
 
+  it('upgrades a version 8 database: the groups in use become the user\'s groups, in name order', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'sb-db-')), 'c.db');
+    const old = new Store(openDb(file));
+    const a = old.createThread('A');
+    old.patchThread(a.id, { group: 'work' });
+    old.patchThread(old.createThread('B').id, { group: 'Home' });
+    old.createThread('C');
+    old.db.exec(`${TO_V8} pragma user_version = 8`);
+    old.db.close();
+    const upgraded = new Store(openDb(file));
+    expect(upgraded.listGroups()).toEqual([{ name: 'Home', position: 0 }, { name: 'work', position: 1 }]);
+    expect(upgraded.getThread(a.id)).toMatchObject({ group: 'work', position: null });
+  });
+
   it('upgrades a plan 9 database: tasks with no MCP token, found by the hash of a new one', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'sb-db-')), 'c.db');
     const old = new Store(openDb(file));
@@ -294,10 +309,10 @@ describe('uploads', () => {
     old.updateRouter(thread.id, { queue: [
       { kind: 'owner', text: 'a', allowBypass: false, forcedMachine: null }, { kind: 'notice', text: 'b', allowBypass: false, forcedMachine: null },
     ] as unknown as RouterRow['queue'] });
-    old.db.exec('pragma user_version = 7');
+    old.db.exec(`${TO_V8} pragma user_version = 7`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(8);
+    expect(SCHEMA_VERSION).toBe(9);
     expect([upgraded.getTask(task.id)!.source, upgraded.getTask(byRouter.id)!.source]).toEqual(['user', 'router']);
     expect(upgraded.db.prepare('select source from audit order by id').all()).toEqual([{ source: 'user' }, { source: 'router' }]);
     const events = upgraded.readEvents<TaskEventBody>(taskStream(task.id), 0, 10).map(e => e.body);

@@ -2,7 +2,7 @@ import type {
   ApprovalInfo, CoordinatorStats, Effort, MachineStatus, MessageResult, ProjectInfo, SessionInfo, SessionMessage, Settings, StoredEvent,
   TaskEventBody, TaskInfo, TaskMode, ThreadEventBody, ThreadInfo, UploadInfo, UsageInfo,
 } from '@switchboard/protocol';
-import type { BulkThreadAction, BulkThreadsResult, CommandList } from '@switchboard/protocol';
+import type { BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo } from '@switchboard/protocol';
 import { shortName } from './attachments.ts';
 
 /** What PATCH /api/threads/:id changes (any of these, at least one). */
@@ -96,6 +96,15 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
       call<BulkThreadsResult>('POST', '/api/threads/bulk', stop ? { action, ids, stop: true } : { action, ids }),
     /** to: null ungroups them. Answers the threads it changed. */
     renameGroup: (from: string, to: string | null) => call<ThreadInfo[]>('POST', '/api/thread-groups/rename', { from, to }),
+    groups: () => call<GroupInfo[]>('GET', '/api/thread-groups'),
+    /** Makes a group (nothing happens when it exists); answers all the groups. */
+    createGroup: (name: string) => call<GroupInfo[]>('POST', '/api/thread-groups/create', { name }),
+    /** Deletes the group; its threads stay, ungrouped. Answers the threads it changed. */
+    deleteGroup: (name: string) => call<ThreadInfo[]>('POST', '/api/thread-groups/delete', { name }),
+    /** The named groups go first, in this order. Answers all the groups. */
+    orderGroups: (names: string[]) => call<GroupInfo[]>('POST', '/api/thread-groups/order', { names }),
+    /** Gives the threads positions 1, 2, 3… in this order (the order of one list: pinned, a group, or ungrouped). */
+    orderThreads: (ids: string[]) => call<ThreadInfo[]>('POST', '/api/threads/order', { ids }),
     stopRouter: (id: string) => call<ThreadInfo>('POST', `/api/threads/${id}/router/stop`),
     /** Every task in every thread, newest first, at most 1000. */
     tasks: () => call<TaskInfo[]>('GET', '/api/tasks'),

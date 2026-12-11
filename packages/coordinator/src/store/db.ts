@@ -184,6 +184,14 @@ const MIGRATIONS: string[] = [
     from json_each(routers.queue) q
   ) where queue <> '[]';
   `,
+  // Thread groups and manual order: the groups the user made (so an empty one stays, and they can be put in order; a
+  // thread's group stays its name), and a thread's place in its list (null: never placed).
+  `
+  create table thread_groups (name text primary key, position integer not null);
+  alter table threads add column position integer;
+  insert into thread_groups (name, position)
+    select g, row_number() over (order by g collate nocase) - 1 from (select distinct "group" as g from threads where "group" is not null);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
