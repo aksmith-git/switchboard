@@ -29,6 +29,7 @@ import { installExternalLinks, iosMajor, isStandalone } from './links.ts';
 import { headItem, viewer } from './viewer.ts';
 import { applyAppearance } from './appearance.ts';
 import { applyTheme, readThemeChoice, safeStorage } from './theme.ts';
+import { installSpinSync } from './spinSync.ts';
 import { isCatTestPath } from './companion/catTest.ts';
 
 const DRAFTS = 'switchboard.drafts';
@@ -145,6 +146,8 @@ appearance();
 densityPref.subscribe(appearance);
 textSizePref.subscribe(appearance);
 trackStatusBar();
+// Every spinner turns in step (spinSync.ts).
+installSpinSync();
 // Links in chat open outside the app, in Safari from the iOS home-screen app (links.ts).
 const ios = iosMajor(navigator.userAgent, navigator.maxTouchPoints);
 // A link to an uploaded file opens the file viewer (viewer.ts), which Back closes; moving to another screen closes it too.

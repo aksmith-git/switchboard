@@ -12,9 +12,21 @@ function items(el: HTMLElement): Item[] {
   return Array.from(el.querySelectorAll<HTMLElement>('[data-key]')).map(n => ({ key: n.dataset.key!, top: n.offsetTop, height: n.offsetHeight }));
 }
 
+// What the last restore did: the anchor it applied and the scrollTop it left. A scroll event that arrives at that same
+// scrollTop with the anchor untouched is only the echo of the restore (or of a layout clamp), not the user moving.
+const restored = new Map<string, { anchor: Anchor | undefined; top: number }>();
+
 function restore(el: HTMLElement, key: string): void {
-  const top = restoreTop(anchors.get(key) ?? NEW, el, items(el));
+  const anchor = anchors.get(key);
+  const top = restoreTop(anchor ?? NEW, el, items(el));
   if (Math.abs(el.scrollTop - top) >= 1) el.scrollTop = top;
+  restored.set(key, { anchor, top: el.scrollTop });
+}
+
+/** True when a scroll event is just the echo of our own restore, so it must not replace the anchor. */
+function isEcho(el: HTMLElement, key: string): boolean {
+  const r = restored.get(key);
+  return !!r && r.anchor === anchors.get(key) && Math.abs(el.scrollTop - r.top) < 1;
 }
 
 /** version changes whenever the content does (for example the log's lastSeq plus the stream length). */
@@ -38,6 +50,9 @@ export function useAnchoredScroll(ref: RefObject<HTMLElement | null>, key: strin
       frame = requestAnimationFrame(() => {
         const now = sizeOf();
         if (now !== size) { size = now; restore(el, key); return; }
+        // Content can grow after a restore (a "Show more" toggle measured late, an image, a footer) before the
+        // observer runs. Read then, a pane stuck to the bottom looks scrolled up and loses its place.
+        if (isEcho(el, key)) return;
         anchors.set(key, captureAnchor(el, items(el)));
       });
     };

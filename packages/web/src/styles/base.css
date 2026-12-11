@@ -121,6 +121,6 @@ a.btn { color: var(--sb-fg); text-decoration: none; }
 .spinner {
   width: 10px; height: 10px; flex: none;
   border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: spin 1s linear infinite; /* one period for all spinners (spinSync.ts SPIN_MS) */
 }
 @keyframes spin { to { transform: rotate(360deg); } }
