@@ -1,6 +1,6 @@
 import type { CpuInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { cpuPercent, cpuTimes, StatsSampler, type StatsSource } from '../src/stats.ts';
+import { cpuPercent, cpuTimes, parseMeminfo, parseVmStat, StatsSampler, SystemMemory, type StatsSource } from '../src/stats.ts';
 
 const core = (user: number, idle: number, sys = 0): CpuInfo => ({ model: 'x', speed: 1, times: { user, nice: 0, sys, idle, irq: 0 } });
 
@@ -41,5 +41,99 @@ describe('StatsSampler', () => {
     expect(st.memTotal).toBeGreaterThan(0);
     expect(st.memUsed).toBeGreaterThanOrEqual(0);
     expect(st.uptime).toBeGreaterThan(0);
+  });
+});
+
+// The Mac mini (24 GB, 16 KB pages) when the meter read 94 % but memory_pressure said 82 % free.
+const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                    78945.
+Pages active:                                 590124.
+Pages inactive:                               587572.
+Pages speculative:                             11976.
+Pages throttled:                                   0.
+Pages wired down:                             206197.
+Pages purgeable:                               12507.
+"Translation faults":                    10070527588.
+Pages occupied by compressor:                  64251.
+Anonymous pages:                              586834.
+`;
+
+describe('parseVmStat', () => {
+  it('is anonymous (less purgeable) + wired + compressor pages, not counting the file cache', () => {
+    expect(parseVmStat(VM_STAT)).toBe((586834 - 12507 + 206197 + 64251) * 16384);
+  });
+
+  it('falls back to active pages when there is no anonymous count', () => {
+    const old = VM_STAT.replace(/Anonymous pages:.*\n/, '');
+    expect(parseVmStat(old)).toBe((590124 + 206197 + 64251) * 16384);
+  });
+
+  it('is null when the output is not vm_stat', () => {
+    expect(parseVmStat('')).toBeNull();
+    expect(parseVmStat('vm_stat: command not found')).toBeNull();
+    expect(parseVmStat(VM_STAT.replace(/Pages wired down:.*\n/, ''))).toBeNull();
+    expect(parseVmStat(VM_STAT.replace('page size of 16384 bytes', 'page size of ? bytes'))).toBeNull();
+  });
+});
+
+describe('parseMeminfo', () => {
+  it('is MemTotal less MemAvailable', () => {
+    const t = 'MemTotal:       16384000 kB\nMemFree:          200000 kB\nMemAvailable:    8192000 kB\nCached: 7000000 kB\n';
+    expect(parseMeminfo(t)).toBe(8192000 * 1024);
+  });
+
+  it('is null without both fields', () => {
+    expect(parseMeminfo('MemTotal: 100 kB\n')).toBeNull();
+    expect(parseMeminfo('')).toBeNull();
+  });
+});
+
+describe('SystemMemory', () => {
+  const tick = () => new Promise(r => setTimeout(r, 0));
+
+  it('reads in the background, at most once per ttl, and keeps the last value', async () => {
+    let t = 0;
+    let reads = 0;
+    const m = new SystemMemory({ platform: 'darwin', ttl: 10_000, now: () => t, read: async () => { reads++; return VM_STAT; } });
+    expect(m.get()).toBeNull(); // the first read is still in flight
+    await tick();
+    const want = (586834 - 12507 + 206197 + 64251) * 16384;
+    expect(m.get()).toBe(want);
+    t = 9_999;
+    expect(m.get()).toBe(want);
+    expect(reads).toBe(1);
+    t = 10_000;
+    m.get();
+    await tick();
+    expect(reads).toBe(2);
+  });
+
+  it('gives null when the read or the parse fails, and recovers later', async () => {
+    let t = 0;
+    let out: string | Error = new Error('no vm_stat');
+    const m = new SystemMemory({ platform: 'darwin', ttl: 1, now: () => t, read: async () => { if (out instanceof Error) throw out; return out; } });
+    await tick();
+    expect(m.get()).toBeNull();
+    t = 5; out = 'garbage'; m.get(); await tick();
+    expect(m.get()).toBeNull();
+    t = 10; out = VM_STAT; m.get(); await tick();
+    expect(m.get()).not.toBeNull();
+  });
+
+  it('has no reader on Windows', () => {
+    expect(new SystemMemory({ platform: 'win32' }).get()).toBeNull();
+  });
+});
+
+describe('StatsSampler memory', () => {
+  const base = { cpus: () => [core(1, 1)], freemem: () => 6e9, totalmem: () => 16e9, uptime: () => 1 };
+
+  it('uses the platform figure when there is one, capped at the total', () => {
+    expect(new StatsSampler({ ...base, usedmem: () => 4e9 }).sample(0).memUsed).toBe(4e9);
+    expect(new StatsSampler({ ...base, usedmem: () => 99e9 }).sample(0).memUsed).toBe(16e9);
+  });
+
+  it('falls back to total - free when it has none', () => {
+    expect(new StatsSampler({ ...base, usedmem: () => null }).sample(0).memUsed).toBe(10e9);
   });
 });

@@ -261,7 +261,7 @@ function MachineItem({ m, form, online, history, open, onClick }: {
       {form === 'stats' && s && (
         <>
           {' '}<span className="sb-meter" title={`CPU ${percentText(s.cpu)}`}><Spark values={history.map(x => x.cpu)} bars={6} kind="cpu" /><Pct value={s.cpu} /></span>
-          {' '}<span className="sb-meter" title={`Memory ${memPercent(s)}% (${gbText(s.memUsed)} of ${gbText(s.memTotal)})`}>
+          {' '}<span className="sb-meter" title={`Memory ${memPercent(s)}% (${gbText(s.memUsed)} of ${gbText(s.memTotal)}) in use, not counting reclaimable file cache`}>
             <Spark values={history.map(x => x.mem)} bars={6} kind="mem" /><Pct value={memPercent(s)} />
           </span>
         </>
