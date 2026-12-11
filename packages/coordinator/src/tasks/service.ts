@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type {
-  ApprovalInfo, AttachmentRecord, Effort, Source, SpawnResult, SubagentInfo, TaskEventBody, TaskInfo, TaskMode, TaskState, ThreadEventBody,
+  ApprovalInfo, AttachmentRecord, BackgroundJobInfo, Effort, Source, SpawnResult, SubagentInfo, TaskEventBody, TaskInfo, TaskMode, TaskState, ThreadEventBody,
 } from '@switchboard/protocol';
 import { ApprovalService, type Decision } from '../approvals.ts';
 import type { Bus, TaskOutcomeKind } from '../bus.ts';
@@ -14,6 +14,7 @@ import type { Owner } from '../owner.ts';
 import { readSettings, type NotificationKind, type Notifier } from '../push.ts';
 import { hashToken } from '../router/service.ts';
 import { taskStream, threadStream, type Store, type TaskPatch, type TaskRow } from '../store/store.ts';
+import { applyJobs } from '../backgroundJobs.ts';
 import { applyBackground, endedNotice, runningCount, withoutEnded } from '../subagents.ts';
 import { isLive, messageAction, nextState, threadWorthy, type TaskTrigger } from '../taskState.ts';
 import { taskNote, withNote } from '../uploads/message.ts';
@@ -115,6 +116,8 @@ export class TaskService {
   readonly #idleTimers = new Map<string, NodeJS.Timeout>();
   /** Each live process's subagents (subagents.ts): only in memory, so a restarted coordinator starts with none. */
   readonly #subagents = new Map<string, SubagentInfo[]>();
+  /** Each live process's running background jobs (backgroundJobs.ts), in memory like the subagents. */
+  readonly #jobs = new Map<string, BackgroundJobInfo[]>();
   readonly #holdTimers = new Map<string, NodeJS.Timeout>();
   readonly #mutex = new KeyedMutex();
   /** Threads being deleted: nothing new starts in them, and their queued tasks wait. */
@@ -150,7 +153,8 @@ export class TaskService {
   /** The task with its process's subagents, when it has any (they are not stored). */
   withSubagents(info: TaskInfo): TaskInfo {
     const list = this.#subagents.get(info.id);
-    return list?.length ? { ...info, subagents: list } : info;
+    const jobs = this.#jobs.get(info.id);
+    return { ...info, ...(list?.length ? { subagents: list } : {}), ...(jobs?.length ? { backgroundJobs: jobs } : {}) };
   }
 
   // ---- threads being deleted ----
@@ -381,6 +385,7 @@ export class TaskService {
       this.#recovering.delete(taskId);
       this.#compacting.delete(taskId);
       this.#subagents.delete(taskId);
+      this.#jobs.delete(taskId);
       const thread = store.getThread(removed.threadId);
       if (thread) this.#o.bus.publish({ kind: 'thread', thread });
       this.#drain(removed.machine);
@@ -716,8 +721,10 @@ export class TaskService {
       case 'commands':
         return recordTaskCommands(this.#o.store, task, line.commands, 'changed');
       case 'background': {
+        const jobs = applyJobs(this.#jobs.get(task.id) ?? [], line.event);
+        if (jobs) after.push(() => { if (jobs.length) this.#jobs.set(task.id, jobs); else this.#jobs.delete(task.id); });
         const change = applyBackground(this.#subagents.get(task.id) ?? [], line.event, this.#nowIso());
-        if (!change) return false;
+        if (!change) return jobs !== null;
         if (change.ended) this.#o.store.appendEvent<TaskEventBody>(taskStream(task.id), { type: 'notice', text: endedNotice(change.ended) });
         after.push(() => this.#subagents.set(task.id, change.list));
         return true;
@@ -831,6 +838,7 @@ export class TaskService {
       this.#recovering.delete(taskId);
       this.#compacting.delete(taskId);
       this.#subagents.delete(taskId);
+      this.#jobs.delete(taskId);
       const ending = this.#ending.get(taskId);
       this.#ending.delete(taskId);
       const task = this.#o.store.getTask(taskId);
@@ -932,8 +940,8 @@ export class TaskService {
       this.#mutex.run(taskId, async () => {
         const task = this.#o.store.getTask(taskId);
         if (!task || (task.state !== 'idle' && task.state !== 'paused')) return;
-        // Background subagents still at work: ending the process would end them. Claude starts a turn when they finish.
-        if (runningCount(this.#subagents.get(taskId)) > 0) {
+        // Background subagents or jobs still at work: ending the process would end them. Claude starts a turn when they finish.
+        if (runningCount(this.#subagents.get(taskId)) > 0 || (this.#jobs.get(taskId)?.length ?? 0) > 0) {
           this.#armIdle(taskId);
           return;
         }

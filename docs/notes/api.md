@@ -430,6 +430,16 @@ A task can be `idle` with subagents still running: Claude Code 2.1.339 runs Agen
 so the turn ends while they work, and Claude starts a turn of its own to report when they finish. The idle timer does
 not end a process while its subagents run.
 
+## Background jobs
+
+`TaskInfo.backgroundJobs` lists the background jobs (a Bash run with `run_in_background`, a monitor) the task's live
+process has running: `{ id, description }` each. Claude may have ended its turn to wait for one, so an `idle` task with a
+job is waiting, not finished; the web app shows a still hourglass on its tab, rows and pane. Built from the same
+`system/task_*` and `background_tasks_changed` lines as the subagents (subagents are not jobs), kept in memory only: absent
+when none run, after the process ends, and after a coordinator restart (the next `background_tasks_changed` brings it back).
+Every change sends a `task` live message, and the idle timer does not end a process while a job runs. No runner change:
+the lines are in the stream the coordinator already reads.
+
 ## Events
 
 Each thread and each task has its own event log with `seq` from 1 and no gaps. Task events: `user_message`,

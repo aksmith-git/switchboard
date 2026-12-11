@@ -2,6 +2,8 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { TaskInfo } from '@switchboard/protocol';
 import { ROUTER_TAB } from '../route.ts';
 import { wheelToLeft } from '../scroll.ts';
+import { waitingJobs } from '../backgroundJobs.ts';
+import { JobBadge } from './BackgroundJobs.tsx';
 import { StateGlyph } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
 
@@ -83,6 +85,7 @@ export function TabStrip({ router, tasks, active, onSelect, onClose, panelId, la
             onClick={() => onSelect(t.id)} onAuxClick={e => { if (e.button === 1) { e.preventDefault(); onClose(t.id); } }}>
             <StateGlyph state={t.state} />
             <span className="tab-label">{t.title}</span>
+            <JobBadge count={waitingJobs(t)} />
             {t.mode === 'bypass' && <span className="badge-bypass">Bypass</span>}
             <span className="tab-close" aria-hidden="true" onClick={e => { e.stopPropagation(); onClose(t.id); }}><Icon name="close" size={12} /></span>
           </button>

@@ -252,6 +252,16 @@ message) and probe-subagents-foreground.jsonl (one Agent call with `run_in_backg
 The coordinator folds these lines into `TaskInfo.subagents` (packages/coordinator/src/subagents.ts; docs/notes/api.md,
 "Subagents"). The fake Claude's `agents <file>` and `agent <file>` send the same shapes.
 
+## Background Bash (probed 2026-12-11, 2.1.319, haiku)
+
+A Bash with `run_in_background: true`, then the turn ended. In order: `system/background_tasks_changed` (`tasks` with the
+job: `task_id`, `run_id`, `task_type` `local_bash`, `description`, before task_started), `system/task_started`
+(`is_backgrounded` true), the tool_result ("Command running in background with ID: …"), assistant text, `result`. When
+the job finished: `task_updated` (`patch.status` completed), `task_notification`, `background_tasks_changed` with
+`tasks: []`, then a turn Claude starts itself. The coordinator tracks the jobs from these lines (backgroundJobs.ts;
+docs/notes/api.md, "Background jobs"); `background_tasks_changed` is the full list, so it is the truth. A job that Claude
+loses without any of those lines (the process killed) is dropped when the process ends.
+
 ## Thread titles
 
 Probed 2026-12-10 with Claude Code 2.1.339 (haiku, a throwaway script calling buildTitleArgs and suggestTitle). The

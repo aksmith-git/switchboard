@@ -437,6 +437,26 @@ describe('TaskService: turns that do not match the messages sent', () => {
     expect(c.tasks.info(t.id)).toMatchObject({ detail: 'finished', lastAction: 'finished' });
     expect(c.pushes.map(p => p.kind)).toEqual(['turn_done', 'turn_done']);
   });
+
+  it('reports a running background job on the idle task, keeps its process alive, and clears it when the job finishes', async () => {
+    const { c, thread } = await setup({ idleStopMs: 300, api: true });
+    const release = releaseFile();
+    const t = await newTask(c, thread.id, `background ${release}`);
+    await waitUntil(() => stateOf(c, t.id) === 'idle');
+    expect(c.tasks.info(t.id).backgroundJobs).toEqual([{ id: expect.stringMatching(/^bg/), description: 'sleep 60' }]);
+    expect(c.tasks.info(t.id).subagents).toBeUndefined();
+    expect(c.live.some(m => m.kind === 'task' && m.task.id === t.id && m.task.backgroundJobs?.length === 1)).toBe(true);
+    const listed = (await c.app!.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { 'tailscale-user-login': TEST_LOGIN } })).json() as { tasks: { backgroundJobs?: unknown[] }[] };
+    expect(listed.tasks[0].backgroundJobs).toHaveLength(1);
+    // Well past idleStopMs: the process stays up while the job runs.
+    await new Promise(r => setTimeout(r, 900));
+    expect(stateOf(c, t.id)).toBe('idle');
+    expect(c.tasks.info(t.id).backgroundJobs).toHaveLength(1);
+    writeFileSync(release, '');
+    await waitUntil(() => turns(c, t.id).length === 2 && stateOf(c, t.id) === 'idle');
+    expect(c.tasks.info(t.id).backgroundJobs).toBeUndefined();
+    await waitUntil(() => stateOf(c, t.id) === 'asleep');
+  });
 });
 
 // Subagents (docs/notes/claude-cli.md "Subagents"): Claude Code 2.1.339 runs Agent calls in the background by default,

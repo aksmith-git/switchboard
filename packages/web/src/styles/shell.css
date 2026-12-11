@@ -509,6 +509,10 @@
 /* A confirmation ("Link copied"), not an error. */
 .toast.toast-info { border-color: var(--sb-border-strong); background: var(--sb-bg-raised); color: var(--sb-fg); }
 
+/* A task's background job (JobBadge): a still hourglass beside its state glyph. */
+.job-badge { flex: none; display: inline-flex; align-items: center; color: var(--sb-warn); }
+.job-badge svg { width: 13px; height: 13px; }
+
 /* A task row's running subagents (SubagentBadge): a small spinner and the count. */
 .agents-badge { flex: none; display: inline-flex; align-items: center; gap: 3px; font-family: var(--sb-font-mono); font-size: 11px; font-weight: 600; color: var(--sb-fg-muted); }
 .agents-badge .glyph { width: 11px; height: 11px; }

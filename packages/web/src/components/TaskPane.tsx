@@ -4,7 +4,9 @@ import { errorText } from '../api.ts';
 import { expandedKey } from '../expanded.ts';
 import { duration, money, plainText, showsDetailBanner, taskBusy, taskStateTone, toolDetail } from '../format.ts';
 import { draftKey, withTasks } from '../store.ts';
+import { jobsKey, jobsOf } from '../backgroundJobs.ts';
 import { subagentsKey, subagentsOf } from '../subagents.ts';
+import { WaitingLine } from './BackgroundJobs.tsx';
 import { workingStep } from '../tools.ts';
 import { currentCall, lastQuestion, openCards, taskEntries, type TaskEntry } from '../transcript.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
@@ -49,7 +51,8 @@ export function TaskPane({ taskId }: { taskId: string }) {
   // the coordinator's notices, drawn as status lines.)
   const step = task && !log?.stream ? workingStep({ state: task.state, current, project: task.project }) : null;
   const subagents = subagentsOf(task);
-  useAnchoredScroll(scroller, paneKey, `${log?.lastSeq ?? 0}:${log?.stream.length ?? 0}:${step ? 1 : 0}:${subagentsKey(subagents)}`);
+  const jobs = jobsOf(task);
+  useAnchoredScroll(scroller, paneKey, `${log?.lastSeq ?? 0}:${log?.stream.length ?? 0}:${step ? 1 : 0}:${subagentsKey(subagents)}:${jobsKey(jobs)}`);
 
   const retry = async (seq: number) => {
     setError(null);
@@ -80,6 +83,7 @@ export function TaskPane({ taskId }: { taskId: string }) {
           {log?.stream && <div className="msg msg-assistant streaming" data-key="stream"><Markdown text={log.stream} /></div>}
           {step && <WorkingLine step={step} />}
           <SubagentList list={subagents} taskBusy={busy} />
+          {jobs.length > 0 && <WaitingLine jobs={jobs} />}
         </div>
       </div>
       <Composer draft={draftKey('task', taskId)} threadId={task?.threadId ?? ''} label="Message to this task" onSend={send} lead={controls.lead} trail={controls.trail}

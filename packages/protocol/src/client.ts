@@ -132,6 +132,20 @@ export interface TaskInfo {
    * last message. Kept by the coordinator in memory, so absent or empty when there are none (or after it restarts).
    */
   subagents?: SubagentInfo[];
+  /**
+   * The background jobs (a Bash run in the background, a monitor) the task's live process has running. Claude may be waiting
+   * for one with its turn over, so the task is not finished. In memory like `subagents`: absent when none run, and after
+   * the coordinator or the process restarts.
+   */
+  backgroundJobs?: BackgroundJobInfo[];
+}
+
+/** A background job still running, from Claude's background_tasks_changed and task_started lines. */
+export interface BackgroundJobInfo {
+  /** Claude's task id for it. */
+  id: string;
+  /** What it is ("Sleep 10 seconds then echo done"). */
+  description: string;
 }
 
 /** running, then Claude's task_notification status: completed, failed or stopped. */

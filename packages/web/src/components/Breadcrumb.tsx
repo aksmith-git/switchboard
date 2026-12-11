@@ -1,6 +1,8 @@
 import type { TaskInfo } from '@switchboard/protocol';
 import { runningSubagents } from '../subagents.ts';
 import { revealTree, treeFilter } from '../ui.ts';
+import { waitingJobs } from '../backgroundJobs.ts';
+import { JobBadge } from './BackgroundJobs.tsx';
 import { StateLabel, SubagentBadge } from './Glyphs.tsx';
 
 // A task tab's one-line header (HANDOFF-B §5): `pc › switchboard › Task title` in mono, the state on the right. It
@@ -28,6 +30,7 @@ export function Breadcrumb({ task }: { task: TaskInfo | undefined }) {
         ) : <span>Loading…</span>}
       </nav>
       {task && <SubagentBadge count={runningSubagents(task)} />}
+      {task && <JobBadge count={waitingJobs(task)} />}
       {task && <StateLabel state={task.state} />}
     </div>
   );

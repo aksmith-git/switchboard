@@ -81,11 +81,19 @@
   white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; max-height: 33vh; text-overflow: clip;
 }
 .pinned-q-inner.open .pinned-q-chevron { transform: rotate(180deg); margin-top: 4px; }
-.pinned-q-jump {
-  display: block; max-width: 880px; min-height: var(--hit); margin: 0 auto; width: 100%;
-  padding: 0 var(--conv-pad-x) 6px; border: 0; background: transparent; text-align: left;
-  font-size: var(--sb-fs-meta); color: var(--sb-accent); cursor: pointer;
+/* Open: the text is a plain block, selectable and copyable (the bar is no longer one big button); the chevron closes it. */
+.pinned-q-inner.open .pinned-q-text { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; cursor: text; }
+.pinned-q-toggle {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--hit); min-height: var(--hit);
+  margin: -6px calc(var(--conv-pad-x) * -1 + 4px) -6px 0; border: 0; background: transparent; cursor: pointer;
 }
+.pinned-q-toggle:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: -2px; }
+.pinned-q-actions { display: flex; align-items: center; gap: 4px; max-width: 880px; margin: 0 auto; padding: 0 var(--conv-pad-x) 0; }
+.pinned-q-jump {
+  display: inline-flex; align-items: center; min-height: var(--hit); padding: 0 10px 0 0; border: 0; background: transparent;
+  text-align: left; font-size: var(--sb-fs-meta); color: var(--sb-accent); cursor: pointer;
+}
+.pinned-q-copied { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
 .pinned-q-jump:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .pinned-q-chevron { transition: none; } }
 /* Router replies and Claude's text are plain text (markdown rendered, never shown raw). */
@@ -434,6 +442,16 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
 .offline-left, .offline-right { flex: 1 0 auto; }
 @media (pointer: fine) { .offline-banner { padding: 6px 12px; font-size: 12px; } }
 [data-keyboard] .offline-banner { display: none; }
+
+/* Waiting on a background job (WaitingLine, JobBadge): a still hourglass and words, never a spinner. */
+.job-line {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; padding: 8px 12px;
+  border: 1px dashed var(--sb-border-strong); border-radius: var(--sb-radius-lg);
+  font-size: var(--sb-fs-meta); color: var(--sb-fg-muted);
+}
+.job-line svg { flex: none; }
+.job-line-text { min-width: 0; overflow-wrap: anywhere; color: var(--sb-fg); }
+.job-line-note { color: var(--sb-fg-faint); }
 
 /* ---- A task's subagents (SubagentList) ---- */
 

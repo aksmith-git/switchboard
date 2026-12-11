@@ -117,7 +117,7 @@ describe('fake claude scenarios', () => {
     const kinds = lines.filter(l => l.type !== 'stream_event' && l.type !== 'rate_limit_event')
       .map(l => (l.type === 'system' ? `system/${l.subtype as string}` : l.type as string));
     const second = kinds.lastIndexOf('system/task_notification');
-    expect(kinds.slice(second)).toEqual(['system/task_notification', 'system/init', 'assistant', 'result']);
+    expect(kinds.slice(second)).toEqual(['system/task_notification', 'system/background_tasks_changed', 'system/init', 'assistant', 'result']);
     expect(lines.filter(l => l.type === 'result').map(l => [l.result, l.result_index])).toEqual([['started', 0], ['finished', 1]]);
   });
 });

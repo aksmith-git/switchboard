@@ -42,8 +42,22 @@ for (const [name, viewport] of [['phone', { width: 375, height: 667 }], ['deskto
       expect(closed).toBeLessThan(30);
 
       await bar.click();
-      await expect(bar).toHaveAttribute('aria-expanded', 'true');
-      expect((await text.boundingBox())!.height).toBeGreaterThan(closed * 2.5);
+      const openText = pinned.getByTestId('pinned-question-text');
+      const collapse = pinned.getByRole('button', { name: 'Collapse your last message' });
+      await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+      expect((await openText.boundingBox())!.height).toBeGreaterThan(closed * 2.5);
+      // Open, the text is selectable, and selecting (or tapping) it does not close the bar; the chevron does.
+      expect(await openText.evaluate(el => getComputedStyle(el).userSelect)).toBe('text');
+      await openText.evaluate(el => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); });
+      expect(await page.evaluate(() => getSelection()!.toString())).toContain('Second line');
+      await openText.click({ position: { x: 20, y: 10 } });
+      await expect(collapse).toBeVisible();
+      await collapse.click();
+      await expect(bar).toHaveAttribute('aria-expanded', 'false');
+      await bar.click();
+      await expect(collapse).toBeVisible();
+      await pinned.getByRole('button', { name: 'Copy', exact: true }).click();
+      await expect(pinned.getByRole('status')).toHaveText(/Copied|Could not copy/);
       await pinned.getByRole('button', { name: 'Show in chat' }).click();
       await expect(pinned).toHaveCount(0);
       await expect(page.locator('.msg-user').filter({ hasText: 'What is the plan for the release?' })).toBeInViewport();

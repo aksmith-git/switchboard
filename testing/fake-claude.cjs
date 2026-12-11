@@ -395,11 +395,14 @@ function session(args) {
       const input = background ? { command: 'sleep 60', run_in_background: true } : { command: 'sleep 60' };
       out({ type: 'assistant', message: { model, id: 'msg_' + nextId, role: 'assistant', content: [{ type: 'tool_use', id: toolUseId, name: 'Bash', input }] }, parent_tool_use_id: null, ...base() });
       if (background) {
-        out({ type: 'system', subtype: 'task_started', task_id: 'bg' + toolUseId, tool_use_id: toolUseId, task_type: 'local_bash', is_backgrounded: true, ...base() });
+        // As Claude Code 2.1.319 sends them: the list of what runs, then task_started (docs/notes/claude-cli.md "Background Bash").
+        out({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'bg' + toolUseId, task_type: 'local_bash', description: 'sleep 60' }], ...base() });
+        out({ type: 'system', subtype: 'task_started', task_id: 'bg' + toolUseId, tool_use_id: toolUseId, description: 'sleep 60', task_type: 'local_bash', is_backgrounded: true, ...base() });
         out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, content: 'Command running in background' }] }, parent_tool_use_id: null, ...base() });
         (async () => {
           while (!fs.existsSync(release)) await sleep(50);
           out({ type: 'system', subtype: 'task_notification', task_id: 'bg' + toolUseId, tool_use_id: toolUseId, status: 'completed', summary: 'sleep 60 finished', ...base() });
+          out({ type: 'system', subtype: 'background_tasks_changed', tasks: [], ...base() });
           queue.push({ reply: 'finished' });
           if (!turn) runQueue();
         })();

@@ -14,6 +14,8 @@ import {
 } from '../ui.ts';
 import { NewGroupDialog, useGroupActions, useTaskActions, useThreadActions, type ThreadMoves } from './actions.tsx';
 import { sectionBulkItems, useBulkMenuItems } from './BulkActions.tsx';
+import { anyWaiting, waitingJobs } from '../backgroundJobs.ts';
+import { JobBadge } from './BackgroundJobs.tsx';
 import { StateGlyph, SubagentBadge } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
 import { ContextMenu, MoreMenu } from './Menu.tsx';
@@ -206,6 +208,7 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
           {n.needs > 0
             ? <span className="pill-count" aria-label={`${n.needs} need${n.needs === 1 ? 's' : ''} you`}>{n.needs}</span>
             : n.latest && <span className="tree-latest"><StateGlyph state={n.latest} /></span>}
+          <JobBadge count={anyWaiting(n.tasks)} />
           {list && <Grip {...dragHandle(list, n.thread.id)} />}
         </div>
         {row.expanded && n.tasks.length > 0 && (
@@ -221,6 +224,7 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
                   <StateGlyph state={t.state} />
                   <span className="tree-title">{t.title}</span>
                   <SubagentBadge count={runningSubagents(t)} />
+                  <JobBadge count={waitingJobs(t)} />
                   <span className="tree-machine mono">{t.machine}</span>
                 </div>
               );

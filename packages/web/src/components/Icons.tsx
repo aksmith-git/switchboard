@@ -34,6 +34,8 @@ const ICONS = {
   plan: <><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7" /><path d="M2.5 4.6l.9.9 1.5-1.8M2.5 8h2M2.5 11.5h2" /></>,
   question: <><circle cx="8" cy="8" r="5.8" /><path d="M6.4 6.4a1.7 1.7 0 0 1 3.2.6c0 1.2-1.6 1.4-1.6 2.5M8 11.1v.3" /></>,
   shield: <path d="M8 2.2 13 4v3.8c0 3-2.2 5.1-5 6-2.8-.9-5-3-5-6V4z" />,
+  /** Waiting on a background job: a still hourglass, not a spinner. */
+  hourglass: <path d="M4.5 2.5h7M4.5 13.5h7M5 2.5c0 3 3 3.5 3 5.5s-3 2.5-3 5.5M11 2.5c0 3-3 3.5-3 5.5s3 2.5 3 5.5" />,
   bolt: <path d="M9 1.8 3.8 9h4l-1 5.2L12.2 7h-4z" />,
   send: <path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" />,
   stop: <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" stroke="none" />,
