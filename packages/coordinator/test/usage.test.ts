@@ -53,27 +53,42 @@ describe('usage', () => {
     expect(limitHit(info({ five_hour: [1, at(3600)], seven_day: [0.7, at(9000)] }, 'rejected'))).toBe(new Date(at(3600) * 1000).toISOString());
   });
 
-  it('keeps the latest reading, publishes it, and shows 0% once a window has reset', () => {
+  it('keeps the latest reading of each machine, publishes it, and shows 0% once a window has reset', () => {
     const { monitor, live, advance } = setup();
-    expect(monitor.current()).toEqual({ limits: [], readAt: null });
-    monitor.update(info({ five_hour: [0.4, at(60)], seven_day: [0.6, at(86_400)] }));
-    expect(monitor.current().limits.map(l => l.percent)).toEqual([40, 60]);
-    expect(live.at(-1)).toMatchObject({ kind: 'usage', usage: { readAt: new Date(T0).toISOString() } });
+    expect(monitor.current()).toEqual([]);
+    monitor.update('mac', info({ five_hour: [0.4, at(60)], seven_day: [0.6, at(86_400)] }));
+    monitor.update('pc', info({ five_hour: [0.1, at(7_200)], seven_day: [0.2, at(86_400)] }));
+    expect(monitor.current().map(u => [u.machine, u.limits.map(l => l.percent)])).toEqual([['mac', [40, 60]], ['pc', [10, 20]]]);
+    expect(live.at(-1)).toMatchObject({ kind: 'usage', usage: { machine: 'pc', readAt: new Date(T0).toISOString() } });
     advance(61_000);
-    expect(monitor.current().limits.map(l => [l.percent, l.status])).toEqual([[0, 'reset'], [60, 'allowed']]);
-    monitor.update(info({}));
-    expect(monitor.current().limits).toHaveLength(2);
+    expect(monitor.of('mac')!.limits.map(l => [l.percent, l.status])).toEqual([[0, 'reset'], [60, 'allowed']]);
+    expect(monitor.of('pc')!.limits.map(l => l.percent)).toEqual([10, 20]);
+    monitor.update('mac', info({}));
+    expect(monitor.of('mac')!.limits).toHaveLength(2);
+    expect(monitor.of('nas')).toBeNull();
   });
 
-  it('pushes an alert at 80% and at 95%, once per window, only when switched on', () => {
+  it('serves a reading saved before readings were per machine, until a machine reports', () => {
+    const { monitor, store } = setup();
+    store.setKv('usage', { limits: usageFrom(info({ five_hour: [0.5, at(600)] })), readAt: new Date(T0).toISOString() });
+    expect(monitor.current().map(u => [u.machine, u.limits[0]!.percent])).toEqual([[null, 50]]);
+    monitor.update('pc', info({ five_hour: [0.2, at(600)] }));
+    expect(monitor.current().map(u => [u.machine, u.limits[0]!.percent])).toEqual([['pc', 20]]);
+  });
+
+  it('pushes an alert at 80% and at 95%, once per window and machine, naming the machine, only when switched on', () => {
     const { monitor, store, pushes } = setup();
-    monitor.update(info({ five_hour: [0.85, at(600)] }));
+    monitor.update('mac', info({ five_hour: [0.85, at(600)] }));
     expect(pushes).toEqual([]);
     writeSettings(store, { usageAlerts: true });
-    monitor.update(info({ five_hour: [0.85, at(600)] }));
-    monitor.update(info({ five_hour: [0.86, at(600)] }));
-    monitor.update(info({ five_hour: [0.96, at(600)] }));
-    monitor.update(info({ five_hour: [0.82, at(18_600)] }));
-    expect(pushes.map(p => p.title)).toEqual(['Session (5hr) at 85%', 'Session (5hr) at 96%', 'Session (5hr) at 82%']);
+    monitor.update('mac', info({ five_hour: [0.85, at(600)] }));
+    monitor.update('mac', info({ five_hour: [0.86, at(600)] }));
+    monitor.update('mac', info({ five_hour: [0.96, at(600)] }));
+    monitor.update('mac', info({ five_hour: [0.82, at(18_600)] }));
+    // The pc is at the same level in the same window: its own alert, not suppressed by the mac's.
+    monitor.update('pc', info({ five_hour: [0.85, at(600)] }));
+    expect(pushes.map(p => p.title)).toEqual([
+      'Session (5hr) at 85% on mac', 'Session (5hr) at 96% on mac', 'Session (5hr) at 82% on mac', 'Session (5hr) at 85% on pc',
+    ]);
   });
 });

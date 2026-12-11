@@ -74,8 +74,10 @@ describe('app state', () => {
     let s = applyLive(initialState(), { kind: 'machine', machine: m('pc') }).state;
     s = applyLive(s, { kind: 'machine', machine: m('mac') }).state;
     expect(s.machines.map(x => x.name)).toEqual(['mac', 'pc']);
-    s = applyLive(s, { kind: 'usage', usage: { limits: [], readAt: at(1) } }).state;
-    expect(s.usage?.readAt).toBe(at(1));
+    s = applyLive(s, { kind: 'usage', usage: { limits: [], readAt: at(1), machine: 'pc' } }).state;
+    s = applyLive(s, { kind: 'usage', usage: { limits: [], readAt: at(2), machine: 'mac' } }).state;
+    s = applyLive(s, { kind: 'usage', usage: { limits: [], readAt: at(3), machine: 'pc' } }).state;
+    expect(s.usage.map(u => [u.machine, u.readAt])).toEqual([['mac', at(2)], ['pc', at(3)]]);
     expect(withTasks(s, [task('k2')]).tasks.k2.id).toBe('k2');
   });
 

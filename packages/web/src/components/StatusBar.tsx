@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { MachineStatus, UsageLimit } from '@switchboard/protocol';
-import { useApp, useMonitor, useNow } from '../app.ts';
+import { useApp, useMonitor, useNow, useUsage } from '../app.ts';
 import { lastSync } from '../decisions.ts';
 import { resetText, statusUsage } from '../format.ts';
 import { machineGlyph } from '../glyphs.ts';
@@ -59,7 +59,7 @@ export function StatusBar({ part, kind, actions }: { part: StatusPart; kind: Lay
   const conn = useApp(s => s.conn);
   const machines = useApp(s => s.machines);
   const approvals = useApp(s => s.approvals);
-  const usage = useApp(s => s.usage);
+  const usage = useUsage();
   const tasks = useApp(s => s.tasks);
   const rtt = useMonitor(s => s.rtt);
   const stats = useMonitor(s => s.stats);
@@ -185,7 +185,8 @@ export function StatusBar({ part, kind, actions }: { part: StatusPart; kind: Lay
       case 'weekly':
         return weekly && (
           <button key={s} type="button" data-slot={s} data-form={form} className="sb-item sb-usage" onClick={actions.onUsage}
-            aria-label={`Usage: ${weekly.label} ${weekly.percent}%`} title={limitTitle(weekly, now)}>
+            aria-label={`Usage${usage?.machine ? ` on ${usage.machine}` : ''}: ${weekly.label} ${weekly.percent}%`}
+            title={`${usage?.machine ? `${usage.machine}\n` : ''}${limitTitle(weekly, now)}`}>
             <Icon name="gauge" size={14} className="text-muted" /><Pct value={weekly.percent} className="usage-pct" />
           </button>
         );

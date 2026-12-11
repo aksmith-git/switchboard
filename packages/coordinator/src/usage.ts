@@ -36,9 +36,13 @@ function formatReset(resetsAt: string): string {
   return new Date(resetsAt).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
+type Reading = Omit<UsageInfo, 'machine'>;
+
 /**
- * The account's plan usage, read from the rate-limit event Claude prints once per turn. Usage belongs to the account,
- * so any task or router turn on either machine updates the one reading.
+ * Plan usage per machine, read from the rate-limit event Claude prints once per turn. Each machine can be signed in
+ * to its own Claude account, so a reading belongs to the machine whose turn printed it, and the alerts name that
+ * machine. A reading saved before they were kept per machine (the old single `usage` value) is served with machine
+ * null until the first per-machine reading arrives, then ignored.
  */
 export class UsageMonitor {
   readonly #store: Store;
@@ -53,35 +57,50 @@ export class UsageMonitor {
     this.#now = opts.now ?? Date.now;
   }
 
-  /** The latest reading. A window whose reset time has passed shows 0% (status "reset") until the next reading. */
-  current(): UsageInfo {
-    const saved = this.#store.getKv<UsageInfo>('usage') ?? { limits: [], readAt: null };
+  #expire(machine: string | null, saved: Reading): UsageInfo {
     const now = this.#now();
     return {
-      readAt: saved.readAt,
+      machine, readAt: saved.readAt,
       limits: saved.limits.map(l => (l.resetsAt !== null && Date.parse(l.resetsAt) <= now ? { ...l, percent: 0, status: 'reset' } : l)),
     };
   }
 
-  update(info: RateLimitInfo): void {
-    const limits = usageFrom(info);
-    if (limits.length === 0) return;
-    this.#store.setKv('usage', { limits, readAt: new Date(this.#now()).toISOString() } satisfies UsageInfo);
-    this.#bus.publish({ kind: 'usage', usage: this.current() });
-    if (readSettings(this.#store).usageAlerts) this.#alert(limits);
+  /** The latest reading of every machine that has one, by machine name. A window whose reset time has passed shows 0% (status "reset") until the next reading. */
+  current(): UsageInfo[] {
+    const byMachine = this.#store.getKv<Record<string, Reading>>('usage_by_machine') ?? {};
+    const names = Object.keys(byMachine).sort();
+    if (names.length > 0) return names.map(m => this.#expire(m, byMachine[m]!));
+    const legacy = this.#store.getKv<Reading>('usage');
+    return legacy && legacy.limits.length > 0 ? [this.#expire(null, legacy)] : [];
   }
 
-  #alert(limits: UsageLimit[]): void {
+  /** One machine's latest reading, or null. */
+  of(machine: string): UsageInfo | null {
+    return this.current().find(u => u.machine === machine) ?? null;
+  }
+
+  update(machine: string, info: RateLimitInfo): void {
+    const limits = usageFrom(info);
+    if (limits.length === 0) return;
+    const byMachine = this.#store.getKv<Record<string, Reading>>('usage_by_machine') ?? {};
+    byMachine[machine] = { limits, readAt: new Date(this.#now()).toISOString() };
+    this.#store.setKv('usage_by_machine', byMachine);
+    this.#bus.publish({ kind: 'usage', usage: this.of(machine)! });
+    if (readSettings(this.#store).usageAlerts) this.#alert(machine, limits);
+  }
+
+  #alert(machine: string, limits: UsageLimit[]): void {
     const sent = new Set(this.#store.getKv<string[]>('usage_alerts') ?? []);
     for (const l of limits) {
       const threshold = THRESHOLDS.find(t => l.percent >= t);
       if (threshold === undefined) continue;
-      const key = `${l.limit}:${l.resetsAt}:${threshold}`;
+      const key = `${machine}:${l.limit}:${l.resetsAt}:${threshold}`;
       if (sent.has(key)) continue;
       sent.add(key);
       void this.#notifier.notify({
-        kind: 'usage', title: `${l.label} at ${l.percent}%`, body: l.resetsAt ? `Resets ${formatReset(l.resetsAt)}` : 'Claude plan usage',
-        url: '/usage', tag: `usage-${l.limit}`,
+        kind: 'usage', title: `${l.label} at ${l.percent}% on ${machine}`,
+        body: l.resetsAt ? `Resets ${formatReset(l.resetsAt)}` : `Claude plan usage on ${machine}`,
+        url: '/usage', tag: `usage-${machine}-${l.limit}`,
       });
     }
     this.#store.setKv('usage_alerts', [...sent].slice(-50));

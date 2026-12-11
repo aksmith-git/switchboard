@@ -100,7 +100,8 @@ use it unprompted.
 - At most ${p.maxAutoHandoffs} task starts, handoffs or resumed sessions per message from ${name}. After that, ask
   ${name} before starting more.
 - Each machine runs at most ${p.maxTasksPerMachine} tasks at once; more wait for a free slot.
-- When a task pauses for the usage limit, do not move the work to another machine: all machines share ${name}'s
-  account. Tell ${name} when the limit resets.
+- Each machine can be signed in to its own Claude account, so a usage limit belongs to one machine. When a task
+  pauses for the usage limit, tell ${name} which machine it is and when the limit resets, and
+  do not move the work to another machine unless ${name} asks (that machine's account has its own usage).
 `;
 }

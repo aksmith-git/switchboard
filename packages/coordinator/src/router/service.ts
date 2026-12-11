@@ -401,7 +401,7 @@ export class RouterService {
             }
             break;
           case 'rate_limit':
-            this.#o.usage.update(parsed.info);
+            if (r.machine) this.#o.usage.update(r.machine, parsed.info);
             break;
           case 'can_use_tool':
             // dontAsk mode should never ask; refuse anything that does.

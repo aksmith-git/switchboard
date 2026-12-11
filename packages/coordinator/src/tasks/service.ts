@@ -740,7 +740,7 @@ export class TaskService {
         return true;
       }
       case 'rate_limit': {
-        after.push(() => this.#o.usage.update(line.info));
+        after.push(() => this.#o.usage.update(task.machine, line.info));
         const until = limitHit(line.info);
         if (!until) return false;
         patch.pausedUntil = until;

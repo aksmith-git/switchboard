@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { UsageInfo } from '@switchboard/protocol';
 import { flushSync } from 'react-dom';
 import { trackKeyboardInset } from './keyboardInset.ts';
 import type { Api } from './api.ts';
@@ -8,6 +9,7 @@ import { historyMode, parseRoute, routePath, type Route } from './route.ts';
 import type { AppState, Store } from './store.ts';
 import type { Monitor, MonitorState } from './monitor.ts';
 import type { Sync } from './sync.ts';
+import { selectedMachine, usageFor } from './usageBars.ts';
 
 // The services every component reaches through context, and the hooks that read the store, the route and the window.
 
@@ -130,6 +132,18 @@ export class RouteStore {
 export function useRoute(): Route {
   const { router } = useServices();
   return useSyncExternalStore(router.subscribe, router.get);
+}
+
+/**
+ * The usage reading for where the user is: the open task's machine (the router's for the Router tab), else the most
+ * recently read machine. Each machine can be on its own Claude account, so the reading says which machine it is for.
+ */
+export function useUsage(): UsageInfo | null {
+  const route = useRoute();
+  const all = useApp(s => s.usage);
+  const tasks = useApp(s => s.tasks);
+  const threads = useApp(s => s.threads);
+  return useMemo(() => usageFor(all, selectedMachine(route, tasks, threads)), [route, all, tasks, threads]);
 }
 
 interface ViewportWithSegments { segments?: readonly Segment[] | null }

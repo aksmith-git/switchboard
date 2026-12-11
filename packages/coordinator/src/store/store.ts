@@ -321,7 +321,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
     return `select t.id, t.title, t.created_at, t.updated_at,
       (select coalesce(max(seq), 0) from events where stream = 'thread:' || t.id) as last_seq,
       coalesce(r.state, 'none') as router_state, r.detail as router_detail,
-      coalesce(json_array_length(r.queue), 0) as router_queued,
+      coalesce(json_array_length(r.queue), 0) as router_queued, r.machine as router_machine,
       t.pinned, t."group", t.archived_at, t.task_model, t.task_effort
       from threads t left join routers r on r.thread_id = t.id`;
   }

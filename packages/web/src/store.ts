@@ -3,6 +3,7 @@ import type {
 } from '@switchboard/protocol';
 import type { Chip } from './attachments.ts';
 import { taskBusy } from './format.ts';
+import { withUsage } from './usageBars.ts';
 import {
   emptyLog, taskStreamEnd, threadStreamEnd, withDelta, withoutStream, withPage, withPushed, type EventLog,
 } from './logs.ts';
@@ -19,7 +20,8 @@ export interface AppState {
   threads: ThreadInfo[];
   tasks: Record<string, TaskInfo>;
   approvals: Record<string, ApprovalInfo>;
-  usage: UsageInfo | null;
+  /** The latest reading per machine (each machine can be on its own Claude account), by machine name. */
+  usage: UsageInfo[];
   settings: Settings | null;
   threadLogs: Record<string, EventLog<ThreadEventBody>>;
   taskLogs: Record<string, EventLog<TaskEventBody>>;
@@ -43,7 +45,7 @@ export interface AppState {
 export type Gap = { kind: 'thread' | 'task'; id: string } | { kind: 'threads' };
 
 export const initialState = (drafts: Record<string, string> = {}): AppState => ({
-  conn: 'connecting', machines: [], threads: [], tasks: {}, approvals: {}, usage: null, settings: null,
+  conn: 'connecting', machines: [], threads: [], tasks: {}, approvals: {}, usage: [], settings: null,
   threadLogs: {}, taskLogs: {}, drafts, chips: {}, deleting: [], deletedTasks: [],
 });
 
@@ -314,7 +316,7 @@ export function applyLive(s: AppState, m: LiveMessage): { state: AppState; gaps:
       if (s.deleting.includes(m.approval.threadId) || s.deletedTasks.includes(m.approval.taskId)) return { state: s, gaps: [] };
       return { state: { ...s, approvals: { ...s.approvals, [m.approval.id]: m.approval } }, gaps: [] };
     case 'usage':
-      return { state: { ...s, usage: m.usage }, gaps: [] };
+      return { state: { ...s, usage: withUsage(s.usage, m.usage) }, gaps: [] };
     case 'cat':
       return { state: s, gaps: [] };
   }

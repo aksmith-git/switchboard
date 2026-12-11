@@ -61,7 +61,9 @@ for (const size of SIZES) {
     test('Usage: one bar per limit, with its values, and when it was read', async ({ page }) => {
       await usageReading(page);
       await page.goto('/usage');
-      const main = page.locator('.page-usage');
+      // Each machine has its own reading (its own account): the page labels them. The task above ran on the pc.
+      await expect(page.locator('.page-usage').getByRole('region', { name: 'pc' })).toBeVisible();
+      const main = page.locator('.page-usage [data-machine="pc"]');
       const session = main.getByRole('progressbar', { name: 'Session (5hr) usage' });
       const weekly = main.getByRole('progressbar', { name: 'Weekly (7 day) usage' });
       await expect(session).toHaveAttribute('aria-valuenow', '17');
@@ -80,7 +82,10 @@ for (const size of SIZES) {
       await expect(page.locator('.statusbar .sb-usage')).toContainText('64%');
       if (!size.touch) {
         // The sidebar's USAGE view uses the same bars.
-        await expect(page.locator('[data-view="usage"]').getByRole('progressbar', { name: 'Weekly (7 day) usage' })).toHaveAttribute('aria-valuenow', '64');
+        // With nothing open it shows the machine read most recently, labelled.
+        const view = page.locator('[data-view="usage"]');
+        await expect(view.locator('.usage-machine')).toHaveText('pc');
+        await expect(view.getByRole('progressbar', { name: 'Weekly (7 day) usage' })).toHaveAttribute('aria-valuenow', '64');
       }
     });
 

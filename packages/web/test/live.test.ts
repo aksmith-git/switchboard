@@ -42,7 +42,7 @@ describe('the live connection', () => {
     live.start();
     sockets[0].open();
     sockets[0].deliver(hello);
-    sockets[0].deliver({ kind: 'usage', usage: { limits: [], readAt: null } });
+    sockets[0].deliver({ kind: 'usage', usage: { limits: [], readAt: null, machine: 'pc' } });
     expect(statuses).toEqual(['online']);
     expect(messages.map(m => m.kind)).toEqual(['hello', 'usage']);
   });

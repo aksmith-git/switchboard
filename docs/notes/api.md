@@ -83,7 +83,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `GET /api/commands?machine&project` | | `CommandList`: the machine and project's cached list (`source` `cache`, or `none` and `[]`) |
 | `GET /api/approvals?state=pending` | | `ApprovalInfo[]` (`state` optional) |
 | `POST /api/approvals/:id` | `{ decision: "allow" \| "deny" \| "always", note?, answers? }` | `ApprovalInfo`. Idempotent: the first decision stands. `always` needs a suggestion it can send (below) |
-| `GET /api/usage` | | `UsageInfo`: `{ limits: [{ limit, label, percent, resetsAt, status }], readAt }` |
+| `GET /api/usage` | | `UsageInfo[]`, one per machine with a reading (each machine can be on its own Claude account): `{ machine, limits: [{ limit, label, percent, resetsAt, status }], readAt }`; `machine` is null only for a reading saved before readings were per machine |
 | `GET /api/ping` | | `{ serverTime }`: for the status bar's round trip |
 | `GET /api/stats` | | `CoordinatorStats`: `{ costToday, costWeek, turnsToday, running, queued, waiting }` (below) |
 | `GET /api/settings` | | `Settings`: `{ usageAlerts, notifyTurnDone, taskModel, taskEffort, routerModel, routerEffort, autoArchiveDays, quietWhileOnDesktop }` (below; `quietWhileOnDesktop`: Push and presence) |
@@ -480,7 +480,7 @@ server pings every 30 s and drops a client that does not answer.
 | `thread_delta` | `threadId`, `text` | The router streams text (never stored; the full text arrives as `router_text`) |
 | `machine` | `machine: MachineStatus` | A machine's status changes (its health, read every 30 s, or a task taking or freeing one of its slots) |
 | `approval` | `approval: ApprovalInfo` | An approval opens, is decided or is cancelled |
-| `usage` | `usage: UsageInfo` | A new usage reading |
+| `usage` | `usage: UsageInfo` | A new usage reading for one machine (`usage.machine`) |
 
 **Catching up:** keep the last `seq` seen per open thread and task. After connecting (and after every reconnect),
 fetch `GET …/events?after=<seq>` for each, then apply live messages, skipping any `seq` already applied.

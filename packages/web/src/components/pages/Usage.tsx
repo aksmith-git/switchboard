@@ -1,5 +1,5 @@
-import type { UsageLimit } from '@switchboard/protocol';
-import { useApp, useNow } from '../../app.ts';
+import type { UsageInfo, UsageLimit } from '@switchboard/protocol';
+import { useApp, useNow, useUsage } from '../../app.ts';
 import { resetText } from '../../format.ts';
 import { asOfText, barTone, barValue, splitLimits } from '../../usageBars.ts';
 import { SideView } from '../SideView.tsx';
@@ -26,46 +26,51 @@ export function UsageBar({ limit, now }: { limit: UsageLimit; now: number }) {
   );
 }
 
-const NO_READING = 'No reading yet. It arrives with the next Claude turn on either machine.';
+const NO_READING = 'No reading yet. It arrives with the next Claude turn.';
 
-/** The sidebar's USAGE view: every limit. */
+/** Which machine's account a reading is for; a reading saved before they were kept per machine has none. */
+export const machineLabel = (u: UsageInfo): string => u.machine ?? 'Earlier reading (machine unknown)';
+
+/** The sidebar's USAGE view: every limit of the machine you are working on (the most recently read one when none is open). */
 export function UsagePanel() {
-  const usage = useApp(s => s.usage);
+  const usage = useUsage();
   const now = useNow();
   if (!usage || usage.limits.length === 0) return <p className="usage-none">{NO_READING}</p>;
   const { plan, models } = splitLimits(usage.limits);
   return (
-    <div className="usage-view">
+    <div className="usage-view" data-machine={usage.machine ?? undefined}>
+      <p className="usage-machine">{machineLabel(usage)}</p>
       {[...plan, ...models].map(l => <UsageBar key={l.limit} limit={l} now={now} />)}
     </div>
   );
 }
 
-/** The Usage page: the plan's limits, then the per-model ones, at the page's width, and when they were read. */
+/** The Usage page: each machine's plan limits, then its per-model ones, at the page's width, and when they were read. */
 export function UsagePage() {
-  const usage = useApp(s => s.usage);
+  const all = useApp(s => s.usage);
   const now = useNow();
-  const { plan, models } = splitLimits(usage?.limits ?? []);
+  const readings = all.filter(u => u.limits.length > 0);
   return (
     <div className="page page-usage">
-      <SideView id="usage-plan" title="Plan limits">
-        <div className="page-section-body usage-page-bars">
-          {plan.length === 0 && models.length === 0
-            ? <p className="usage-none">{NO_READING}</p>
-            : plan.map(l => <UsageBar key={l.limit} limit={l} now={now} />)}
-          {plan.length === 0 && models.length > 0 && <p className="usage-none">No 5-hour or weekly reading yet.</p>}
-        </div>
-      </SideView>
-      {models.length > 0 && (
-        <SideView id="usage-models" title="Per model">
-          <div className="page-section-body usage-page-bars">
-            {models.map(l => <UsageBar key={l.limit} limit={l} now={now} />)}
-          </div>
-        </SideView>
+      {readings.length === 0 && (
+        <SideView id="usage-plan" title="Plan limits"><div className="page-section-body usage-page-bars"><p className="usage-none">{NO_READING}</p></div></SideView>
       )}
+      {readings.map(u => {
+        const { plan, models } = splitLimits(u.limits);
+        const label = machineLabel(u);
+        return (
+          <SideView key={u.machine ?? 'unknown'} id={`usage-${u.machine ?? 'unknown'}`} title={label}>
+            <div className="page-section-body usage-page-bars" data-machine={u.machine ?? undefined}>
+              {plan.map(l => <UsageBar key={l.limit} limit={l} now={now} />)}
+              {plan.length === 0 && <p className="usage-none">No 5-hour or weekly reading yet.</p>}
+              {models.map(l => <UsageBar key={l.limit} limit={l} now={now} />)}
+              {u.readAt && <p className="usage-asof">{asOfText(u.readAt, now)}</p>}
+            </div>
+          </SideView>
+        );
+      })}
       <div className="page-foot">
-        {usage?.readAt && <p className="usage-asof">{asOfText(usage.readAt, now)}</p>}
-        <p>The account's plan usage, read from the latest Claude turn on either machine.</p>
+        <p>Each machine's plan usage, read from the latest Claude turn on that machine. The machines can be signed in to different Claude accounts.</p>
       </div>
     </div>
   );

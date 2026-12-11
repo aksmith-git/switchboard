@@ -42,6 +42,9 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+/** The smoke test runs on one machine at a time: all the readings' limits as one list. */
+const mergeUsage = (all: UsageInfo[]): { limits: UsageInfo['limits'] } => ({ limits: all.flatMap(u => u.limits) });
+
 async function poll<T>(what: string, fn: () => Promise<T | null | undefined>, ms = 180_000): Promise<T> {
   const until = Date.now() + ms;
   while (Date.now() < until) {
@@ -81,7 +84,7 @@ try {
   check(t1.state === 'idle', `haiku turn ended idle (state ${t1.state}${t1.detail ? `: ${t1.detail}` : ''})`);
   check(/pong/i.test(await lastResult(pong.id)), 'haiku replied pong');
   check(t1.costUsd > 0, `cost recorded: $${t1.costUsd}`);
-  const usage1 = await api<UsageInfo>('GET', '/api/usage');
+  const usage1 = mergeUsage(await api<UsageInfo[]>('GET', '/api/usage'));
   check(usage1.limits.some(l => l.limit === 'five_hour'), `usage read: ${usage1.limits.map(l => `${l.limit} ${l.percent}%`).join(', ')}`);
 
   // 2. A question answered through an approval.
@@ -107,7 +110,7 @@ try {
   const fable = await newTask('Reply with the single word: ok', 'fable');
   const t3 = await settled(fable.id);
   check(t3.state === 'idle', `Fable turn ended idle (state ${t3.state}${t3.detail ? `: ${t3.detail}` : ''})`);
-  const usage3 = await api<UsageInfo>('GET', '/api/usage');
+  const usage3 = mergeUsage(await api<UsageInfo[]>('GET', '/api/usage'));
   console.log(`usage windows after the Fable turn: ${usage3.limits.map(l => `${l.limit} (${l.label}) ${l.percent}%`).join(', ')}`);
 
   // 4. Stop an idle task: the process ends and the task says so.

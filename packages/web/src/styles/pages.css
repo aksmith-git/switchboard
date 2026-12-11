@@ -30,6 +30,8 @@
 .usage-view { display: flex; flex-direction: column; gap: 12px; padding: 6px 14px 14px; }
 .usage-none { padding: 6px 14px 12px; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
 .page .usage-none { padding: 0; }
+.usage-machine { margin: 0 0 8px; font-size: var(--sb-fs-meta); font-weight: 600; color: var(--sb-fg-muted); }
+.usage-view .usage-machine { padding: 0 14px; }
 .ubar { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .ubar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: var(--sb-fg-body); }
 .ubar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

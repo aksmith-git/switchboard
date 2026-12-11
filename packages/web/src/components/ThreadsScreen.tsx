@@ -1,4 +1,4 @@
-import { useApp } from '../app.ts';
+import { useApp, useUsage } from '../app.ts';
 import { statusUsage } from '../format.ts';
 import type { Page } from '../route.ts';
 import { OverviewStrip } from './OverviewStrip.tsx';
@@ -21,7 +21,7 @@ export function ThreadsScreen({ selection, onSearch, onNew, onPage, onHome, over
   overview?: boolean;
 }) {
   const count = useApp(s => s.threads.length);
-  const usage = useApp(s => s.usage);
+  const usage = useUsage();
   const weekly = usage ? statusUsage(usage.limits) : null;
   return (
     <div className="threads-screen">

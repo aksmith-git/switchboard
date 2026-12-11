@@ -39,7 +39,7 @@ describe('buildRouterPrompt', () => {
     const named = buildRouterPrompt({ machines, maxAutoHandoffs: 5, maxTasksPerMachine: 4, owner: makeOwner('Sam') });
     expect(named).toContain('the app Sam uses on their phone');
     expect(named).toContain('Sam reads your replies');
-    expect(named).toContain("all machines share Sam's");
+    expect(named).toContain('do not move the work to another machine unless Sam asks');
     expect(named).not.toMatch(/the user/i);
   });
 });

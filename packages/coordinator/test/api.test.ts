@@ -205,7 +205,7 @@ describe('client API', () => {
 
   it('serves usage, settings and push subscriptions', async () => {
     const c = await setup();
-    expect((await call('GET', '/api/usage')).body).toEqual({ limits: [], readAt: null });
+    expect((await call('GET', '/api/usage')).body).toEqual([]);
     const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
     expect((await call('GET', '/api/settings')).body).toEqual({ usageAlerts: false, notifyTurnDone: true, ...defaults });
     expect((await call('PUT', '/api/settings', { usageAlerts: true })).body).toEqual({ usageAlerts: true, notifyTurnDone: true, ...defaults });

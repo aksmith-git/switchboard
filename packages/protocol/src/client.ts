@@ -73,6 +73,8 @@ export interface ThreadInfo {
   routerDetail: string | null;
   /** Messages for the router waiting for its current turn to finish. */
   routerQueued: number;
+  /** The machine hosting the thread's router, or null before it has had one. */
+  routerMachine?: string | null;
   /** Pinned threads come first in their section. */
   pinned: boolean;
   /** The user's group for the thread (1–60 characters), or null. */
@@ -192,7 +194,11 @@ export interface ApprovalInfo {
 }
 
 export interface UsageLimit { limit: string; label: string; percent: number; resetsAt: string | null; status: string }
-export interface UsageInfo { limits: UsageLimit[]; readAt: string | null }
+/**
+ * One machine's plan usage, read from the Claude account that machine is signed in to (the machines can use different
+ * accounts). machine is null only for a reading saved before readings were kept per machine.
+ */
+export interface UsageInfo { limits: UsageLimit[]; readAt: string | null; machine: string | null }
 
 export const AUTO_ARCHIVE_DAYS = [0, 7, 14, 30] as const;
 export type AutoArchiveDays = (typeof AUTO_ARCHIVE_DAYS)[number];

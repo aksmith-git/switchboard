@@ -119,7 +119,7 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
     /** always: only when alwaysUpdates(suggestions) has some (otherwise 400 bad_request); it is stored as allowed. */
     decide: (id: string, body: { decision: 'allow' | 'deny' | 'always'; note?: string; answers?: Record<string, string> }) =>
       call<ApprovalInfo>('POST', `/api/approvals/${id}`, body),
-    usage: () => call<UsageInfo>('GET', '/api/usage'),
+    usage: () => call<UsageInfo[]>('GET', '/api/usage'),
     ping: () => call<{ serverTime: string }>('GET', '/api/ping'),
     /** Today and this week are the coordinator's local day and week (from Monday). */
     stats: () => call<CoordinatorStats>('GET', '/api/stats'),

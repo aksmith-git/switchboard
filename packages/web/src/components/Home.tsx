@@ -11,7 +11,7 @@ import { StateGlyph } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
 import { MachineHead, MachineStatsList } from './Meters.tsx';
 import { NeedsYouList } from './NeedsYou.tsx';
-import { UsageBar } from './pages/Usage.tsx';
+import { machineLabel, UsageBar } from './pages/Usage.tsx';
 
 // Home (plan 7, P7): the main area at `/` on Wide and Desktop, a dashboard at VS Code welcome-page density. Quick
 // actions on top, then panels in a responsive grid: Today, Machines (live CPU and memory with sparklines), Running now
@@ -154,15 +154,19 @@ function RunningPanel() {
 }
 
 function UsageHomePanel({ onUsage }: { onUsage: () => void }) {
-  const usage = useApp(s => s.usage);
+  const usage = useApp(s => s.usage).filter(u => u.limits.length > 0);
   const now = useNow();
-  const { plan, models } = splitLimits(usage?.limits ?? []);
-  const all = [...plan, ...models];
   return (
     <Panel id="home-usage" title="Usage">
-      {all.length === 0 ? <p className="home-empty">No reading yet. It arrives with the next Claude turn.</p> : (
-        <div className="home-usage">{all.map(l => <UsageBar key={l.limit} limit={l} now={now} />)}</div>
-      )}
+      {usage.length === 0 ? <p className="home-empty">No reading yet. It arrives with the next Claude turn.</p> : usage.map(u => {
+        const { plan, models } = splitLimits(u.limits);
+        return (
+          <div key={u.machine ?? 'unknown'} className="home-usage" data-machine={u.machine ?? undefined}>
+            <p className="usage-machine">{machineLabel(u)}</p>
+            {[...plan, ...models].map(l => <UsageBar key={l.limit} limit={l} now={now} />)}
+          </div>
+        );
+      })}
       <button type="button" className="link-btn home-more" onClick={onUsage}>Open Usage</button>
     </Panel>
   );

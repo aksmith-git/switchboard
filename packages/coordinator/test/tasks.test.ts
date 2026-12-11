@@ -50,7 +50,8 @@ describe('TaskService: normal flow', () => {
     expect(task.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(task.costUsd).toBeCloseTo(0.01);
     expect(threadEvents(c, thread.id).map(e => e.type)).toEqual(['task_created', 'task_state']);
-    expect(c.usage.current().limits.map(l => [l.limit, l.percent])).toEqual([['five_hour', 17], ['seven_day', 64]]);
+    expect(c.usage.of(task.machine)!.limits.map(l => [l.limit, l.percent])).toEqual([['five_hour', 17], ['seven_day', 64]]);
+    expect(c.usage.current().map(u => u.machine)).toEqual([task.machine]);
     expect(c.pushes.map(p => p.kind)).toEqual(['turn_done']);
     expect(c.live.some(m => m.kind === 'task_delta' && m.taskId === created.id)).toBe(true);
     expect(c.store.listAudit().map(a => a.action)).toEqual(['task_start']);
@@ -200,7 +201,7 @@ describe('TaskService: normal flow', () => {
     expect(Date.parse(info.pausedUntil!)).toBeGreaterThan(Date.now() + 50 * 60_000);
     expect(info.detail).toContain('usage limit');
     expect(c.pushes.map(p => p.kind)).toEqual(['paused']);
-    expect(c.usage.current().limits[0]).toMatchObject({ limit: 'five_hour', percent: 100 });
+    expect(c.usage.of(info.machine)!.limits[0]).toMatchObject({ limit: 'five_hour', percent: 100 });
     expect(threadEvents(c, thread.id).at(-1)).toMatchObject({ type: 'task_state', state: 'paused' });
   });
 

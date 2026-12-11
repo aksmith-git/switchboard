@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useApp, useMonitor } from '../app.ts';
+import { useApp, useMonitor, useUsage } from '../app.ts';
 import { statusUsage } from '../format.ts';
 import { spendText, taskCounts } from '../metrics.ts';
 import { pendingApprovals } from '../transcript.ts';
@@ -14,7 +14,7 @@ import { Icon } from './Icons.tsx';
 export function OverviewStrip({ onUsage }: { onUsage: () => void }) {
   const tasks = useApp(s => s.tasks);
   const approvals = useApp(s => s.approvals);
-  const usage = useApp(s => s.usage);
+  const usage = useUsage();
   const stats = useMonitor(s => s.stats);
   const openTask = useOpenTask();
   const counts = useMemo(() => taskCounts(Object.values(tasks)), [tasks]);
