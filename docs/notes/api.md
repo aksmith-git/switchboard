@@ -356,7 +356,7 @@ token `401`. It is MCP over Streamable HTTP with plain JSON answers: no sessions
 
 ## The task MCP server (`/mcp/task`)
 
-Each task's Claude also gets a small Switchboard MCP server, so the user can ask a task to rename itself or its thread, and so a task can hand a file to the user (`share_file`).
+Each task's Claude also gets a small Switchboard MCP server, so the user can ask a task to rename itself or its thread, and so a task can hand a file to the user (`share_file`). The router has no file tool of its own: its prompt ("Files and links") tells it to ask the task that has a file (or a new task in the right project) to call `share_file`, then to point the user to that task's tab. The task instructions tell a task to offer `share_file` for files it just made and to use it when asked for a file.
 `POST /mcp/task` with `Authorization: Bearer <token>`: the token is made for each task process (only its sha256 is
 kept, in `tasks.token_hash`) and names the task. Other methods get `405`, a missing or unknown token `401`; the same
 JSON-only Streamable HTTP as `/mcp`.

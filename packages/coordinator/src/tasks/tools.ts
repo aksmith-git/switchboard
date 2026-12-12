@@ -14,7 +14,8 @@ import type { TaskService } from './service.ts';
 export function taskInstructions(owner: Owner = DEFAULT_OWNER): string {
   return `Switchboard shows this Claude Code task as a tab in one of ${owner.name}'s threads. Rename the task or the thread `
     + `only when ${owner.name} asks for it. When you make a file ${owner.name} should see (a report, an image, a build, an export), `
-    + 'call share_file with its path: it puts a card with Open and Download buttons in this task, and works from their phone.';
+    + 'call share_file with its path: it puts a card with Open and Download buttons in this task, and works from their phone. '
+    + `Offer it without being asked when you have just made such a file, and use it whenever ${owner.name} (or the router on their behalf) asks you for a file or a download link.`;
 }
 
 export interface TaskToolDeps {
