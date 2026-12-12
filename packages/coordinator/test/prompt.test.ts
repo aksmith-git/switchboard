@@ -77,6 +77,14 @@ describe('buildRouterPrompt: brevity and asking the task', () => {
     expect(prompt).toContain('offer to start one');
   });
 
+  it('tells the router that tasks can share files and to ask the task that has the file', () => {
+    expect(prompt).toContain('## Files and links');
+    expect(prompt).toContain('share_file');
+    expect(prompt).toContain('do not say you cannot send files');
+    expect(prompt).toContain("the file's card is in that task's tab");
+    expect(prompt.indexOf('## Files and links')).toBeLessThan(prompt.indexOf('## Rules'));
+  });
+
   it('keeps the new sections generic: no names or paths beyond the configured owner', () => {
     const generic = buildRouterPrompt({ machines, maxAutoHandoffs: 5, maxTasksPerMachine: 4 });
     expect(generic).toContain('The user reads your replies on a phone');
@@ -102,5 +110,7 @@ describe('MCP server instructions', () => {
     expect(routerInstructions()).toContain("on the user's machines");
     expect(routerInstructions(makeOwner('Sam'))).toContain("on Sam's machines");
     expect(taskInstructions(makeOwner('Sam'))).toContain('only when Sam asks for it');
+    expect(taskInstructions(makeOwner('Sam'))).toContain('Offer it without being asked');
+    expect(taskInstructions(makeOwner('Sam'))).toContain('whenever Sam');
   });
 });
