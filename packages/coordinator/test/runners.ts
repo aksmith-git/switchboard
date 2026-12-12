@@ -30,6 +30,8 @@ export interface TestRunner {
   projectDir(name: string): string;
   /** A folder tasks may share from with the user's approval (stands in for ~/Downloads). */
   downloadsDir: string;
+  /** The temp folder tasks and the router may share from freely. */
+  tmpDir: string;
   /** (Re)starts on the same port and data folder. */
   start(): Promise<void>;
   /** A clean shutdown: the server closes first (no exit events reach the coordinator), then processes are killed. */
@@ -52,6 +54,8 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
   }
   const downloadsDir = join(root, 'downloads');
   mkdirSync(downloadsDir, { recursive: true });
+  const tmpDir = join(root, 'tmp');
+  mkdirSync(tmpDir, { recursive: true });
   const routerDir = opts.router ? join(root, 'routers') : null;
   let server: RunnerServer | null = null;
   let port = 0;
@@ -65,6 +69,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
     stats: { cpu: 12.5, memUsed: 8e9, memTotal: 16e9, uptime: 3600 },
     projectDir: n => projectDirs[n],
     downloadsDir,
+    tmpDir,
     async start() {
       const procs = new ProcManager({
         dataDir, locator: fakeLocator(), resolveProject: n => resolveProject(projectDirs, n), routerDir,
@@ -77,7 +82,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
         machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features,
         callers: { isAllowed: async () => true },
         resolveProject: n => resolveProject(projectDirs, n),
-        shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: join(root, 'tmp'), extraRoots: [downloadsDir] }),
+        shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: tmpDir, extraRoots: [downloadsDir] }),
         sessions: createSessionStore({ projectsDir: claudeProjects, projects: projectDirs, platform: process.platform }),
         health: async (): Promise<HealthInfo> => ({
           machine: name, hostname: `${name}-host`, os: process.platform, runnerVersion: '0.0.0-test', protocolVersion: PROTOCOL_VERSION,

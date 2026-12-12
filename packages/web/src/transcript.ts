@@ -21,6 +21,8 @@ export type TaskEntry =
 export type ThreadEntry =
   | { kind: 'user'; seq: number; text: string; target: string | null; bypass: boolean; attachments: AttachmentRecord[] }
   | { kind: 'router'; seq: number; text: string }
+  /** A file the router shared (its share_file tool): the same card as a task's. */
+  | { kind: 'file'; seq: number; shareId: string; name: string; mime: string; size: number; inline: boolean; expiresAt: string }
   /** deleted: the user deleted the task later on (a task_deleted further down): its row stays, but opens nothing. */
   | { kind: 'task'; seq: number; taskId: string; title: string; machine: string; project: string; source: Source; deleted: boolean }
   | { kind: 'status'; seq: number; text: string; tone: Tone };
@@ -157,6 +159,7 @@ export function threadEntries(events: readonly StoredEvent<ThreadEventBody>[]): 
         out.push({ kind: 'user', seq, text: b.target ? b.text.replace(PREFIX, '') : b.text, target: b.target, bypass: b.bypass, attachments: b.attachments ?? [] });
         break;
       case 'router_text': out.push({ kind: 'router', seq, text: b.text }); break;
+      case 'file_shared': out.push({ kind: 'file', seq, shareId: b.shareId, name: b.name, mime: b.mime, size: b.size, inline: b.inline, expiresAt: b.expiresAt }); break;
       case 'task_created':
         out.push({ kind: 'task', seq, taskId: b.taskId, title: b.title, machine: b.machine, project: b.project, source: b.source, deleted: deleted.has(b.taskId) });
         break;

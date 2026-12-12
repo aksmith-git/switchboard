@@ -286,7 +286,9 @@ export type ThreadEventBody =
   | { type: 'task_state'; taskId: string; state: TaskState; detail: string | null }
   /** The user deleted the task: its tab, transcript and approvals are gone (the task_created above it stays, for order). */
   | { type: 'task_deleted'; taskId: string; title: string }
-  | { type: 'notice'; text: string };
+  | { type: 'notice'; text: string }
+  /** The router shared a file (its share_file tool): same card as a task's, in the router tab. */
+  | { type: 'file_shared'; shareId: string; name: string; mime: string; size: number; inline: boolean; expiresAt: string };
 
 export type TaskEvent = StoredEvent<TaskEventBody>;
 export type ThreadEvent = StoredEvent<ThreadEventBody>;

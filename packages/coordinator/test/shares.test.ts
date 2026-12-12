@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanName, SHARE_TTL_MS } from '../src/shares/service.ts';
 import { shareHeaders, shareType } from '../src/shares/mime.ts';
-import { ofType, startCoordinator, taskEvents, TEST_LOGIN, type TestCoordinator } from './coordinator.ts';
+import { ofType, startCoordinator, taskEvents, TEST_LOGIN, threadEvents, type TestCoordinator } from './coordinator.ts';
 import { startTestRunner, waitUntil, type TestRunner } from './runners.ts';
 
 describe('shareType and shareHeaders', () => {
@@ -143,6 +143,16 @@ describe('sharing a file', { timeout: 30_000 }, () => {
     expect(ofType(taskEvents(c!, task.id), 'file_shared')).toEqual([]);
   });
 
+  it('shares a file the user attached (.switchboard/uploads) and tells a task how to share a protected one', async () => {
+    const { task, dir } = await setup();
+    mkdirSync(join(dir, '.switchboard', 'uploads'), { recursive: true });
+    writeFileSync(join(dir, '.switchboard', 'uploads', '2026-12-13-scan.pdf'), 'pdf');
+    writeFileSync(join(dir, '.switchboard', 'secret.txt'), 'x');
+    const link = await c!.shares.share(task.id, '.switchboard/uploads/2026-12-13-scan.pdf');
+    expect(link.name).toBe('2026-12-13-scan.pdf');
+    await expect(c!.shares.share(task.id, '.switchboard/secret.txt')).rejects.toThrow(/copy it to the project folder or the temp folder and share the copy/);
+  });
+
   it('says to update a runner that cannot share, and refuses while the machine is offline', async () => {
     const { task } = await setup({ features: ['uploads', 'title', 'task-mcp'] });
     await expect(c!.shares.share(task.id, 'a.txt')).rejects.toThrow(/update the runner/);
@@ -205,6 +215,29 @@ describe('sharing a file', { timeout: 30_000 }, () => {
     const link = await c!.shares.share(task.id, 'a.txt');
     await c!.threads.delete(thread.id, true);
     expect(c!.store.getSharedFile(link.url.split('/').pop()!)).toBeNull();
+  });
+
+  it('lets the router share a file: a card in the thread, a link that works with only the Tailscale login', async () => {
+    const { thread, dir, get } = await setup();
+    writeFileSync(join(dir, 'out.txt'), 'router made');
+    const link = await c!.shares.shareFromRouter(thread.id, 'pc', 'demo', 'out.txt', 'Result');
+    expect(link).toMatchObject({ name: 'Result.txt', size: 11 });
+    const [card] = threadEvents(c!, thread.id).filter(b => b.type === 'file_shared');
+    expect(card).toMatchObject({ type: 'file_shared', name: 'Result.txt', inline: true });
+    // Safari has no app session or cookie: the Tailscale login header (added by tailscale serve) is all the request has.
+    const got = await get(link.url);
+    expect(got.statusCode).toBe(200);
+    expect(got.body).toBe('router made');
+    expect((await get(link.downloadUrl)).headers['content-disposition']).toMatch(/^attachment;/);
+    expect((await get(link.url, 'GET', null)).statusCode).toBe(401);
+    // No project: an absolute path in the temp folder works, a relative path or a Downloads file does not.
+    const tmpFile = join(runner!.tmpDir, 'r.txt');
+    writeFileSync(tmpFile, 'tmp');
+    expect((await c!.shares.shareFromRouter(thread.id, 'pc', undefined, tmpFile)).size).toBe(3);
+    await expect(c!.shares.shareFromRouter(thread.id, 'pc', undefined, 'out.txt')).rejects.toThrow(/absolute path/);
+    writeFileSync(join(runner!.downloadsDir, 'tax.pdf'), 'pdf');
+    await expect(c!.shares.shareFromRouter(thread.id, 'pc', 'demo', join(runner!.downloadsDir, 'tax.pdf'))).rejects.toThrow(/ask a task on the pc/);
+    await expect(c!.shares.shareFromRouter(thread.id, 'nope', 'demo', 'out.txt')).rejects.toThrow();
   });
 
   it('is offered to a task as the share_file tool, and answers its link', async () => {

@@ -5,6 +5,7 @@ import { ApiError } from '../errors.ts';
 import type { Bus } from '../bus.ts';
 import type { Machines } from '../machines/registry.ts';
 import type { SessionService } from '../sessions.ts';
+import type { SharedFiles } from '../shares/service.ts';
 import type { Store } from '../store/store.ts';
 import type { TaskService } from '../tasks/service.ts';
 import type { ThreadService } from '../threads.ts';
@@ -20,6 +21,7 @@ export interface RouterToolDeps {
   sessions: SessionService;
   routers: RouterService;
   threads: ThreadService;
+  shares: SharedFiles;
   /** Where live messages go (the cat_emote tool). Optional so a tools-only setup needs no bus. */
   bus?: Bus;
   /** Who the router works for, in the tool descriptions (default "the user"). */
@@ -64,6 +66,24 @@ export function buildRouterTools(d: RouterToolDeps): McpTool[] {
       description: 'The machines: online or not, OS, running tasks, projects, and whether Claude needs signing in.',
       input: z.strictObject({}),
       run: () => d.machines.list().map(m => ({ name: m.name, state: m.state, detail: m.detail, os: m.os, busy: m.busy, projects: m.projects })),
+    }),
+    tool({
+      name: 'share_file',
+      description: `Hands ${name} a file that is on one of their machines: a card with Open and Download buttons appears in this `
+        + 'thread\'s router tab, and the answer is its link (valid for 7 days). Give the machine and the file\'s path: absolute, or '
+        + 'relative to project (name the project then). The file must be a regular file of at most 100 MB, not a secret (.env, keys, '
+        + '.git, .ssh), and inside that project or the machine\'s temp folder. A file anywhere else (Downloads, a protected folder) '
+        + `is refused: message a task on that machine and ask it to call its own share_file. Use it only when ${name} asks for a file.`,
+      input: z.strictObject({
+        machine: MachineName,
+        path: z.string().min(1).max(4096).describe('The file: absolute, or relative to project'),
+        project: ProjectName.optional().describe('The project the file is in (needed for a relative path)'),
+        name: z.string().min(1).max(200).optional().describe('A display name for the card (default: the file name)'),
+      }),
+      run: async ({ machine, path, project, name: displayName }, ctx) => {
+        const l = await d.shares.shareFromRouter(ctx.threadId, machine, project, path, displayName);
+        return { link: l.url, downloadLink: l.downloadUrl, name: l.name, size: l.size, expiresAt: l.expiresAt };
+      },
     }),
     tool({
       name: 'list_projects',

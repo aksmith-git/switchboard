@@ -9,6 +9,8 @@
 //
 // The file's address needs nothing but the Tailscale login (docs/notes/api.md, "Access"), which tailscale serve adds
 // for every app on the device, so Safari opens the same address the app does: there is no token to put in it.
+// A file a task or the router shared (the card, SharedFileCard.tsx) does not use the viewer: its Open and Download hand
+// the address to Safari (links.ts openOutside).
 
 import { showsThumb } from './attachments.ts';
 import { EDGE } from './navAnim.ts';
@@ -49,11 +51,6 @@ export const shareUrl = (id: string): string => `/api/files/${id}`;
 /** A shared file's card as a viewer item (its mime has no charset: the viewer only tests the type). */
 export const shareItem = (f: { shareId: string; name: string; mime: string; size: number }): ViewerItem =>
   ({ url: shareUrl(f.shareId), name: f.name, mime: f.mime.split(';')[0]!.trim().toLowerCase(), size: f.size });
-
-/** What a shared file's Open does: images in the viewer over the app; PDF, text and HTML in the browser (the viewer would only show a card); anything else in the viewer's card, which saves it. */
-export function shareOpenMode(f: { mime: string; inline: boolean }): 'viewer' | 'outside' {
-  return f.inline && !f.mime.startsWith('image/svg') && !showsThumb(f.mime.split(';')[0]!) ? 'outside' : 'viewer';
-}
 
 export const uploadUrl = (id: string): string => `/api/uploads/${id}`;
 

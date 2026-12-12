@@ -3,11 +3,11 @@
 // GET /api/files/<id> streams the bytes from the runner through the coordinator, never storing them.
 import { randomBytes } from 'node:crypto';
 import { basename } from 'node:path';
-import { SHARE_MAX_BYTES, type TaskEventBody } from '@switchboard/protocol';
+import { SHARE_MAX_BYTES, type ShareRegistered, type TaskEventBody, type ThreadEventBody } from '@switchboard/protocol';
 import { ApiError } from '../errors.ts';
 import type { Machines } from '../machines/registry.ts';
 import { LinkError } from '../machines/link.ts';
-import { taskStream, type SharedFileRow, type Store } from '../store/store.ts';
+import { taskStream, threadStream, type SharedFileRow, type Store } from '../store/store.ts';
 import { shareType } from './mime.ts';
 
 /** How long a link works. */
@@ -36,20 +36,41 @@ export class SharedFiles {
   async share(taskId: string, path: string, displayName?: string): Promise<SharedLink> {
     const task = this.#o.store.getTask(taskId);
     if (!task) throw new Error('no such task');
-    if (!this.#o.machines.isOnline(task.machine)) throw new Error(`the ${task.machine} is offline`);
-    const link = this.#o.machines.link(task.machine);
-    if (!link.features().includes('share-files')) throw new Error(`update the runner on the ${task.machine} to share files`);
-    let reg;
-    try {
-      reg = await link.registerShare(task.project, path);
-    } catch (e) {
-      throw new Error(e instanceof LinkError ? e.message : (e as Error).message);
-    }
-    if (reg.size > SHARE_MAX_BYTES) throw new Error('the file is too large to share');
+    const reg = await this.#register(task.machine, task.project, path);
     // A file inside the project or the temp folder goes at once; one in another shareable folder (Downloads) needs the OK.
     if (reg.scope === 'outside' && !await this.#o.approve(taskId, { path, ...(displayName ? { name: displayName } : {}), size: reg.size })) {
       throw new Error(`${path} is outside the project and was not approved for sharing`);
     }
+    return this.#record({ taskId, threadId: task.threadId, machine: task.machine, project: task.project }, reg, displayName, taskStream(taskId));
+  }
+
+  /**
+   * The router shares a file on one of the machines (the router's share_file tool): a card in the thread's router tab.
+   * The router has no task to ask the user through, so only the project (named, or none), the temp folder: a file in
+   * Downloads is refused, and the router is told to have a task share it.
+   */
+  async shareFromRouter(threadId: string, machine: string, project: string | undefined, path: string, displayName?: string): Promise<SharedLink> {
+    const reg = await this.#register(machine, project ?? '', path);
+    if (reg.scope === 'outside') throw new Error(`${path} is outside every project (for example in Downloads): ask a task on the ${machine} to share it, since that needs the user's OK`);
+    return this.#record({ taskId: '', threadId, machine, project: project ?? '' }, reg, displayName, threadStream(threadId));
+  }
+
+  async #register(machine: string, project: string, path: string): Promise<ShareRegistered> {
+    if (!this.#o.machines.isOnline(machine)) throw new Error(`the ${machine} is offline`);
+    const link = this.#o.machines.link(machine);
+    if (!link.features().includes('share-files')) throw new Error(`update the runner on the ${machine} to share files`);
+    let reg: ShareRegistered;
+    try {
+      reg = await link.registerShare(project, path);
+    } catch (e) {
+      throw new Error(e instanceof LinkError ? e.message : (e as Error).message);
+    }
+    if (reg.size > SHARE_MAX_BYTES) throw new Error('the file is too large to share');
+    return reg;
+  }
+
+  /** Keeps the link's row and adds the card event to the stream (the task's, or the thread's for the router). */
+  #record(at: { taskId: string; threadId: string; machine: string; project: string }, reg: ShareRegistered, displayName: string | undefined, stream: string): SharedLink {
     // A display name without an extension keeps the file's own, so the type (and Open or Download) still follows the file.
     const ext = /\.[A-Za-z0-9]+$/.exec(reg.name)?.[0] ?? '';
     const asked = cleanName(displayName ?? '');
@@ -58,15 +79,12 @@ export class SharedFiles {
     const type = shareType(reg.name);
     const id = `sf_${randomBytes(24).toString('base64url')}`;
     const expiresAt = new Date(this.#o.now() + SHARE_TTL_MS).toISOString();
-    this.#o.store.insertSharedFile({
-      id, taskId, threadId: task.threadId, machine: task.machine, project: task.project, runnerId: reg.id,
-      name: name, mime: type.mime, size: reg.size, expiresAt,
+    this.#o.store.insertSharedFile({ id, ...at, runnerId: reg.id, name, mime: type.mime, size: reg.size, expiresAt });
+    this.#o.store.appendEvent<TaskEventBody | ThreadEventBody>(stream, {
+      type: 'file_shared', shareId: id, name, mime: type.mime, size: reg.size, inline: type.inline, expiresAt,
     });
-    this.#o.store.appendEvent<TaskEventBody>(taskStream(taskId), {
-      type: 'file_shared', shareId: id, name: name, mime: type.mime, size: reg.size, inline: type.inline, expiresAt,
-    });
-    this.#o.store.audit('file_shared', 'user', `${name} (${reg.size} bytes)`, { machine: task.machine, taskId });
-    return { url: `/api/files/${id}`, downloadUrl: `/api/files/${id}?download=1`, name: name, size: reg.size, expiresAt };
+    this.#o.store.audit('file_shared', 'user', `${name} (${reg.size} bytes)`, { machine: at.machine, ...(at.taskId ? { taskId: at.taskId } : {}) });
+    return { url: `/api/files/${id}`, downloadUrl: `/api/files/${id}?download=1`, name, size: reg.size, expiresAt };
   }
 
   /** The row for a link, or 404 (unknown or expired: the same answer, so an id's existence is not revealed). */

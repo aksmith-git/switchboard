@@ -393,6 +393,17 @@ Download. The file is never copied: `GET /api/files/:id` streams it from the run
   origin) and are never served without it; anything else is `application/octet-stream` and always saved. Every answer has
   `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store`.
 - **Limits:** 100 MB (`SHARE_MAX_BYTES`), checked when shared and again when served.
+- **Where from:** the task's project, the temp folder, and (after an approval card) Downloads. A project's
+  `.switchboard/uploads/` (what the user attached) may be shared; the rest of `.switchboard`, `.git`, `.ssh` and other
+  secrets never. The refusal tells the task to copy the file to the project or temp folder and share the copy.
+- **From the router:** the router MCP server has `share_file { machine, path, project?, name? }`. The router has no task
+  to hold an approval card, so it shares only from the named project (a relative path needs `project`) or the temp folder
+  (an absolute path); Downloads is refused with "ask a task on that machine". The runner is asked with an empty project
+  name for the no-project case. The event is the same `file_shared`, appended to the thread's log (`ThreadEventBody`), and
+  the web app draws it in the router tab. The row's `task_id` is empty.
+- **In Safari:** no token is needed or added. The link's only credential is the Tailscale login header that
+  `tailscale serve` adds for any tailnet device, so Safari (not just the app) can open it; the unguessable id and the
+  7-day expiry are the rest of the model. A device off the tailnet gets 401.
 - **The runner** (feature `share-files`): `POST /shares?project=&path=` checks the path and answers
   `{ id, size, name }`; `GET /shares/<id>?project=` serves a file it issued. A file must be a regular file whose real path
   (symlinks resolved) is inside the project folder or the temp folder (shared at once), or inside a shareable folder

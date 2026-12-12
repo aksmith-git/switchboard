@@ -135,3 +135,9 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 - Commit on a branch and merge to main locally. Never push, add a remote or publish unless the owner asks; a push
   goes through the release check (never `--no-verify`, never `--force`). Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - The scripts and tests need only Node (no Python).
+
+## Sharing files with the user
+`share_file` (task tool, and the router's own tool) gives the user an Open/Download link in the chat. A file must be inside
+the project folder, the temp folder, or Downloads (asks first). A file in a protected place (secrets, `.git`, the rest of
+`.switchboard`) is refused: copy it to the project or temp folder and share the copy. `.switchboard/uploads` (their own
+attachments) can be shared directly.
