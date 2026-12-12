@@ -29,6 +29,9 @@ Switchboard just connects them and puts them in your pocket.
 - **Existing sessions.** Browse the Claude Code sessions already on each machine (including ones started in an IDE)
   and continue or fork them.
 - **Attachments.** Send files and photos to the router or a task; photos are shrunk on the phone before upload.
+- **Files from Claude.** A task can hand you a file it made (a report, an image, an export) with its `share_file` tool: a
+  card with Open and Download appears in the chat. The file stays on its machine and is streamed when you tap it, behind
+  your Tailscale login and an unguessable link that expires after 7 days; HTML opens sandboxed, with no scripts. Files in the project or temp folder go at once; one from your Downloads folder asks you first.
 - **Slash commands, model and effort pickers**, per task.
 - **Usage meters** for your plan's 5-hour and weekly limits, read from Claude's own output at no extra cost.
 - **Thread housekeeping:** pin, group, sort, rename, archive and delete threads, one at a time or in bulk, plus a

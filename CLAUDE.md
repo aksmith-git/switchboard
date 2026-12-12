@@ -23,7 +23,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   titles (src/titles.ts: after a thread's first message, a runner asks haiku for a short title in the background), REST
   API and `/ws` behind the `tailscale serve` login header, the per-thread router (src/router/: prefix parsing, the router
   service, its MCP server at `/mcp` and tools, handoff briefs), the task MCP server at `/mcp/task` (src/tasks/tools.ts:
-  a task renames itself or its thread), existing sessions, uploads
+  a task renames itself or its thread, or hands a file to the user with `share_file`: src/shares/, served at
+  `/api/files/:id` from the runner's src/shares.ts), existing sessions, uploads
   (src/uploads/: kept per thread, copied into a task's project through the runner, blocks for Claude) (src/main.ts:
   `node packages/coordinator/src/main.ts [config path]`). API contract: docs/notes/api.md. It also serves the built
   web app from packages/web/dist.
@@ -125,6 +126,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 - Node >= 24 runs the TypeScript directly: no build step. Import with `.ts` extensions. Only erasable syntax: no enum,
   no namespace, no constructor parameter properties. Use `import type` for types.
 - The runner never accepts raw `claude` arguments or paths from the network: only project names from its own config.
+  The one exception is `POST /shares` (src/shares.ts), which takes a path inside a project once, checks it (real path inside
+  the project or temp folder, no secrets, size cap) and serves only the id it issues.
 - Tests never start the real Claude. Never log tokens, Claude stdout content, or `claude auth status` output.
 - Never put personal data in tracked files: no real hostnames, tailnet names, Tailscale IPs, user names, home folders,
   emails or private project names. Tests use 100.64.0.x, `*.tail1234.ts.net`, `user@example.com` and neutral folders.

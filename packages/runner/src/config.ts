@@ -26,6 +26,11 @@ const RunnerConfigSchema = z.strictObject({
   dataDir: z.string().min(1).nullable().default(null),
   /** macOS: the Keychain generic password holding a `claude setup-token` token for unattended Claude (claudeToken.ts). */
   claudeTokenKeychainItem: z.string().min(1).nullable().default(null),
+  /**
+   * Folders besides a task's project and the temp folder that a task may share files from (the user approves each
+   * share). null: the user's Downloads folder; [] : none.
+   */
+  shareRoots: z.array(z.string().min(1)).nullable().default(null),
   /** Loopback port held as the one-runner-per-machine lock (instanceLock.ts). */
   lockPort: z.number().int().min(1).max(65535).default(7719),
   /** Also append the runner's own log lines to this file (the PC starts it with no console). */

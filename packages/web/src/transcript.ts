@@ -15,6 +15,7 @@ export type TaskEntry =
   | { kind: 'approval'; seq: number; approval: ApprovalInfo }
   | { kind: 'blocked'; seq: number; toolName: string; summary: string }
   | { kind: 'turn'; seq: number; result: string; isError: boolean; costUsd: number; durationMs: number | null }
+  | { kind: 'file'; seq: number; shareId: string; name: string; mime: string; size: number; inline: boolean; expiresAt: string }
   | { kind: 'status'; seq: number; text: string; tone: Tone };
 
 export type ThreadEntry =
@@ -73,6 +74,7 @@ export function taskEntries(events: readonly StoredEvent<TaskEventBody>[], appro
       }
       case 'mode': out.push({ kind: 'status', seq, text: `Switched to ${b.mode === 'bypass' ? 'Bypass' : 'Auto'} by ${by(b.source)}`, tone: b.mode === 'bypass' ? 'danger' : 'muted' }); break;
       case 'notice': out.push({ kind: 'status', seq, text: plainText(b.text), tone: 'muted' }); break;
+      case 'file_shared': out.push({ kind: 'file', seq, shareId: b.shareId, name: b.name, mime: b.mime, size: b.size, inline: b.inline, expiresAt: b.expiresAt }); break;
       case 'approval_decided': break;
     }
   }

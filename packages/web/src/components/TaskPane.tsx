@@ -17,6 +17,7 @@ import { Markdown } from './Markdown.tsx';
 import { ModelPill } from './ModelPill.tsx';
 import { PinnedQuestion } from './PinnedQuestion.tsx';
 import { useSlashCommands } from './SlashCommands.tsx';
+import { SharedFileCard } from './SharedFileCard.tsx';
 import { ToolRow } from './ToolRow.tsx';
 import { UserMessage } from './UserMessage.tsx';
 import { SubagentList } from './SubagentList.tsx';
@@ -138,6 +139,8 @@ function TaskRow({ entry, paneKey, live, project, only, onRetry }: RowProps) {
           <span className="turn-meta mono">· {money(entry.costUsd)}{entry.durationMs !== null ? ` · ${duration(entry.durationMs)}` : ''}</span>
         </div>
       );
+    case 'file':
+      return <div data-key={entry.seq}><SharedFileCard file={entry} /></div>;
     case 'status':
       return <div className={`status-line tone-${entry.tone}`} data-key={entry.seq}>{entry.text}</div>;
   }

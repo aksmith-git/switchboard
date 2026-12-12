@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { PROTOCOL_VERSION, type HealthInfo, type ProcInfo } from '@switchboard/protocol';
 import { ProcManager } from '../../runner/src/procManager.ts';
 import { resolveProject } from '../../runner/src/projects.ts';
+import { ShareRegistry } from '../../runner/src/shares.ts';
 import { createRunnerServer, type RunnerServer } from '../../runner/src/server.ts';
 import { createSessionStore, encodeProjectDir } from '../../runner/src/sessions.ts';
 import { fakeLocator } from '../../runner/test/fake.ts';
@@ -27,6 +28,8 @@ export interface TestRunner {
   stats: { cpu: number | null; memUsed: number; memTotal: number; uptime: number };
   /** The folder of a project. */
   projectDir(name: string): string;
+  /** A folder tasks may share from with the user's approval (stands in for ~/Downloads). */
+  downloadsDir: string;
   /** (Re)starts on the same port and data folder. */
   start(): Promise<void>;
   /** A clean shutdown: the server closes first (no exit events reach the coordinator), then processes are killed. */
@@ -47,6 +50,8 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
     projectDirs[p] = join(root, p);
     mkdirSync(projectDirs[p], { recursive: true });
   }
+  const downloadsDir = join(root, 'downloads');
+  mkdirSync(downloadsDir, { recursive: true });
   const routerDir = opts.router ? join(root, 'routers') : null;
   let server: RunnerServer | null = null;
   let port = 0;
@@ -59,6 +64,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
     signedIn: true,
     stats: { cpu: 12.5, memUsed: 8e9, memTotal: 16e9, uptime: 3600 },
     projectDir: n => projectDirs[n],
+    downloadsDir,
     async start() {
       const procs = new ProcManager({
         dataDir, locator: fakeLocator(), resolveProject: n => resolveProject(projectDirs, n), routerDir,
@@ -71,6 +77,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
         machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features,
         callers: { isAllowed: async () => true },
         resolveProject: n => resolveProject(projectDirs, n),
+        shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: join(root, 'tmp'), extraRoots: [downloadsDir] }),
         sessions: createSessionStore({ projectsDir: claudeProjects, projects: projectDirs, platform: process.platform }),
         health: async (): Promise<HealthInfo> => ({
           machine: name, hostname: `${name}-host`, os: process.platform, runnerVersion: '0.0.0-test', protocolVersion: PROTOCOL_VERSION,

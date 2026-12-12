@@ -41,6 +41,20 @@ export function uploadIdOf(href: string, origin: string): string | null {
   return UPLOAD_PATH.exec(url.pathname)?.[1] ?? null;
 }
 
+/** A file a task shared (the share_file tool): /api/files/<id>, served by the coordinator from the task's machine. */
+const SHARE_PATH = /^\/api\/files\/sf_[A-Za-z0-9_-]{32}$/;
+
+export const shareUrl = (id: string): string => `/api/files/${id}`;
+
+/** A shared file's card as a viewer item (its mime has no charset: the viewer only tests the type). */
+export const shareItem = (f: { shareId: string; name: string; mime: string; size: number }): ViewerItem =>
+  ({ url: shareUrl(f.shareId), name: f.name, mime: f.mime.split(';')[0]!.trim().toLowerCase(), size: f.size });
+
+/** What a shared file's Open does: images in the viewer over the app; PDF, text and HTML in the browser (the viewer would only show a card); anything else in the viewer's card, which saves it. */
+export function shareOpenMode(f: { mime: string; inline: boolean }): 'viewer' | 'outside' {
+  return f.inline && !f.mime.startsWith('image/svg') && !showsThumb(f.mime.split(';')[0]!) ? 'outside' : 'viewer';
+}
+
 export const uploadUrl = (id: string): string => `/api/uploads/${id}`;
 
 /** A sent or uploaded attachment as a viewer item. */
@@ -56,7 +70,7 @@ export const isLocal = (item: ViewerItem): boolean => item.url.startsWith('blob:
 /** Where Download goes: an upload as an attachment (?download=1, so an image or PDF saves instead of showing). */
 export function downloadHref(item: ViewerItem): string {
   if (isLocal(item)) return item.url;
-  return UPLOAD_PATH.test(item.url) ? `${item.url}?download=1` : item.url;
+  return UPLOAD_PATH.test(item.url) || SHARE_PATH.test(item.url) ? `${item.url}?download=1` : item.url;
 }
 
 /** The name in a Content-Disposition header (filename*=UTF-8''… first, then filename="…"), or null. */

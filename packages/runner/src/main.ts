@@ -14,6 +14,7 @@ import { KeepAwake } from './keepAwake.ts';
 import { ProcManager } from './procManager.ts';
 import { ProjectCatalog } from './projects.ts';
 import { createRunnerServer } from './server.ts';
+import { ShareRegistry } from './shares.ts';
 import { createSessionStore } from './sessions.ts';
 import { StatsSampler } from './stats.ts';
 
@@ -47,6 +48,8 @@ const catalog = new ProjectCatalog({
   // Every found folder keeps its name across restarts (a folder added later never takes it).
   namesFile: join(dataDir, 'project-names.json'), log: message => console.log(message),
 });
+const shares = new ShareRegistry({ resolveProject: name => catalog.resolve(name), file: join(dataDir, 'shares.json'),
+  extraRoots: config.shareRoots ?? [join(homedir(), 'Downloads')] });
 const stats = new StatsSampler();
 const projectCount = catalog.list().length;
 console.log(`${projectCount} projects (${Object.keys(config.projects).length} listed, ${projectCount - Object.keys(config.projects).length} found in ${config.projectRoots.length} roots)`);
@@ -86,7 +89,7 @@ async function health(): Promise<HealthInfo> {
 
 for (const address of config.listen) {
   const { host, port } = splitHostPort(address);
-  const { server } = createRunnerServer({ machine: config.machine, token: config.token, runnerVersion, procs, callers, sessions, health, resolveProject: name => catalog.resolve(name) });
+  const { server } = createRunnerServer({ machine: config.machine, token: config.token, runnerVersion, procs, callers, sessions, health, resolveProject: name => catalog.resolve(name), shares });
   const listen = () => server.listen(port, host, () => console.log(`switchboard runner ${runnerVersion} (${config.machine}) on ${address}`));
   // At login Tailscale may not have its address yet: retry until it does.
   server.on('error', err => {

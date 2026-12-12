@@ -8,6 +8,7 @@ import { tokenMatches, type CallerCheck } from './auth.ts';
 import { RunnerError } from './errors.ts';
 import type { ProcManager } from './procManager.ts';
 import type { SessionStore } from './sessions.ts';
+import { ShareError, type ShareRegistry } from './shares.ts';
 import { safeName, writeUpload } from './uploads.ts';
 
 export interface RunnerServerDeps {
@@ -22,6 +23,8 @@ export interface RunnerServerDeps {
   resolveProject: (name: string) => string;
   /** What this runner can do beyond the base protocol, told to the coordinator in the hello (default ['uploads', 'title', 'task-mcp']). */
   features?: string[];
+  /** Files tasks share (POST /shares, GET /shares/<id>); absent: the runner does not list the share-files feature. */
+  shares?: ShareRegistry;
 }
 
 export interface RunnerServer {
@@ -31,7 +34,7 @@ export interface RunnerServer {
 
 /** GET /health, PUT /uploads and WebSocket /v1, all behind the bearer token and the Tailscale caller check. */
 export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
-  const features = deps.features ?? ['uploads', 'title', 'task-mcp'];
+  const features = deps.features ?? ['uploads', 'title', 'task-mcp', ...(deps.shares ? ['share-files'] : [])];
   // Room for a message's inline attachments (base64 in a send's line): see LINK_MAX_PAYLOAD in the protocol.
   const wss = new WebSocketServer({ noServer: true, maxPayload: LINK_MAX_PAYLOAD });
 
@@ -44,10 +47,12 @@ export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
   async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://runner');
     const route = `${req.method} ${url.pathname}`;
-    if (route !== 'GET /health' && route !== 'PUT /uploads') { res.writeHead(404).end(); return; }
+    const shareId = /^GET \/shares\/(rs_[0-9a-f]{32})$/.exec(route)?.[1];
+    if (route !== 'GET /health' && route !== 'PUT /uploads' && route !== 'POST /shares' && !shareId) { res.writeHead(404).end(); return; }
     const status = await denied(req);
     if (status) { req.resume(); res.writeHead(status).end(); return; }
     if (route === 'PUT /uploads') { await handleUpload(url, req, res); return; }
+    if (route === 'POST /shares' || shareId) { req.resume(); handleShare(url, res, shareId); return; }
     try {
       const body = JSON.stringify(await deps.health());
       res.writeHead(200, { 'content-type': 'application/json' }).end(body);
@@ -67,6 +72,23 @@ export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
       reply(200, await writeUpload(dir, name, req));
     } catch (e) {
       reply(500, { error: `could not save the file: ${(e as Error).message}` });
+    }
+  }
+
+  function handleShare(url: URL, res: ServerResponse, id: string | undefined): void {
+    const reply = (code: number, body: unknown) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (!deps.shares) { reply(404, { error: 'this runner does not share files' }); return; }
+    const project = url.searchParams.get('project') ?? '';
+    try {
+      if (!id) { reply(200, deps.shares.register(project, url.searchParams.get('path') ?? '')); return; }
+      const { stream, size } = deps.shares.read(id, project);
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': size });
+      stream.on('error', () => res.destroy());
+      res.on('close', () => stream.destroy());
+      stream.pipe(res);
+    } catch (e) {
+      if (e instanceof ShareError) reply(e.status, { error: e.message });
+      else reply(404, { error: (e as Error).message });
     }
   }
 

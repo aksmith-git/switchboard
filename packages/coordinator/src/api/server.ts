@@ -1,4 +1,4 @@
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ZodError, z } from 'zod';
 import fastifyStatic from '@fastify/static';
@@ -14,6 +14,7 @@ import { ApiError } from '../errors.ts';
 import { readSettings, writeSettings } from '../push.ts';
 import { coordinatorStats } from '../stats.ts';
 import { taskStream, threadStream } from '../store/store.ts';
+import { shareHeaders } from '../shares/mime.ts';
 import { showsInline } from '../uploads/message.ts';
 import { checkLogin, LOGIN_HEADER } from './auth.ts';
 
@@ -182,6 +183,28 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
       .header('x-content-type-options', 'nosniff')
       .header('content-disposition', `${showsInline(u.mime) && !q.download ? 'inline' : 'attachment'}; filename*=UTF-8''${dispositionName(u.name)}`)
       .send(c.attachments.stream(u.id));
+  });
+  // ---- files a task shared: streamed from the machine that holds them, never stored here ----
+  const sharedFile = (req: FastifyRequest) => {
+    const { id } = req.params as { id: string };
+    if (!/^sf_[A-Za-z0-9_-]{32}$/.test(id)) throw new ApiError(404, 'not_found', 'this shared file does not exist or its link has expired');
+    const download = FileQuery.parse(req.query).download === '1';
+    const row = c.shares.find(id);
+    return { row, headers: (size: number | null) => shareHeaders(row.name, row.mime, size, download) };
+  };
+  // HEAD (the viewer's name, type and size) answers the headers alone, without asking the runner for the file.
+  app.head('/api/files/:id', async (req, reply) => {
+    const { row, headers } = sharedFile(req);
+    return reply.headers(headers(row.size)).send();
+  });
+  app.get('/api/files/:id', async (req, reply) => {
+    const { row, headers } = sharedFile(req);
+    const ctl = new AbortController();
+    req.raw.on('close', () => ctl.abort());
+    const res = await c.shares.open(row, ctl.signal);
+    const length = Number(res.headers.get('content-length'));
+    return reply.headers(headers(Number.isFinite(length) && res.headers.has('content-length') ? length : null))
+      .send(Readable.fromWeb(res.body as import('node:stream/web').ReadableStream));
   });
   app.post('/api/threads/:id/router/stop', async req => c.routers.stop(needThread(idParam(req)).id));
 
