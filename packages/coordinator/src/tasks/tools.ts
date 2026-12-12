@@ -53,7 +53,8 @@ export function buildTaskTools(d: TaskToolDeps): McpTool[] {
         + 'task\'s chat, and the answer is its link (valid for 7 days). The file stays where it is and is read from there when '
         + `${name} taps it. Use it for files you created that ${name} should look at or keep, not for every file you touch. `
         + 'The path is absolute or relative to the project; it must be a regular file of at most 100 MB, not a secret (.env, keys, '
-        + `.git, .ssh), and inside the project or the temp folder (shared at once) or the Downloads folder (${name} is asked first).`,
+        + `.git, .ssh), and inside the project or the temp folder (shared at once) or the Downloads folder (${name} is asked first). `
+        + 'Attachments in .switchboard/uploads can be shared too. A file in any other protected place (secrets, .git, the rest of .switchboard) is refused: copy it to the project folder or the temp folder and share the copy.',
       input: z.strictObject({
         path: z.string().min(1).max(4096).describe('The file: absolute, or relative to the project folder'),
         name: z.string().min(1).max(200).optional().describe('A display name for the card (default: the file name)'),

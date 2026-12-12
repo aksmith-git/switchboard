@@ -2,6 +2,8 @@
 // (POST /shares); the runner checks it then and answers an id, and only that id can be fetched (GET /shares/<id>), so
 // no path from the network is ever opened by name after that. A file is shared only from inside its project or the
 // temp folder (real paths, so a symlink out of either is refused), never from a secrets folder, and never past the cap.
+// A project's .switchboard/uploads (the attachments the user sent) is the one part of .switchboard that may be shared.
+// A router has no project: it registers with an empty project name, so only the temp folder and absolute paths apply.
 import { closeSync, createReadStream, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -21,6 +23,7 @@ const DENIED_DIRS = new Set(['.git', '.ssh', '.gnupg', '.aws', '.switchboard', '
 const DENIED_FILE = /^(\.env(\..*)?|\.netrc|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|.*\.(pem|key|p12|pfx|keystore))$/i;
 const KEEP_MS = 8 * 24 * 3600_000;
 
+interface Root { path: string; free: boolean; project: boolean }
 interface Entry { path: string; at: number }
 
 export interface ShareRegistryOptions {
@@ -52,26 +55,35 @@ export class ShareRegistry {
   #now(): number { return (this.#o.now ?? Date.now)(); }
   #max(): number { return this.#o.maxBytes ?? SHARE_MAX_BYTES; }
 
-  /** The real folders files may be shared from: the project and the temp folder (free), then the extra ones. */
-  #roots(project: string): Array<{ path: string; free: boolean }> {
+  /**
+   * The real folders files may be shared from: the project (when there is one) and the temp folder (free), then the
+   * extra ones. base: where a relative path starts (the project); null with no project.
+   */
+  #roots(project: string): { roots: Root[]; base: string | null } {
     const real = (r: string) => { try { return realpathSync.native(r); } catch { return null; } };
-    const all = [
-      { path: this.#o.resolveProject(project), free: true }, { path: this.#o.tmp ?? tmpdir(), free: true },
-      ...(this.#o.extraRoots ?? []).map(path => ({ path, free: false })),
+    const all: Root[] = [
+      ...(project ? [{ path: this.#o.resolveProject(project), free: true, project: true }] : []),
+      { path: this.#o.tmp ?? tmpdir(), free: true, project: false },
+      ...(this.#o.extraRoots ?? []).map(path => ({ path, free: false, project: false })),
     ];
-    return all.flatMap(r => { const path = real(r.path); return path ? [{ path, free: r.free }] : []; });
+    const roots = all.flatMap(r => { const path = real(r.path); return path ? [{ ...r, path }] : []; });
+    return { roots, base: roots.find(r => r.project)?.path ?? null };
   }
 
   /** Where a real path is allowed ('project': free; 'outside': needs the user's approval), or a ShareError. */
-  #check(real: string, roots: Array<{ path: string; free: boolean }>): 'project' | 'outside' {
+  #check(real: string, roots: Root[]): 'project' | 'outside' {
     const hits = roots.flatMap(r => {
       const rel = relative(r.path, real);
-      return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) ? [{ rel, free: r.free }] : [];
+      return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) ? [{ rel, free: r.free, project: r.project }] : [];
     });
     if (!hits.length) throw new ShareError(403, 'only files inside the task\'s project, the temp folder or a shareable folder can be shared');
-    const parts = hits[0]!.rel.split(sep);
+    const first = hits[0]!;
+    let parts = first.rel.split(sep);
+    // The project's .switchboard/uploads holds only what the user attached themselves: it may be shared (what is under
+    // it is checked like any other folder). The rest of .switchboard is never shared.
+    if (first.project && parts.length > 2 && parts[0]!.toLowerCase() === '.switchboard' && parts[1]!.toLowerCase() === 'uploads') parts = parts.slice(2);
     if (parts.slice(0, -1).some(p => DENIED_DIRS.has(p.toLowerCase())) || DENIED_FILE.test(parts[parts.length - 1]!)) {
-      throw new ShareError(403, 'that file is in a protected place (secrets, keys, .git) and is never shared');
+      throw new ShareError(403, 'that file is in a protected place (secrets, keys, .git, .switchboard) and is never shared; if it is a file you need to share, copy it to the project folder or the temp folder and share the copy');
     }
     return hits.some(h => h.free) ? 'project' : 'outside';
   }
@@ -93,10 +105,11 @@ export class ShareRegistry {
   /** Checks a task's file (absolute, or relative to its project) and answers an id for it. */
   register(project: string, requested: string): ShareRegistered {
     if (!requested || requested.includes('\0')) throw new ShareError(400, 'a file path is needed');
-    const roots = this.#roots(project);
+    const { roots, base } = this.#roots(project);
+    if (!base && !isAbsolute(requested)) throw new ShareError(400, 'give an absolute path, or name the project the file is in');
     let real: string;
     try {
-      real = realpathSync.native(resolve(roots[0]!.path, requested));
+      real = realpathSync.native(base ? resolve(base, requested) : requested);
     } catch {
       throw new ShareError(404, 'there is no such file');
     }
@@ -119,7 +132,7 @@ export class ShareRegistry {
     if (!e || this.#now() - e.at > KEEP_MS) throw new ShareError(404, 'that file is no longer shared');
     let real: string;
     try { real = realpathSync.native(e.path); } catch { throw new ShareError(404, 'the file is gone'); }
-    this.#check(real, this.#roots(project));
+    this.#check(real, this.#roots(project).roots);
     const { fd, size } = this.#open(real);
     return { stream: createReadStream(real, { fd, autoClose: true, end: Math.max(0, size - 1) }), size };
   }

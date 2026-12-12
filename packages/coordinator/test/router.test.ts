@@ -57,7 +57,7 @@ describe('router sessions', { timeout: 2 * SPAWN_WAIT }, () => {
     const log = readFileSync(join(mac.dataDir, 'logs', `${routerOf(c, thread.id)!.procId}.jsonl`), 'utf8');
     const init = log.split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>).find(l => l.subtype === 'init')!;
     expect(init.tools).toEqual([
-      'list_machines', 'list_projects', 'start_task', 'message_task', 'stop_task', 'task_status', 'list_tasks', 'task_result',
+      'list_machines', 'share_file', 'list_projects', 'start_task', 'message_task', 'stop_task', 'task_status', 'list_tasks', 'task_result',
       'handoff', 'list_sessions', 'resume_session', 'rename_thread', 'cat_emote', 'rename_task',
     ].map(n => `mcp__switchboard__${n}`));
     expect(init.permissionMode).toBe('dontAsk');

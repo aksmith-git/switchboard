@@ -1,3 +1,4 @@
+import { SharedFileCard } from './SharedFileCard.tsx';
 import { useEffect, useMemo, useRef } from 'react';
 import { useApp, useServices } from '../app.ts';
 import { orList, routerPlaceholder } from '../composer.ts';
@@ -79,6 +80,8 @@ function Row({ row, threadId, openTaskId }: { row: ThreadRow; threadId: string; 
       );
     case 'router':
       return <div className="msg msg-router" data-key={row.seq}><Markdown text={row.text} /></div>;
+    case 'file':
+      return <div data-key={row.seq}><SharedFileCard file={row} /></div>;
     case 'tasks':
       return <div data-key={row.seq}><TaskList threadId={threadId} tasks={row.tasks} openTaskId={openTaskId} /></div>;
     case 'status':

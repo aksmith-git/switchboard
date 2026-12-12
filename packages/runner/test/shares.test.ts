@@ -90,6 +90,41 @@ describe('ShareRegistry', () => {
     for (const p of ['.git/config', '.ssh/notes.txt', '.env', '.env.local', 'server.pem', 'id_ed25519', 'api.key']) refused(() => registry().register('demo', p), 403);
   });
 
+  it('shares what the user attached (.switchboard/uploads), but nothing else under .switchboard', () => {
+    mkdirSync(join(project, '.switchboard', 'uploads'), { recursive: true });
+    writeFileSync(join(project, '.switchboard', 'uploads', '2026-12-13-photo.png'), 'png');
+    writeFileSync(join(project, '.switchboard', 'uploads', '2026-12-13-key.pem'), 'x');
+    writeFileSync(join(project, '.switchboard', 'state.json'), 'x');
+    mkdirSync(join(project, '.switchboard', 'uploads', '.git'), { recursive: true });
+    writeFileSync(join(project, '.switchboard', 'uploads', '.git', 'config'), 'x');
+    const r = registry();
+    expect(r.register('demo', '.switchboard/uploads/2026-12-13-photo.png')).toMatchObject({ name: '2026-12-13-photo.png', scope: 'project' });
+    refused(() => r.register('demo', '.switchboard/uploads/2026-12-13-key.pem'), 403);
+    refused(() => r.register('demo', '.switchboard/uploads/.git/config'), 403);
+    try { r.register('demo', '.switchboard/state.json'); } catch (e) { expect((e as Error).message).toMatch(/copy it to the project folder/); return; }
+    throw new Error('expected a refusal');
+  });
+
+  it('serves a shared upload again when read, and an uploads folder outside a project stays protected', () => {
+    mkdirSync(join(project, '.switchboard', 'uploads'), { recursive: true });
+    writeFileSync(join(project, '.switchboard', 'uploads', 'a.txt'), 'hi');
+    const r = registry();
+    const id = r.register('demo', '.switchboard/uploads/a.txt').id;
+    expect(r.read(id, 'demo').size).toBe(2);
+    mkdirSync(join(tmp, '.switchboard', 'uploads'), { recursive: true });
+    writeFileSync(join(tmp, '.switchboard', 'uploads', 'b.txt'), 'x');
+    refused(() => r.register('demo', join(tmp, '.switchboard', 'uploads', 'b.txt')), 403);
+  });
+
+  it('with no project (the router): an absolute path in the temp folder, never a relative path or a project file', () => {
+    writeFileSync(join(tmp, 'out.csv'), 'a,b'); writeFileSync(join(project, 'p.txt'), 'x');
+    const r = registry();
+    expect(r.register('', join(tmp, 'out.csv'))).toMatchObject({ size: 3, scope: 'project' });
+    refused(() => r.register('', 'out.csv'), 400);
+    refused(() => r.register('', join(project, 'p.txt')), 403);
+    refused(() => r.register('', join(outside, 'x')), 404);
+  });
+
   it('refuses a directory, a missing file, an empty path and a NUL', () => {
     mkdirSync(join(project, 'dir'));
     refused(() => registry().register('demo', 'dir'), 400);

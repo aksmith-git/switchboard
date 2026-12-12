@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { StoredEvent, TaskEventBody } from '@switchboard/protocol';
 import { expiryText } from '../src/components/SharedFileCard.tsx';
-import { taskEntries } from '../src/transcript.ts';
-import { downloadHref, shareItem, shareOpenMode, shareUrl } from '../src/viewer.ts';
+import { taskEntries, threadEntries } from '../src/transcript.ts';
+import { downloadHref, shareItem, shareUrl } from '../src/viewer.ts';
 
 const ID = `sf_${'A'.repeat(32)}`;
 const at = '2026-12-08T00:00:00.000Z';
@@ -21,6 +21,17 @@ describe('shared files in the transcript', () => {
   });
 });
 
+describe('files the router shared', () => {
+  it('shows a thread file_shared event as a file entry among the router rows', () => {
+    const entries = threadEntries([
+      { seq: 1, at, body: { type: 'router_text', text: 'Here you go.' } },
+      { seq: 2, at, body: { type: 'file_shared', shareId: ID, name: 'out.png', mime: 'image/png', size: 9, inline: true, expiresAt: '2026-12-15T00:00:00.000Z' } },
+    ]);
+    expect(entries.map(e => e.kind)).toEqual(['router', 'file']);
+    expect(entries[1]).toMatchObject({ kind: 'file', seq: 2, shareId: ID, name: 'out.png' });
+  });
+});
+
 describe('shared file links', () => {
   it('points at /api/files and downloads with ?download=1', () => {
     const item = shareItem({ shareId: ID, name: 'a.pdf', mime: 'application/pdf', size: 5 });
@@ -31,15 +42,6 @@ describe('shared file links', () => {
 
   it('drops the charset from the type the viewer sees', () => {
     expect(shareItem({ shareId: ID, name: 'a.txt', mime: 'text/plain; charset=utf-8', size: 1 }).mime).toBe('text/plain');
-  });
-
-  it('opens images in the viewer and other viewable files in the browser; the rest in the viewer card', () => {
-    expect(shareOpenMode({ mime: 'image/png', inline: true })).toBe('viewer');
-    expect(shareOpenMode({ mime: 'application/pdf', inline: true })).toBe('outside');
-    expect(shareOpenMode({ mime: 'text/html; charset=utf-8', inline: true })).toBe('outside');
-    expect(shareOpenMode({ mime: 'text/plain; charset=utf-8', inline: true })).toBe('outside');
-    expect(shareOpenMode({ mime: 'image/svg+xml', inline: true })).toBe('viewer');
-    expect(shareOpenMode({ mime: 'application/octet-stream', inline: false })).toBe('viewer');
   });
 
   it('says when the link works until, or that it expired', () => {

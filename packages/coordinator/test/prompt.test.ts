@@ -77,11 +77,13 @@ describe('buildRouterPrompt: brevity and asking the task', () => {
     expect(prompt).toContain('offer to start one');
   });
 
-  it('tells the router that tasks can share files and to ask the task that has the file', () => {
+  it('tells the router to share files with its own tool, and to ask a task for what it cannot reach', () => {
     expect(prompt).toContain('## Files and links');
     expect(prompt).toContain('share_file');
     expect(prompt).toContain('do not say you cannot send files');
-    expect(prompt).toContain("the file's card is in that task's tab");
+    expect(prompt).toContain('call share_file');
+    expect(prompt).toContain('yourself');
+    expect(prompt).toContain('ask a task on that machine');
     expect(prompt.indexOf('## Files and links')).toBeLessThan(prompt.indexOf('## Rules'));
   });
 

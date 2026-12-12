@@ -105,7 +105,11 @@ opened, so nothing is stored on the hub. The link needs the Tailscale login like
 gets a card with Open and Download (`SharedFileCard`). HTML and SVG open only under a sandbox CSP; unknown types only
 download. This is the one place a path from the coordinator reaches a runner's file system (the allowlist rule for
 projects and uploads still holds everywhere else), which is why the runner repeats the checks on every fetch and serves
-only ids it issued.
+only ids it issued. The router can share too (its `share_file`, no approval card: its own project or the temp folder
+only; the card appears in the router tab). A project's `.switchboard/uploads` can be shared. Open and Download hand the
+address to the browser, which on the iOS home-screen app is Safari through the same `x-safari-https` hand-over as links in
+chat (iOS 16 and earlier, or the setting off, fall back to the in-app browser sheet). The address carries no token: Safari
+on a tailnet device has the same Tailscale login the app does.
 
 ## Attachments
 
