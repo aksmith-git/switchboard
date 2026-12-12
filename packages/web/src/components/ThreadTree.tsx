@@ -16,6 +16,7 @@ import { NewGroupDialog, useGroupActions, useTaskActions, useThreadActions, type
 import { sectionBulkItems, useBulkMenuItems } from './BulkActions.tsx';
 import { anyWaiting, waitingJobs } from '../backgroundJobs.ts';
 import { JobBadge } from './BackgroundJobs.tsx';
+import { threadStatus } from '../threadStatus.ts';
 import { StateGlyph, SubagentBadge } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
 import { ContextMenu, MoreMenu } from './Menu.tsx';
@@ -205,10 +206,14 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
             ? <InlineRename thread={n.thread} onError={e => setError(errorText(e))} />
             : <span className="tree-title">{n.thread.title}</span>}
           {n.thread.pinned && <Icon name="pin" size={13} className="tree-pin" label="Pinned" />}
-          {n.needs > 0
-            ? <span className="pill-count" aria-label={`${n.needs} need${n.needs === 1 ? 's' : ''} you`}>{n.needs}</span>
-            : n.latest && <span className="tree-latest"><StateGlyph state={n.latest} /></span>}
-          <JobBadge count={anyWaiting(n.tasks)} />
+          {(() => {
+            const st = threadStatus(n.needs, n.latest, anyWaiting(n.tasks));
+            if (st.kind === 'needs') return <span className="pill-count" aria-label={`${st.count} need${st.count === 1 ? 's' : ''} you`}>{st.count}</span>;
+            if (st.kind === 'working') return <span className="tree-latest"><StateGlyph state="working" /></span>;
+            if (st.kind === 'job') return <JobBadge count={st.count} />;
+            if (st.kind === 'state') return <span className="tree-latest"><StateGlyph state={st.state} /></span>;
+            return null;
+          })()}
           {list && <Grip {...dragHandle(list, n.thread.id)} />}
         </div>
         {row.expanded && n.tasks.length > 0 && (
