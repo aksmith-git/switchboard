@@ -477,3 +477,14 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
 }
 .subagent[data-status="failed"] .subagent-action { color: var(--sb-err); }
 
+
+/* A file the task shared (SharedFileCard.tsx): name and size, with Open and Download. */
+.file-card {
+  display: flex; align-items: center; gap: 10px; max-width: 34em; margin: 6px 0; padding: 8px 10px;
+  border: 1px solid var(--sb-border); border-radius: var(--sb-radius); background: var(--sb-bg-inset);
+}
+.file-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.file-card-name { color: var(--sb-fg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-card-meta { color: var(--sb-fg-muted); font-size: var(--sb-fs-meta); }
+.file-card-actions { display: flex; flex: none; gap: 6px; }
+@media (max-width: 480px) { .file-card { flex-wrap: wrap; } .file-card-actions { width: 100%; } .file-card-actions > * { flex: 1; justify-content: center; } }

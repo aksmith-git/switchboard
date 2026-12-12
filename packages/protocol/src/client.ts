@@ -267,7 +267,12 @@ export type TaskEventBody =
   | { type: 'turn_done'; result: string; isError: boolean; costUsd: number; durationMs: number | null }
   | { type: 'state'; state: TaskState; detail: string | null }
   | { type: 'mode'; mode: TaskMode; source: Source }
-  | { type: 'notice'; text: string };
+  | { type: 'notice'; text: string }
+  /**
+   * The task shared a file (the share_file tool). The card links /api/files/<shareId> (and ?download=1) until expiresAt.
+   * inline: the browser can show it in place (images, PDF, text, sandboxed HTML); otherwise Open downloads it.
+   */
+  | { type: 'file_shared'; shareId: string; name: string; mime: string; size: number; inline: boolean; expiresAt: string };
 
 export type ThreadEventBody =
   /**

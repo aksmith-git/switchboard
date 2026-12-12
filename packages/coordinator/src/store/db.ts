@@ -192,6 +192,25 @@ const MIGRATIONS: string[] = [
   insert into thread_groups (name, position)
     select g, row_number() over (order by g collate nocase) - 1 from (select distinct "group" as g from threads where "group" is not null);
   `,
+  // Files a task shared (the share_file tool): the unguessable id in the link, the runner's own id for the file, and when
+  // the link stops working. The file itself stays on its machine.
+  `
+  create table shared_files (
+    id text primary key,
+    task_id text not null,
+    thread_id text not null,
+    machine text not null,
+    project text not null,
+    runner_id text not null,
+    name text not null,
+    mime text not null,
+    size integer not null,
+    created_at text not null,
+    expires_at text not null
+  );
+  create index shared_files_task on shared_files(task_id);
+  create index shared_files_thread on shared_files(thread_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

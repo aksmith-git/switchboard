@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { PROTOCOL_VERSION, type HealthInfo, type ProcInfo } from '@switchboard/protocol';
 import { ProcManager } from '../../runner/src/procManager.ts';
 import { resolveProject } from '../../runner/src/projects.ts';
+import { ShareRegistry } from '../../runner/src/shares.ts';
 import { createRunnerServer, type RunnerServer } from '../../runner/src/server.ts';
 import { createSessionStore, encodeProjectDir } from '../../runner/src/sessions.ts';
 import { fakeLocator } from '../../runner/test/fake.ts';
@@ -71,6 +72,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
         machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features,
         callers: { isAllowed: async () => true },
         resolveProject: n => resolveProject(projectDirs, n),
+        shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: join(root, 'tmp') }),
         sessions: createSessionStore({ projectsDir: claudeProjects, projects: projectDirs, platform: process.platform }),
         health: async (): Promise<HealthInfo> => ({
           machine: name, hostname: `${name}-host`, os: process.platform, runnerVersion: '0.0.0-test', protocolVersion: PROTOCOL_VERSION,

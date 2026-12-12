@@ -112,6 +112,11 @@ export interface StoredCommands { commands: SlashCommand[]; origin: CommandOrigi
 
 export interface UploadRow { id: string; threadId: string; name: string; mime: string; size: number; createdAt: string; sent: boolean }
 
+export interface SharedFileRow {
+  id: string; taskId: string; threadId: string; machine: string; project: string; runnerId: string;
+  name: string; mime: string; size: number; createdAt: string; expiresAt: string;
+}
+
 export interface AuditRow { id: number; at: string; action: string; source: Source; machine: string | null; taskId: string | null; detail: string }
 
 type Row = Record<string, unknown>;
@@ -300,6 +305,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       this.db.prepare('delete from events where stream = ?').run(threadStream(id));
       this.db.prepare('delete from routers where thread_id = ?').run(id);
       this.db.prepare('delete from uploads where thread_id = ?').run(id);
+      this.db.prepare('delete from shared_files where thread_id = ?').run(id);
       this.db.prepare('delete from threads where id = ?').run(id);
     });
   }
@@ -310,6 +316,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       this.db.prepare('delete from approvals where task_id = ?').run(id);
       this.db.prepare('delete from task_commands where task_id = ?').run(id);
       this.db.prepare('delete from events where stream = ?').run(taskStream(id));
+      this.db.prepare('delete from shared_files where task_id = ?').run(id);
       this.db.prepare('delete from tasks where id = ?').run(id);
     });
   }
@@ -464,6 +471,25 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
 
   deleteUploads(ids: readonly string[]): void {
     for (const id of ids) this.db.prepare('delete from uploads where id = ?').run(id);
+  }
+
+  // ---- shared files ----
+
+  insertSharedFile(f: Omit<SharedFileRow, 'createdAt'>): SharedFileRow {
+    const createdAt = this.nowIso();
+    this.db.prepare(`insert into shared_files (id, task_id, thread_id, machine, project, runner_id, name, mime, size, created_at, expires_at)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(f.id, f.taskId, f.threadId, f.machine, f.project, f.runnerId, f.name, f.mime, f.size, createdAt, f.expiresAt);
+    return { ...f, createdAt };
+  }
+
+  getSharedFile(id: string): SharedFileRow | null {
+    const r = this.db.prepare('select * from shared_files where id = ?').get(id) as Row | undefined;
+    return r ? fromDb(r) as unknown as SharedFileRow : null;
+  }
+
+  deleteExpiredSharedFiles(iso: string): void {
+    this.db.prepare('delete from shared_files where expires_at < ?').run(iso);
   }
 
   // ---- tasks ----

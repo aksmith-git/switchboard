@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Title } from '@switchboard/protocol';
 import { DEFAULT_OWNER, type Owner } from '../owner.ts';
 import { tool, type McpTool, type ToolContext } from '../router/mcp.ts';
+import type { SharedFiles } from '../shares/service.ts';
 import type { ThreadService } from '../threads.ts';
 import type { TaskService } from './service.ts';
 
@@ -12,12 +13,14 @@ import type { TaskService } from './service.ts';
 /** The task MCP server's instructions. */
 export function taskInstructions(owner: Owner = DEFAULT_OWNER): string {
   return `Switchboard shows this Claude Code task as a tab in one of ${owner.name}'s threads. Rename the task or the thread `
-    + `only when ${owner.name} asks for it.`;
+    + `only when ${owner.name} asks for it. When you make a file ${owner.name} should see (a report, an image, a build, an export), `
+    + 'call share_file with its path: it puts a card with Open and Download buttons in this task, and works from their phone.';
 }
 
 export interface TaskToolDeps {
   tasks: TaskService;
   threads: ThreadService;
+  shares: SharedFiles;
   /** Who the task works for, in the tool descriptions (default "the user"). */
   owner?: Owner;
 }
@@ -42,6 +45,22 @@ export function buildTaskTools(d: TaskToolDeps): McpTool[] {
         + 'asks for a new name.',
       input: z.strictObject({ title: Title }),
       run: ({ title }, ctx) => ({ title: d.threads.rename(ctx.threadId, title).title }),
+    }),
+    tool({
+      name: 'share_file',
+      description: `Hands a file on this machine to ${name} in Switchboard: a card with Open and Download buttons appears in this `
+        + 'task\'s chat, and the answer is its link (valid for 7 days). The file stays where it is and is read from there when '
+        + `${name} taps it. Use it for files you created that ${name} should look at or keep, not for every file you touch. `
+        + 'The path is absolute or relative to the project; it must be inside the project or the temp folder, a regular file of at '
+        + 'most 100 MB, and not a secret (.env, keys, .git, .ssh).',
+      input: z.strictObject({
+        path: z.string().min(1).max(4096).describe('The file: absolute, or relative to the project folder'),
+        name: z.string().min(1).max(200).optional().describe('A display name for the card (default: the file name)'),
+      }),
+      run: async ({ path, name: displayName }, ctx) => {
+        const l = await d.shares.share(taskOf(ctx), path, displayName);
+        return { link: l.url, downloadLink: l.downloadUrl, name: l.name, size: l.size, expiresAt: l.expiresAt };
+      },
     }),
   ];
 }

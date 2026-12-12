@@ -12,6 +12,7 @@ import { buildRouterTools, routerInstructions } from './router/tools.ts';
 import { SessionService } from './sessions.ts';
 import { openDb } from './store/db.ts';
 import { Store } from './store/store.ts';
+import { SharedFiles } from './shares/service.ts';
 import { UploadFiles } from './uploads/files.ts';
 import { Attachments } from './uploads/service.ts';
 import { TaskService, type TaskMcpUrl } from './tasks/service.ts';
@@ -74,6 +75,8 @@ export interface Coordinator {
   /** Names threads after their first message. */
   namer: ThreadNamer;
   attachments: Attachments;
+  /** Files tasks share (the share_file tool, GET /api/files/:id). */
+  shares: SharedFiles;
   /** Slash command lists: each task's, and the cache per machine and project. */
   commands: CommandService;
   mcp: McpServer;
@@ -109,6 +112,7 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
     heldTaskMs: o.heldTaskMs, reminderMs: o.reminderMs, initTimeoutMs: o.initTimeoutMs, stopGraceMs: o.stopGraceMs,
     turnSettleMs: o.turnSettleMs, deleteWaitMs: o.deleteWaitMs, defaultModel: o.defaultModel, mcpUrl: o.taskMcpUrl ?? null, owner, log,
   });
+  const shares = new SharedFiles({ store, machines, now: o.now });
   const sessions = new SessionService({ store, machines, tasks });
   const routers = new RouterService({
     store, bus, machines, usage, attachments, routerMachine: o.routerMachine ?? null, model: o.routerModel ?? null, projectIndexFile: o.projectIndexFile ?? null, mcpUrl: o.mcpUrl ?? null,
@@ -121,13 +125,13 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   const threads = new ThreadService({ store, bus, machines, tasks, routers, attachments, namer, deleteWaitMs: o.deleteWaitMs, owner, now: o.now });
   const commands = new CommandService(store, machines);
   const mcp = new McpServer(buildRouterTools({ store, machines, tasks, sessions, routers, threads, bus, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, routerInstructions(owner));
-  const taskMcp = new McpServer(buildTaskTools({ tasks, threads, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, taskInstructions(owner));
+  const taskMcp = new McpServer(buildTaskTools({ tasks, threads, shares, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, taskInstructions(owner));
   let archiveTimer: NodeJS.Timeout | null = null;
   let sweepTimer: NodeJS.Timeout | null = null;
   machines.on('online', name => log(`${name} is online`));
   machines.on('offline', name => log(`${name} is offline`));
   return {
-    store, bus, machines, tasks, sessions, routers, threads, namer, attachments, commands, mcp, taskMcp, usage, notifier, presence,
+    store, bus, machines, tasks, sessions, routers, threads, namer, attachments, shares, commands, mcp, taskMcp, usage, notifier, presence,
     start() {
       tasks.recover();
       routers.recover();
@@ -146,6 +150,7 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
       const sweep = () => {
         try {
           attachments.sweep((o.now ?? Date.now)());
+          shares.sweep();
         } catch (e) {
           log(`upload sweep failed: ${(e as Error).message}`);
         }

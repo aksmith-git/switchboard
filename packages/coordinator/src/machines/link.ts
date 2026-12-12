@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { Readable, Transform } from 'node:stream';
 import WebSocket from 'ws';
 import type {
-  ErrorCode, ExitEvent, HealthInfo, HelloResult, OutEvent, RunnerMessage, RunnerRequest, SessionEvent, UploadWritten,
+  ErrorCode, ExitEvent, HealthInfo, HelloResult, OutEvent, RunnerMessage, RunnerRequest, SessionEvent, ShareRegistered, UploadWritten,
 } from '@switchboard/protocol';
 import { LINK_MAX_PAYLOAD } from '@switchboard/protocol';
 
@@ -160,6 +160,35 @@ export class MachineLink extends EventEmitter<{ state: [LinkState]; ready: []; o
       throw new LinkError('internal', why?.error ?? `HTTP ${res.status}`);
     }
     return (await res.json()) as UploadWritten;
+  }
+
+  /** POST /shares: the runner checks a task's file (a path in its project) and answers its id for it; throws LinkError. */
+  async registerShare(project: string, path: string): Promise<ShareRegistered> {
+    if (this.#state !== 'online') throw new LinkError('offline', `${this.name} is offline`);
+    const res = await this.#shareFetch(`/shares?${new URLSearchParams({ project, path })}`, 'POST');
+    return (await res.json()) as ShareRegistered;
+  }
+
+  /** GET /shares/<id>: the shared file's bytes (the caller streams res.body); throws LinkError with the runner's reason. */
+  fetchShare(runnerId: string, project: string, signal?: AbortSignal): Promise<Response> {
+    if (this.#state !== 'online') return Promise.reject(new LinkError('offline', `${this.name} is offline`));
+    return this.#shareFetch(`/shares/${runnerId}?${new URLSearchParams({ project })}`, 'GET', signal);
+  }
+
+  async #shareFetch(path: string, method: 'GET' | 'POST', signal?: AbortSignal): Promise<Response> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.#url.replace(/^ws/, 'http')}${path}`, {
+        method, headers: { authorization: `Bearer ${this.#token}` }, signal: signal ?? AbortSignal.timeout(30_000),
+      });
+    } catch (e) {
+      throw new LinkError('internal', `${this.name} did not answer: ${(e as Error).message}`);
+    }
+    if (!res.ok) {
+      const why = await res.json().catch(() => null) as { error?: string } | null;
+      throw new LinkError('internal', why?.error ?? `HTTP ${res.status}`);
+    }
+    return res;
   }
 
   #setState(state: LinkState, detail: string | null = null): void {

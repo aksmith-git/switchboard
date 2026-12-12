@@ -14,7 +14,7 @@ export interface TaskSpec {
 }
 
 /** The Switchboard tools a task may call without asking (the MCP server is named switchboard in its config file). */
-export const TASK_MCP_TOOLS = ['mcp__switchboard__rename_task', 'mcp__switchboard__rename_thread'];
+export const TASK_MCP_TOOLS = ['mcp__switchboard__rename_task', 'mcp__switchboard__rename_thread', 'mcp__switchboard__share_file'];
 
 export interface RouterSpec {
   kind: 'router';
@@ -51,7 +51,7 @@ export function buildClaudeArgs(spec: TaskSpec | RouterSpec): string[] {
     args.push('--allowedTools', 'mcp__switchboard', '--mcp-config', spec.mcpConfigFile, '--strict-mcp-config', '--tools', '',
       '--append-system-prompt-file', spec.systemPromptFile);
   } else if (spec.mcpConfigFile) {
-    // A task keeps the user's own MCP servers (no --strict-mcp-config) and gets the two rename tools, allowed up front so
+    // A task keeps the user's own MCP servers (no --strict-mcp-config) and gets the rename tools and share_file, allowed up front so
     // renaming never raises a permission card.
     args.push('--mcp-config', spec.mcpConfigFile, '--allowedTools', TASK_MCP_TOOLS.join(','));
   }

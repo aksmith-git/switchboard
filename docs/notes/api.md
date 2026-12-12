@@ -68,6 +68,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `POST /api/threads/:id/messages` | `{ text, ifOffline?: "refuse" \| "hold", project?, attachments? }` | `MessageResult`: `{ target: "router" }` or `{ target: "task", task }` (below) |
 | `POST /api/uploads?thread=<id>&name=<name>` | The file, raw, with its `content-type` | `201 UploadInfo`: `{ id, name, mime, size, kind }` (see Attachments) |
 | `GET /api/uploads/:id?download=1` | | The file (see Attachments); `HEAD` answers its headers alone |
+| `GET /api/files/:id?download=1` | | A file a task shared (see Shared files); `HEAD` answers its headers alone |
 | `POST /api/threads/:id/router/stop` | | `ThreadInfo`. Interrupts the router's turn and drops its queued messages |
 | `GET /api/sessions?machine&project` | | `SessionInfo[]`, newest first; `openElsewhere` when the file changed in the last 2 minutes |
 | `GET /api/sessions/:id?machine&project&limit=50` | | `SessionMessage[]`: the last messages, for a preview |
@@ -355,7 +356,7 @@ token `401`. It is MCP over Streamable HTTP with plain JSON answers: no sessions
 
 ## The task MCP server (`/mcp/task`)
 
-Each task's Claude also gets a small Switchboard MCP server, so the user can ask a task to rename itself or its thread.
+Each task's Claude also gets a small Switchboard MCP server, so the user can ask a task to rename itself or its thread, and so a task can hand a file to the user (`share_file`).
 `POST /mcp/task` with `Authorization: Bearer <token>`: the token is made for each task process (only its sha256 is
 kept, in `tasks.token_hash`) and names the task. Other methods get `405`, a missing or unknown token `401`; the same
 JSON-only Streamable HTTP as `/mcp`.
@@ -364,16 +365,41 @@ JSON-only Streamable HTTP as `/mcp`.
 |---|---|---|
 | `rename_task` | `title` | Renames this task |
 | `rename_thread` | `title` | Renames the task's thread |
+| `share_file` | `path, name?` | Shares a file on the task's machine with the user: `path` is absolute or relative to the project; `name` is a display name for the card (its extension is kept from the file when it has none). Answers `{ link, downloadLink, name, size, expiresAt }` (see Shared files) and adds a `file_shared` event to the task |
 
 - **The address** (`taskMcpUrlFor` in the coordinator's `config.ts`): a machine whose runner the coordinator reaches on
   127.0.0.1 (the Mac) gets `http://<listen>/mcp/task`; any other (the PC) gets the app's address plus `/mcp/task`:
   `publicUrl` in the coordinator config, or else the vapid `subject` when it is https (tailscale serve passes the path
   through). No address: that machine's tasks get no tools.
 - **The runner** writes the config to a temp file (mode 0600, deleted when the process ends) and starts Claude with
-  `--mcp-config <file> --allowedTools mcp__switchboard__rename_task,mcp__switchboard__rename_thread`, without
-  `--strict-mcp-config`: the task keeps the user's own MCP servers, and the two tools never raise a permission card.
+  `--mcp-config <file> --allowedTools mcp__switchboard__rename_task,mcp__switchboard__rename_thread,mcp__switchboard__share_file`, without
+  `--strict-mcp-config`: the task keeps the user's own MCP servers, and the tools never raise a permission card.
 - **Old runners:** the coordinator sends `mcp` in a task spawn only to a runner whose hello lists the `task-mcp`
   feature. A resumed or restarted task gets a new token with each new process.
+
+## Shared files
+
+A task shares a file with the `share_file` tool (above). The coordinator asks the task's runner to check it, keeps a row
+(`shared_files`) with an unguessable id (`sf_` and 32 base64url characters) and an expiry (7 days), and adds a task event
+`{ type: 'file_shared', shareId, name, mime, size, inline, expiresAt }`, which the web app draws as a card with Open and
+Download. The file is never copied: `GET /api/files/:id` streams it from the runner through the coordinator.
+
+- **Access:** the usual Tailscale login, plus the id. An unknown, malformed or expired id is `404`; a machine that is
+  offline `409 offline`; a runner that fails `502 runner_failed`. Without `?download=1` the file is shown in place when
+  its type allows (`inline`), else saved; `?download=1` always saves (`Content-Disposition: attachment`).
+- **Type:** from the file's own extension, never its content or the display name: images (png, jpeg, gif, webp), PDF and
+  text (`text/plain; charset=utf-8`, so source, logs, JSON and markdown show as text) are shown in place; HTML and SVG
+  are shown in place under `Content-Security-Policy: sandbox; default-src 'none'; …` (no script, no network, an opaque
+  origin) and are never served without it; anything else is `application/octet-stream` and always saved. Every answer has
+  `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store`.
+- **Limits:** 100 MB (`SHARE_MAX_BYTES`), checked when shared and again when served.
+- **The runner** (feature `share-files`): `POST /shares?project=&path=` checks the path and answers
+  `{ id, size, name }`; `GET /shares/<id>?project=` serves a file it issued. A file must be a regular file whose real path
+  (symlinks resolved) is inside the project folder or the temp folder, so `..` and symlinks that lead out are refused; files
+  in `.git`, `.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker` or `.switchboard`, and `.env*`, `.netrc`, `.npmrc`, `*.pem`, `*.key`,
+  `id_*` and similar, are never shared. Everything is checked again on each fetch (a file swapped for a symlink since is
+  refused), and only ids the runner issued are served. It keeps them for 8 days in `<dataDir>/shares.json` (mode 0600).
+- **Cleanup:** expired rows are swept hourly; deleting a task or thread removes its rows. The file itself stays where it is.
 
 ## Questions and answers
 
