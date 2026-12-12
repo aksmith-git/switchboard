@@ -395,10 +395,16 @@ Download. The file is never copied: `GET /api/files/:id` streams it from the run
 - **Limits:** 100 MB (`SHARE_MAX_BYTES`), checked when shared and again when served.
 - **The runner** (feature `share-files`): `POST /shares?project=&path=` checks the path and answers
   `{ id, size, name }`; `GET /shares/<id>?project=` serves a file it issued. A file must be a regular file whose real path
-  (symlinks resolved) is inside the project folder or the temp folder, so `..` and symlinks that lead out are refused; files
+  (symlinks resolved) is inside the project folder or the temp folder (shared at once), or inside a shareable folder
+  (the runner config's `shareRoots`, default the user's Downloads: the user is asked first), so `..` and symlinks that
+  lead out are refused; the answer's `scope` is `project` or `outside`. Files
   in `.git`, `.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker` or `.switchboard`, and `.env*`, `.netrc`, `.npmrc`, `*.pem`, `*.key`,
   `id_*` and similar, are never shared. Everything is checked again on each fetch (a file swapped for a symlink since is
   refused), and only ids the runner issued are served. It keeps them for 8 days in `<dataDir>/shares.json` (mode 0600).
+- **Approval:** a file with scope `outside` raises an approval card for `mcp__switchboard__share_file` (the input shows the
+  path, name and size), whatever the task's mode; the task waits in `waiting` until it is answered. The decision is
+  never sent to Claude: `share_file` itself answers the task (shared, or "was not approved"). An unanswered card is
+  cancelled after 30 minutes, and a task whose process ends cancels it; both refuse the share. "Always" is not offered.
 - **Cleanup:** expired rows are swept hourly; deleting a task or thread removes its rows. The file itself stays where it is.
 
 ## Questions and answers

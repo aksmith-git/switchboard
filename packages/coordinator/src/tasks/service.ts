@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type {
   ApprovalInfo, AttachmentRecord, BackgroundJobInfo, Effort, Source, SpawnResult, SubagentInfo, TaskEventBody, TaskInfo, TaskMode, TaskState, ThreadEventBody,
 } from '@switchboard/protocol';
@@ -504,6 +504,36 @@ export class TaskService {
     const task = this.#o.store.getTask(row.taskId);
     if (task?.state === 'waiting' && this.approvals.pendingCount(task.id) === 0) this.#transition(task.id, 'approvals_cleared', null);
     return this.approvals.info(row);
+  }
+
+  /**
+   * A task wants to share a file outside its project (the share_file tool): an approval card like any permission
+   * request, answered here instead of in Claude's process (its decision is never sent to Claude). Resolves true when
+   * the user allows it; false when they deny it, or the task's process ends first. Waits at most waitMs (default 30 min).
+   */
+  async askToShare(taskId: string, what: { path: string; name?: string; size: number }, waitMs = 30 * 60_000, pollMs = 500): Promise<boolean> {
+    const task = this.#need(taskId);
+    const row = this.approvals.open(task, `share-${randomUUID()}`, {
+      subtype: 'can_use_tool', toolName: 'mcp__switchboard__share_file', toolUseId: null, description: null, suggestions: null,
+      input: { path: what.path, ...(what.name ? { name: what.name } : {}), size: what.size },
+      decisionReason: 'This file is outside the task\'s project, so it needs your OK to be shared.',
+    });
+    if (!row) return false;
+    this.#o.store.updateApproval(row.id, { sent: true });
+    this.#transition(taskId, 'approval_opened', null);
+    this.approvals.announce(row, this.#o.store.getTask(taskId) ?? task);
+    const until = Date.now() + waitMs;
+    for (;;) {
+      const now = this.#o.store.getApproval(row.id);
+      if (!now || now.state !== 'pending') return now?.state === 'allowed';
+      if (Date.now() >= until) {
+        this.approvals.cancel(taskId, row.requestId);
+        const t = this.#o.store.getTask(taskId);
+        if (t?.state === 'waiting' && this.approvals.pendingCount(taskId) === 0) this.#transition(taskId, 'approvals_cleared', null);
+        return false;
+      }
+      await new Promise(r => setTimeout(r, pollMs));
+    }
   }
 
   /** After a (re)start: reattach to every live process, re-arm timers. Call before machines.start(). */

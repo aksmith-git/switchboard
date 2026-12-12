@@ -98,7 +98,8 @@ coordinator.
 
 The other way from Attachments: a task hands a file to the user with the `share_file` MCP tool (docs/notes/api.md,
 "Shared files"). The file stays on its machine. The runner checks the path once when it is shared (real path inside the
-project or the temp folder, no secrets, regular file, at most 100 MB) and issues its own id for it; the coordinator keeps
+project or the temp folder, no secrets, regular file, at most 100 MB; a file in a shareable folder such as Downloads
+needs the user's approval card first) and issues its own id for it; the coordinator keeps
 a row with a separate unguessable link id and a 7-day expiry, and streams the bytes from the runner when the link is
 opened, so nothing is stored on the hub. The link needs the Tailscale login like every other route. The task's transcript
 gets a card with Open and Download (`SharedFileCard`). HTML and SVG open only under a sandbox CSP; unknown types only

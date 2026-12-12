@@ -22,10 +22,13 @@ export function cleanName(name: string): string {
   return Array.from(base).slice(0, 200).join('');
 }
 
-export class SharedFiles {
-  readonly #o: { store: Store; machines: Machines; now: () => number };
+/** Asks the user whether a task may share a file outside its project: true when they allow it. */
+export type ShareApproval = (taskId: string, what: { path: string; name?: string; size: number }) => Promise<boolean>;
 
-  constructor(o: { store: Store; machines: Machines; now?: () => number }) {
+export class SharedFiles {
+  readonly #o: { store: Store; machines: Machines; approve: ShareApproval; now: () => number };
+
+  constructor(o: { store: Store; machines: Machines; approve: ShareApproval; now?: () => number }) {
     this.#o = { ...o, now: o.now ?? Date.now };
   }
 
@@ -43,6 +46,10 @@ export class SharedFiles {
       throw new Error(e instanceof LinkError ? e.message : (e as Error).message);
     }
     if (reg.size > SHARE_MAX_BYTES) throw new Error('the file is too large to share');
+    // A file inside the project or the temp folder goes at once; one in another shareable folder (Downloads) needs the OK.
+    if (reg.scope === 'outside' && !await this.#o.approve(taskId, { path, ...(displayName ? { name: displayName } : {}), size: reg.size })) {
+      throw new Error(`${path} is outside the project and was not approved for sharing`);
+    }
     // A display name without an extension keeps the file's own, so the type (and Open or Download) still follows the file.
     const ext = /\.[A-Za-z0-9]+$/.exec(reg.name)?.[0] ?? '';
     const asked = cleanName(displayName ?? '');

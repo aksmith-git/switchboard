@@ -112,7 +112,7 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
     heldTaskMs: o.heldTaskMs, reminderMs: o.reminderMs, initTimeoutMs: o.initTimeoutMs, stopGraceMs: o.stopGraceMs,
     turnSettleMs: o.turnSettleMs, deleteWaitMs: o.deleteWaitMs, defaultModel: o.defaultModel, mcpUrl: o.taskMcpUrl ?? null, owner, log,
   });
-  const shares = new SharedFiles({ store, machines, now: o.now });
+  const shares = new SharedFiles({ store, machines, approve: (taskId, what) => tasks.askToShare(taskId, what), now: o.now });
   const sessions = new SessionService({ store, machines, tasks });
   const routers = new RouterService({
     store, bus, machines, usage, attachments, routerMachine: o.routerMachine ?? null, model: o.routerModel ?? null, projectIndexFile: o.projectIndexFile ?? null, mcpUrl: o.mcpUrl ?? null,

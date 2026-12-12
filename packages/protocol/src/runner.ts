@@ -123,8 +123,11 @@ export interface ProcInfo {
 export interface HelloResult { protocolVersion: number; runnerVersion: string; machine: string; features?: string[] }
 /** PUT /uploads's answer: the path inside the project, the size, and the line count of a text file (null otherwise). */
 export interface UploadWritten { path: string; size: number; lines: number | null }
-/** POST /shares's answer: the runner's id for the shared file, its size and its base name. */
-export interface ShareRegistered { id: string; size: number; name: string }
+/**
+ * POST /shares's answer: the runner's id for the shared file, its size and its base name, and where it is: in the
+ * project (or the temp folder), or outside it (a shareable folder such as Downloads), which the user must approve.
+ */
+export interface ShareRegistered { id: string; size: number; name: string; scope: 'project' | 'outside' }
 /** The largest file a task may share (the runner and the coordinator both refuse more). */
 export const SHARE_MAX_BYTES = 100 * MB;
 export interface SpawnResult { procId: string; sessionId: string }

@@ -32,6 +32,22 @@ describe('ShareRegistry', () => {
     expect(r.register('demo', join(project, 'out', 'a b.png')).name).toBe('a b.png');
   });
 
+  it('tells a file in a shareable folder (Downloads) from one in the project or temp folder', () => {
+    const downloads = join(root, 'Downloads');
+    mkdirSync(downloads);
+    writeFileSync(join(downloads, 'bank.pdf'), 'x'); writeFileSync(join(project, 'a.txt'), 'x'); writeFileSync(join(tmp, 'b.txt'), 'x');
+    writeFileSync(join(downloads, '.env'), 'x'); writeFileSync(join(outside, 'c.txt'), 'x');
+    symlinkSync(join(outside, 'c.txt'), join(downloads, 'sneaky.txt'));
+    const r = registry({ extraRoots: [downloads] });
+    expect(r.register('demo', join(downloads, 'bank.pdf')).scope).toBe('outside');
+    expect(r.register('demo', 'a.txt').scope).toBe('project');
+    expect(r.register('demo', join(tmp, 'b.txt')).scope).toBe('project');
+    refused(() => r.register('demo', join(downloads, '.env')), 403);
+    refused(() => r.register('demo', join(downloads, 'sneaky.txt')), 403);
+    refused(() => r.register('demo', join(outside, 'c.txt')), 403);
+    refused(() => registry().register('demo', join(downloads, 'bank.pdf')), 403);
+  });
+
   it('shares from the temp folder', () => {
     writeFileSync(join(tmp, 'x.csv'), 'a,b');
     expect(registry().register('demo', join(tmp, 'x.csv')).size).toBe(3);

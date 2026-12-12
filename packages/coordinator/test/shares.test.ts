@@ -148,6 +148,57 @@ describe('sharing a file', { timeout: 30_000 }, () => {
     await expect(c!.shares.share(task.id, 'a.txt')).rejects.toThrow(/update the runner/);
   });
 
+  it('asks first for a file outside the project (Downloads): shared when allowed, refused when denied', async () => {
+    const { task, dir } = await setup();
+    writeFileSync(join(runner!.downloadsDir, 'tax.pdf'), 'pdf');
+    writeFileSync(join(dir, 'ok.txt'), 'ok');
+    const inProject = await c!.shares.share(task.id, 'ok.txt');
+    expect(inProject.name).toBe('ok.txt');
+    expect(c!.store.listApprovals({ taskId: task.id })).toEqual([]);
+
+    const path = join(runner!.downloadsDir, 'tax.pdf');
+    const pending = c!.shares.share(task.id, path, 'Tax');
+    await waitUntil(() => c!.store.listApprovals({ taskId: task.id, state: 'pending' }).length === 1);
+    const [card] = c!.store.listApprovals({ taskId: task.id, state: 'pending' });
+    expect(card).toMatchObject({ toolName: 'mcp__switchboard__share_file', kind: 'permission', input: { path, name: 'Tax', size: 3 } });
+    expect(ofType(taskEvents(c!, task.id), 'file_shared')).toHaveLength(1);
+    await c!.tasks.decide(card.id, { decision: 'allow' }, 'user');
+    expect(await pending).toMatchObject({ name: 'Tax.pdf', size: 3 });
+    expect(ofType(taskEvents(c!, task.id), 'file_shared')).toHaveLength(2);
+
+    const denied = c!.shares.share(task.id, path);
+    await waitUntil(() => c!.store.listApprovals({ taskId: task.id, state: 'pending' }).length === 1);
+    await c!.tasks.decide(c!.store.listApprovals({ taskId: task.id, state: 'pending' })[0].id, { decision: 'deny' }, 'user');
+    await expect(denied).rejects.toThrow(/not approved/);
+    expect(ofType(taskEvents(c!, task.id), 'file_shared')).toHaveLength(2);
+  });
+
+  it('gives up on an approval nobody answers, and cancels the card', async () => {
+    const { task } = await setup();
+    writeFileSync(join(runner!.downloadsDir, 'x.txt'), 'x');
+    await expect(c!.tasks.askToShare(task.id, { path: 'x', size: 1 }, 50, 10)).resolves.toBe(false);
+    expect(c!.store.listApprovals({ taskId: task.id })[0]!.state).toBe('cancelled');
+  });
+
+  it('holds a working task in "waiting" while its share_file call waits for the OK, then shares', async () => {
+    runner = await startTestRunner('pc', { projects: ['demo'] });
+    c = await startCoordinator([runner], { api: true, initTimeoutMs: 30_000 });
+    c.tasks.mcpUrl = () => `${c!.apiUrl}/mcp/task`;
+    const file = join(runner.downloadsDir, 'invoice.pdf');
+    writeFileSync(file, 'pdf!');
+    const thread = c.store.createThread('T');
+    const task = await c.tasks.create({
+      threadId: thread.id, machine: 'pc', project: 'demo', title: 'T', mode: 'bypass', ifOffline: 'refuse', source: 'user',
+      prompt: `mcp share_file ${JSON.stringify({ path: file })}`,
+    });
+    await waitUntil(() => c!.store.listApprovals({ taskId: task.id, state: 'pending' }).length === 1, 30_000);
+    expect(c.store.getTask(task.id)!.state).toBe('waiting');
+    expect(ofType(taskEvents(c, task.id), 'file_shared')).toEqual([]);
+    await c.tasks.decide(c.store.listApprovals({ taskId: task.id, state: 'pending' })[0].id, { decision: 'allow' }, 'user');
+    await waitUntil(() => ofType(taskEvents(c!, task.id), 'file_shared').length === 1, 30_000);
+    expect(c.store.getTask(task.id)!.state).not.toBe('waiting');
+  });
+
   it('is removed with its thread', async () => {
     const { task, thread, dir } = await setup();
     writeFileSync(join(dir, 'a.txt'), 'a');

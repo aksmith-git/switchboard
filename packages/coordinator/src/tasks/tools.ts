@@ -51,8 +51,8 @@ export function buildTaskTools(d: TaskToolDeps): McpTool[] {
       description: `Hands a file on this machine to ${name} in Switchboard: a card with Open and Download buttons appears in this `
         + 'task\'s chat, and the answer is its link (valid for 7 days). The file stays where it is and is read from there when '
         + `${name} taps it. Use it for files you created that ${name} should look at or keep, not for every file you touch. `
-        + 'The path is absolute or relative to the project; it must be inside the project or the temp folder, a regular file of at '
-        + 'most 100 MB, and not a secret (.env, keys, .git, .ssh).',
+        + 'The path is absolute or relative to the project; it must be a regular file of at most 100 MB, not a secret (.env, keys, '
+        + `.git, .ssh), and inside the project or the temp folder (shared at once) or the Downloads folder (${name} is asked first).`,
       input: z.strictObject({
         path: z.string().min(1).max(4096).describe('The file: absolute, or relative to the project folder'),
         name: z.string().min(1).max(200).optional().describe('A display name for the card (default: the file name)'),
