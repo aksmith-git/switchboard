@@ -49,7 +49,7 @@ const catalog = new ProjectCatalog({
   namesFile: join(dataDir, 'project-names.json'), log: message => console.log(message),
 });
 const shares = new ShareRegistry({ resolveProject: name => catalog.resolve(name), file: join(dataDir, 'shares.json'),
-  extraRoots: config.shareRoots ?? [join(homedir(), 'Downloads')] });
+  extraRoots: config.shareRoots ?? [join(homedir(), 'Downloads')], shareDir: join(dataDir, 'share') });
 const stats = new StatsSampler();
 const projectCount = catalog.list().length;
 console.log(`${projectCount} projects (${Object.keys(config.projects).length} listed, ${projectCount - Object.keys(config.projects).length} found in ${config.projectRoots.length} roots)`);

@@ -393,12 +393,14 @@ Download. The file is never copied: `GET /api/files/:id` streams it from the run
   origin) and are never served without it; anything else is `application/octet-stream` and always saved. Every answer has
   `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store`.
 - **Limits:** 100 MB (`SHARE_MAX_BYTES`), checked when shared and again when served.
-- **Where from:** the task's project, the temp folder, and (after an approval card) Downloads. A project's
+- **Where from:** the machine's share folder (`<dataDir>/share`, `~/.switchboard/share`, `C:\Users\<user>\.switchboard\share` on
+  Windows; the runner creates it at start; always allowed, any project, the router too, no approval), the task's project,
+  the temp folder, and (after an approval card) Downloads. A project's
   `.switchboard/uploads/` (what the user attached) may be shared; the rest of `.switchboard`, `.git`, `.ssh` and other
-  secrets never. The refusal tells the task to copy the file to the project or temp folder and share the copy.
+  secrets never. The refusal tells the task to copy the file into the share folder (the runner's message gives its exact path) and share the copy.
 - **From the router:** the router MCP server has `share_file { machine, path, project?, name? }`. The router has no task
-  to hold an approval card, so it shares only from the named project (a relative path needs `project`) or the temp folder
-  (an absolute path); Downloads is refused with "ask a task on that machine". The runner is asked with an empty project
+  to hold an approval card, so it shares only from the share folder (an absolute path, or a bare file name with no `project`), the named project (a
+  relative path needs `project`) or the temp folder (an absolute path); Downloads is refused with "ask a task on that machine". The runner is asked with an empty project
   name for the no-project case. The event is the same `file_shared`, appended to the thread's log (`ThreadEventBody`), and
   the web app draws it in the router tab. The row's `task_id` is empty.
 - **In Safari:** no token is needed or added. The link's only credential is the Tailscale login header that
@@ -406,7 +408,7 @@ Download. The file is never copied: `GET /api/files/:id` streams it from the run
   7-day expiry are the rest of the model. A device off the tailnet gets 401.
 - **The runner** (feature `share-files`): `POST /shares?project=&path=` checks the path and answers
   `{ id, size, name }`; `GET /shares/<id>?project=` serves a file it issued. A file must be a regular file whose real path
-  (symlinks resolved) is inside the project folder or the temp folder (shared at once), or inside a shareable folder
+  (symlinks resolved) is inside the share folder (`<dataDir>/share`), the project folder or the temp folder (shared at once), or inside a shareable folder
   (the runner config's `shareRoots`, default the user's Downloads: the user is asked first), so `..` and symlinks that
   lead out are refused; the answer's `scope` is `project` or `outside`. Files
   in `.git`, `.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker` or `.switchboard`, and `.env*`, `.netrc`, `.npmrc`, `*.pem`, `*.key`,

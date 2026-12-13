@@ -84,6 +84,8 @@ describe('buildRouterPrompt: brevity and asking the task', () => {
     expect(prompt).toContain('call share_file');
     expect(prompt).toContain('yourself');
     expect(prompt).toContain('ask a task on that machine');
+    expect(prompt).toContain('~/.switchboard/share');
+    expect(prompt).toContain('%USERPROFILE%\\.switchboard\\share');
     expect(prompt.indexOf('## Files and links')).toBeLessThan(prompt.indexOf('## Rules'));
   });
 

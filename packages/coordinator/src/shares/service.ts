@@ -46,12 +46,12 @@ export class SharedFiles {
 
   /**
    * The router shares a file on one of the machines (the router's share_file tool): a card in the thread's router tab.
-   * The router has no task to ask the user through, so only the project (named, or none), the temp folder: a file in
+   * The router has no task to ask the user through, so only the share folder, the project (named, or none), the temp folder: a file in
    * Downloads is refused, and the router is told to have a task share it.
    */
   async shareFromRouter(threadId: string, machine: string, project: string | undefined, path: string, displayName?: string): Promise<SharedLink> {
     const reg = await this.#register(machine, project ?? '', path);
-    if (reg.scope === 'outside') throw new Error(`${path} is outside every project (for example in Downloads): ask a task on the ${machine} to share it, since that needs the user's OK`);
+    if (reg.scope === 'outside') throw new Error(`${path} is outside every project (for example in Downloads): ask a task on the ${machine} to copy it into the share folder (~/.switchboard/share) or to share it itself, since that needs the user's OK`);
     return this.#record({ taskId: '', threadId, machine, project: project ?? '' }, reg, displayName, threadStream(threadId));
   }
 

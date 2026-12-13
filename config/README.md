@@ -41,5 +41,5 @@ Keep the real files private (`chmod 600`). They hold the runner tokens and the V
 | `claudePath`, `tailscalePath` | Where Claude Code and the Tailscale CLI are. Left out, they are found automatically. |
 | `claudeTokenKeychainItem` | macOS only: a login-Keychain item holding a `claude setup-token` token, for when the runner starts before you sign in. |
 | `logFile` | Also write the runner's log to this file. Windows starts the runner with no console. |
-| `shareRoots` | Folders besides a task's project and the temp folder that a task may share files from with the `share_file` tool, each share asked of you first. Default (`null`): your Downloads folder; `[]`: none. |
+| `shareRoots` | Folders besides a task's project, the temp folder and the always-allowed share folder (`<dataDir>/share`, `~/.switchboard/share`, created at start) that a task may share files from with the `share_file` tool, each share asked of you first. Default (`null`): your Downloads folder; `[]`: none. |
 | `dataDir`, `lockPort` | Overrides for the runner's state folder and its single-instance lock port. |

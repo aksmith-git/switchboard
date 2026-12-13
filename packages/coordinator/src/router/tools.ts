@@ -71,9 +71,9 @@ export function buildRouterTools(d: RouterToolDeps): McpTool[] {
       name: 'share_file',
       description: `Hands ${name} a file that is on one of their machines: a card with Open and Download buttons appears in this `
         + 'thread\'s router tab, and the answer is its link (valid for 7 days). Give the machine and the file\'s path: absolute, or '
-        + 'relative to project (name the project then). The file must be a regular file of at most 100 MB, not a secret (.env, keys, '
-        + '.git, .ssh), and inside that project or the machine\'s temp folder. A file anywhere else (Downloads, a protected folder) '
-        + `is refused: message a task on that machine and ask it to call its own share_file. Use it only when ${name} asks for a file.`,
+        + 'relative to project (name the project then; with no project a relative path is a file name in the machine\'s share folder). The file must be a regular file of at most 100 MB, not a secret (.env, keys, '
+        + '.git, .ssh), and inside the machine\'s share folder (~/.switchboard/share, C:\\Users\\<user>\\.switchboard\\share on Windows: always allowed, no project needed), that project or the temp folder. '
+        + `Put files you want to hand over in the share folder (a task can copy one there). A file anywhere else (Downloads, a protected folder) is refused: message a task on that machine and ask it to copy it into the share folder or call its own share_file. Use it only when ${name} asks for a file.`,
       input: z.strictObject({
         machine: MachineName,
         path: z.string().min(1).max(4096).describe('The file: absolute, or relative to project'),

@@ -127,7 +127,7 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   no namespace, no constructor parameter properties. Use `import type` for types.
 - The runner never accepts raw `claude` arguments or paths from the network: only project names from its own config.
   The one exception is `POST /shares` (src/shares.ts), which takes a path inside a project once, checks it (real path inside
-  the project or temp folder, no secrets, size cap) and serves only the id it issues.
+  the project, share or temp folder, no secrets, size cap) and serves only the id it issues.
 - Tests never start the real Claude. Never log tokens, Claude stdout content, or `claude auth status` output.
 - Never put personal data in tracked files: no real hostnames, tailnet names, Tailscale IPs, user names, home folders,
   emails or private project names. Tests use 100.64.0.x, `*.tail1234.ts.net`, `user@example.com` and neutral folders.
@@ -138,6 +138,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 
 ## Sharing files with the user
 `share_file` (task tool, and the router's own tool) gives the user an Open/Download link in the chat. A file must be inside
-the project folder, the temp folder, or Downloads (asks first). A file in a protected place (secrets, `.git`, the rest of
-`.switchboard`) is refused: copy it to the project or temp folder and share the copy. `.switchboard/uploads` (their own
+the share folder (`~/.switchboard/share`, `C:\Users\<user>\.switchboard\share` on Windows: `<dataDir>/share`, created when
+the runner starts, always allowed, any project, the router too, no approval), the project folder, the temp folder, or
+Downloads (asks first). Put files to hand over in the share folder. A file in a protected place (secrets, `.git`, the rest
+of `.switchboard`) is refused: copy it into the share folder and share the copy. `.switchboard/uploads` (their own
 attachments) can be shared directly.

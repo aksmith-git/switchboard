@@ -98,14 +98,14 @@ coordinator.
 
 The other way from Attachments: a task hands a file to the user with the `share_file` MCP tool (docs/notes/api.md,
 "Shared files"). The file stays on its machine. The runner checks the path once when it is shared (real path inside the
-project or the temp folder, no secrets, regular file, at most 100 MB; a file in a shareable folder such as Downloads
+project, the temp folder or the runner's share folder (`<dataDir>/share`, `~/.switchboard/share`: always allowed, for any project and the router), no secrets, regular file, at most 100 MB; a file in a shareable folder such as Downloads
 needs the user's approval card first) and issues its own id for it; the coordinator keeps
 a row with a separate unguessable link id and a 7-day expiry, and streams the bytes from the runner when the link is
 opened, so nothing is stored on the hub. The link needs the Tailscale login like every other route. The task's transcript
 gets a card with Open and Download (`SharedFileCard`). HTML and SVG open only under a sandbox CSP; unknown types only
 download. This is the one place a path from the coordinator reaches a runner's file system (the allowlist rule for
 projects and uploads still holds everywhere else), which is why the runner repeats the checks on every fetch and serves
-only ids it issued. The router can share too (its `share_file`, no approval card: its own project or the temp folder
+only ids it issued. The router can share too (its `share_file`, no approval card: its own project, the temp folder or the share folder
 only; the card appears in the router tab). A project's `.switchboard/uploads` can be shared. Open and Download hand the
 address to the browser, which on the iOS home-screen app is Safari through the same `x-safari-https` hand-over as links in
 chat (iOS 16 and earlier, or the setting off, fall back to the in-app browser sheet). The address carries no token: Safari

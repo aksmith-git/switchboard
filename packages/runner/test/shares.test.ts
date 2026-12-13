@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -101,7 +101,7 @@ describe('ShareRegistry', () => {
     expect(r.register('demo', '.switchboard/uploads/2026-12-13-photo.png')).toMatchObject({ name: '2026-12-13-photo.png', scope: 'project' });
     refused(() => r.register('demo', '.switchboard/uploads/2026-12-13-key.pem'), 403);
     refused(() => r.register('demo', '.switchboard/uploads/.git/config'), 403);
-    try { r.register('demo', '.switchboard/state.json'); } catch (e) { expect((e as Error).message).toMatch(/copy it to the project folder/); return; }
+    try { r.register('demo', '.switchboard/state.json'); } catch (e) { expect((e as Error).message).toMatch(/copy it into the share folder/); return; }
     throw new Error('expected a refusal');
   });
 
@@ -123,6 +123,71 @@ describe('ShareRegistry', () => {
     refused(() => r.register('', 'out.csv'), 400);
     refused(() => r.register('', join(project, 'p.txt')), 403);
     refused(() => r.register('', join(outside, 'x')), 404);
+  });
+
+  describe('the share folder', () => {
+    let share: string;
+    beforeEach(() => { share = join(root, 'home', '.switchboard', 'share'); });
+
+    it('is created when the registry starts', () => {
+      expect(existsSync(share)).toBe(false);
+      registry({ shareDir: share });
+      expect(existsSync(share)).toBe(true);
+    });
+
+    it('shares from it with no approval, for any project and for the router, by path or (router) bare name', async () => {
+      const r = registry({ shareDir: share });
+      writeFileSync(join(share, 'report.pdf'), 'pdf');
+      mkdirSync(join(share, 'sub')); writeFileSync(join(share, 'sub', 'a.txt'), 'a');
+      expect(r.register('demo', join(share, 'report.pdf'))).toMatchObject({ name: 'report.pdf', scope: 'project' });
+      expect(r.register('other', join(share, 'sub', 'a.txt')).scope).toBe('project');
+      const viaRouter = r.register('', join(share, 'report.pdf'));
+      expect(viaRouter.scope).toBe('project');
+      expect(r.register('', 'report.pdf').size).toBe(3);
+      expect(await bytes(r.read(viaRouter.id, '').stream)).toBe('pdf');
+    });
+
+    it('is shareable even when a project folder contains it (.switchboard is not denied above the share folder)', () => {
+      const r = registry({ shareDir: share, resolveProject: () => root });
+      writeFileSync(join(share, 'x.txt'), 'x');
+      expect(r.register('demo', join(share, 'x.txt')).scope).toBe('project');
+    });
+
+    it('keeps every safety rule: secrets, symlink escapes, traversal, size, directories', () => {
+      const r = registry({ shareDir: share });
+      for (const f of ['.env', 'id_rsa', 'a.pem']) writeFileSync(join(share, f), 'x');
+      mkdirSync(join(share, '.git')); writeFileSync(join(share, '.git', 'config'), 'x');
+      writeFileSync(join(outside, 'c.txt'), 's');
+      symlinkSync(join(outside, 'c.txt'), join(share, 'link.txt'));
+      symlinkSync(outside, join(share, 'dirlink'));
+      writeFileSync(join(share, 'big.bin'), '12345'); mkdirSync(join(share, 'dir'));
+      for (const f of ['.env', 'id_rsa', 'a.pem', '.git/config']) refused(() => r.register('', join(share, f)), 403);
+      refused(() => r.register('', join(share, 'link.txt')), 403);
+      refused(() => r.register('', join(share, 'dirlink', 'c.txt')), 403);
+      refused(() => r.register('', '../../../elsewhere/c.txt'), 403);
+      refused(() => r.register('', join(share, 'dir')), 400);
+      refused(() => registry({ shareDir: share, maxBytes: 4 }).register('', join(share, 'big.bin')), 413);
+    });
+
+    it('re-checks on every fetch: a file swapped for a symlink out is refused, and a missing one is gone', () => {
+      const r = registry({ shareDir: share });
+      const f = join(share, 'later.txt');
+      writeFileSync(f, 'first'); writeFileSync(join(outside, 's.txt'), 's');
+      const { id } = r.register('', f);
+      rmSync(f); symlinkSync(join(outside, 's.txt'), f);
+      refused(() => r.read(id, ''), 403);
+      rmSync(f);
+      refused(() => r.read(id, ''), 404);
+    });
+
+    it('names the folder when refusing a file elsewhere', () => {
+      const r = registry({ shareDir: share });
+      writeFileSync(join(outside, 'x'), 'x');
+      try { r.register('demo', join(outside, 'x')); } catch (e) { expect((e as Error).message).toContain(share); }
+      writeFileSync(join(project, '.env'), 'x');
+      try { r.register('demo', '.env'); } catch (e) { expect((e as Error).message).toContain(share); return; }
+      throw new Error('expected a refusal');
+    });
   });
 
   it('refuses a directory, a missing file, an empty path and a NUL', () => {
