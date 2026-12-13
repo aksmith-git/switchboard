@@ -2,6 +2,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanName, SHARE_TTL_MS } from '../src/shares/service.ts';
+import { taskInstructions } from '../src/tasks/tools.ts';
 import { shareHeaders, shareType } from '../src/shares/mime.ts';
 import { ofType, startCoordinator, taskEvents, TEST_LOGIN, threadEvents, type TestCoordinator } from './coordinator.ts';
 import { startTestRunner, waitUntil, type TestRunner } from './runners.ts';
@@ -150,7 +151,7 @@ describe('sharing a file', { timeout: 30_000 }, () => {
     writeFileSync(join(dir, '.switchboard', 'secret.txt'), 'x');
     const link = await c!.shares.share(task.id, '.switchboard/uploads/2026-12-13-scan.pdf');
     expect(link.name).toBe('2026-12-13-scan.pdf');
-    await expect(c!.shares.share(task.id, '.switchboard/secret.txt')).rejects.toThrow(/copy it to the project folder or the temp folder and share the copy/);
+    await expect(c!.shares.share(task.id, '.switchboard/secret.txt')).rejects.toThrow(/copy it into the share folder.*and share the copy/);
   });
 
   it('says to update a runner that cannot share, and refuses while the machine is offline', async () => {
@@ -256,5 +257,11 @@ describe('sharing a file', { timeout: 30_000 }, () => {
     expect(c.store.listApprovals({ taskId: task.id })).toEqual([]);
     const got = await c.app!.inject({ method: 'GET', url: `/api/files/${card.shareId}`, headers: { 'tailscale-user-login': TEST_LOGIN } });
     expect(got.body).toBe('made by the task');
+  });
+});
+
+describe('the share folder in what tasks are told', () => {
+  it('the task instructions name the share folder', () => {
+    expect(taskInstructions()).toContain('~/.switchboard/share');
   });
 });

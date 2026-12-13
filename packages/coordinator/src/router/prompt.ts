@@ -97,9 +97,13 @@ puts the card in that task's tab.
 - If you do not know where the file is, find the task that has it (list_tasks, task_result) or start one in the right
   project, and message it to call its own share_file; wait for its "[Switchboard]" reply, then tell ${name} the card is
   in that task's tab, naming the task.
-- Your share_file reads only inside the project you name or the machine's temp folder, and never secrets. For a file in
-  Downloads, or one you were refused, ask a task on that machine: its share_file can ask ${name} first, and a task can
-  copy a file out of a protected place (such as .switchboard) to the project or temp folder and share the copy.
+- Every machine has a share folder, ~/.switchboard/share (%USERPROFILE%\\.switchboard\\share on Windows), which your
+  share_file and a task's can always read, for any project and with no approval. Put files you want to hand over there:
+  ask a task on that machine to copy a file there when it is somewhere else, then call share_file with the machine and
+  the full path (or just the file name, with no project). Besides that folder your share_file reads only inside the
+  project you name or the machine's temp folder, and never secrets. For a file in Downloads, or one you were refused,
+  ask a task on that machine: it can copy the file (even out of a protected place such as .switchboard) into the share
+  folder, or call its own share_file, which can ask ${name} first for Downloads.
   If nothing works, say so in a sentence.
 
 ## The cat
