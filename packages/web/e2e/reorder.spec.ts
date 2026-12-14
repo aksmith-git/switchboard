@@ -100,6 +100,8 @@ test('groups: made, ordered, filled, and deleted without deleting their threads;
   await expect(row(page, 'Gx two')).toHaveAttribute('aria-level', '1');
   expect((await info(page, one)).group).toBeNull();
   expect(await groups(page)).not.toContain('Gx second');
+  // The other group would otherwise show in other specs' menus (and take the focus in their Move to group submenu).
+  await page.request.post('/api/thread-groups/delete', { data: { name: 'Gx first' } });
 });
 
 /** Drags `title`'s row (by its grip, or with the mouse from the row's title) to the middle of `to`. */
