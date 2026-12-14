@@ -206,11 +206,11 @@ describe('client API', () => {
   it('serves usage, settings and push subscriptions', async () => {
     const c = await setup();
     expect((await call('GET', '/api/usage')).body).toEqual([]);
-    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
+    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, routerMachine: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
     expect((await call('GET', '/api/settings')).body).toEqual({ usageAlerts: false, notifyTurnDone: true, ...defaults });
     expect((await call('PUT', '/api/settings', { usageAlerts: true })).body).toEqual({ usageAlerts: true, notifyTurnDone: true, ...defaults });
     expect((await call('PUT', '/api/settings', { bogus: 1 })).status).toBe(400);
-    const all = { taskModel: 'haiku', taskEffort: 'low', routerModel: 'sonnet', routerEffort: 'max', autoArchiveDays: 14, quietWhileOnDesktop: false };
+    const all = { taskModel: 'haiku', taskEffort: 'low', routerModel: 'sonnet', routerEffort: 'max', routerMachine: null, autoArchiveDays: 14, quietWhileOnDesktop: false };
     expect((await call('PUT', '/api/settings', all)).body).toEqual({ usageAlerts: true, notifyTurnDone: true, ...all });
     expect((await call('PUT', '/api/settings', { taskModel: null, taskEffort: null })).body).toMatchObject({ taskModel: null, taskEffort: null, routerModel: 'sonnet' });
     for (const bad of [{ autoArchiveDays: 5 }, { autoArchiveDays: '7' }, { taskEffort: 'huge' }, { routerModel: 'Bad Model' }, { taskModel: '' }, { quietWhileOnDesktop: 'yes' }]) {
