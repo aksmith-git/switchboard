@@ -88,7 +88,8 @@ describe('router sessions', { timeout: 2 * SPAWN_WAIT }, () => {
     await pc.stop();
     await waitUntil(() => !c.machines.isOnline('pc'));
     await c.threads.post(thread.id, 'two', 'refuse');
-    await waitUntil(() => routerTexts(c, thread.id).includes('echo: two'));
+    // The new session is also given a summary of the thread, which the echo shows.
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.includes('This router session is new') && t.endsWith('two')));
     const second = routerOf(c, thread.id)!;
     expect(second.machine).toBe('mac');
     // The pc's session is not on the mac, so the mac starts a new one rather than failing to resume it.
@@ -421,5 +422,99 @@ describe('attachments in threads', { timeout: 2 * SPAWN_WAIT }, () => {
     expect(routerTexts(c, thread.id)[0]).toMatch(/^got: image\/png; look\n\nAttached files/);
     expect(routerTexts(c, thread.id)[1]).toBe('echo: and this');
     expect(c.store.getUpload(a.id)?.sent).toBe(true);
+  });
+});
+
+describe('router placement, failover and fail-back', { timeout: 3 * SPAWN_WAIT }, () => {
+  const notices = (c: TestCoordinator, id: string) =>
+    threadEvents(c, id).filter((e): e is Extract<ThreadEventBody, { type: 'notice' }> => e.type === 'notice').map(e => e.text);
+
+  /** Two router-capable machines, the pc the default. */
+  async function both(opts: TestCoordinatorOptions = {}) {
+    const pc = await startTestRunner('pc', { projects: ['demo'], router: true });
+    const mac = await startTestRunner('mac', { projects: ['ios'], router: true });
+    runners.push(pc, mac);
+    const c = await startCoordinator([mac, pc], { api: true, initTimeoutMs: SPAWN_WAIT, routerMachine: 'pc', idleStopMs: 300, routerSweepMs: 100, ...opts });
+    coordinators.push(c);
+    return { pc, mac, c, thread: c.store.createThread('New thread') };
+  }
+
+  it('seeds the default router machine in Settings from the config, once; Settings rules after that', async () => {
+    const { c, thread } = await both();
+    expect(c.store.getKv<{ routerMachine: string | null }>('settings')!.routerMachine).toBe('pc');
+    await c.threads.post(thread.id, 'one', 'refuse');
+    await waitUntil(() => routerOf(c, thread.id)?.machine === 'pc' && routerOf(c, thread.id)?.state === 'asleep');
+    const res = await fetch(`${c.apiUrl}/api/settings`, {
+      method: 'PUT', headers: { 'content-type': 'application/json', 'tailscale-user-login': 'user@example.com' }, body: JSON.stringify({ routerMachine: 'mac' }),
+    });
+    expect(res.status).toBe(200);
+    // A router that was asleep starts on the new default, as a fresh session, and says so.
+    await c.threads.post(thread.id, 'two', 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.includes('echo:') && t.includes('two')));
+    expect(routerOf(c, thread.id)!.machine).toBe('mac');
+    expect(notices(c, thread.id).some(t => t.includes('moved from the pc to the mac'))).toBe(true);
+    const bad = await fetch(`${c.apiUrl}/api/settings`, {
+      method: 'PUT', headers: { 'content-type': 'application/json', 'tailscale-user-login': 'user@example.com' }, body: JSON.stringify({ routerMachine: 'nope' }),
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it('falls back to the other machine while the default has Claude signed out, and tells the new session what was said', async () => {
+    const { c, pc, thread } = await both();
+    await c.threads.post(thread.id, 'remember the walnut', 'refuse');
+    await waitUntil(() => routerOf(c, thread.id)?.state === 'asleep');
+    expect(routerOf(c, thread.id)!.machine).toBe('pc');
+    pc.signedIn = false;
+    await c.machines.refresh('pc');
+    expect(c.machines.status('pc').state).toBe('needs_login');
+    await c.threads.post(thread.id, 'who is there', 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.includes('who is there')));
+    expect(routerOf(c, thread.id)!.machine).toBe('mac');
+    expect(notices(c, thread.id).some(t => t.includes('Claude is signed out on the pc'))).toBe(true);
+    // The echo shows what the new session was sent: the summary, with the earlier message in it.
+    const reply = routerTexts(c, thread.id).find(t => t.includes('who is there'))!;
+    expect(reply).toContain('remember the walnut');
+    expect(reply).toContain('This router session is new');
+  });
+
+  it('falls back while the default is at a usage limit, and goes back when it is not', async () => {
+    const { c, thread } = await both();
+    const limit = (status: string) => c.usage.update('pc', {
+      status: status === 'rejected' ? 'rejected' : 'allowed', resetsAt: null, rateLimitType: null,
+      unifiedWindows: { five_hour: { status, utilization: status === 'rejected' ? 1 : 0.1, resetsAt: Math.floor(Date.now() / 1000) + 3600 } },
+    } as never);
+    limit('rejected');
+    expect(c.usage.limited('pc')).not.toBeNull();
+    await c.threads.post(thread.id, 'one', 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).includes('echo: one'));
+    expect(routerOf(c, thread.id)!.machine).toBe('mac');
+    // The pc is usable again: the idle router on the mac is ended at once (nothing queued), and the next message goes back.
+    limit('allowed');
+    expect(c.usage.limited('pc')).toBeNull();
+    await waitUntil(() => routerOf(c, thread.id)?.state === 'asleep');
+    await c.threads.post(thread.id, 'two', 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.includes('two')));
+    expect(routerOf(c, thread.id)!.machine).toBe('pc');
+    expect(notices(c, thread.id).some(t => t.includes('moved from the mac to the pc, your default machine'))).toBe(true);
+  });
+
+  it('puts a message whose turn failed with a sign-in error on the other machine instead of losing it', async () => {
+    const { c, thread } = await both();
+    // The pc is the default and looks fine, but Claude there is signed out: its first turn fails with the login error.
+    await c.threads.post(thread.id, 'login', 'refuse');
+    await waitUntil(() => c.machines.status('pc').state === 'needs_login' || routerOf(c, thread.id)?.machine === 'mac');
+    await waitUntil(() => routerOf(c, thread.id)?.machine === 'mac' && routerOf(c, thread.id)?.state !== 'starting');
+    expect(notices(c, thread.id).some(t => t.includes('moved from the pc to the mac'))).toBe(true);
+  });
+
+  it('keeps a router where it is when no default is set and its machine is fine', async () => {
+    const { c, thread } = await both({ routerMachine: null });
+    await c.threads.post(thread.id, 'one', 'refuse');
+    await waitUntil(() => routerOf(c, thread.id)?.state === 'asleep');
+    const first = routerOf(c, thread.id)!.machine;
+    await c.threads.post(thread.id, 'two', 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.includes('two')));
+    expect(routerOf(c, thread.id)!.machine).toBe(first);
+    expect(notices(c, thread.id).filter(t => t.includes('moved')).length).toBe(0);
   });
 });

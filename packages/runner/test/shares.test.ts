@@ -57,7 +57,8 @@ describe('ShareRegistry', () => {
     writeFileSync(join(outside, 'secret.txt'), 's');
     refused(() => registry().register('demo', '../elsewhere/secret.txt'), 403);
     refused(() => registry().register('demo', join(outside, 'secret.txt')), 403);
-    refused(() => registry().register('demo', '/etc/hosts'), 403);
+    // A file that exists on every OS (/etc/hosts is not there on Windows, which would answer 404, no such file).
+    refused(() => registry().register('demo', process.execPath), 403);
   });
 
   it('refuses a symlink that leads out of the project, but follows one that stays inside', async () => {

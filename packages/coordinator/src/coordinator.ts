@@ -6,7 +6,7 @@ import { MachineAccounts } from './machines/accounts.ts';
 import { Machines, type MachinesOptions } from './machines/registry.ts';
 import { Presence } from './presence.ts';
 import { makeOwner } from './owner.ts';
-import { Notifier, type PushSender } from './push.ts';
+import { Notifier, readSettings, writeSettings, type PushSender } from './push.ts';
 import { McpServer } from './router/mcp.ts';
 import { RouterService, type RouterMcpUrl } from './router/service.ts';
 import { buildRouterTools, routerInstructions } from './router/tools.ts';
@@ -36,12 +36,14 @@ export interface CoordinatorOptions {
   healthEveryMs?: number;
   reminderMs?: number;
   initTimeoutMs?: number;
+  /** How often routers on a fallback machine are checked for going back to the default (default 20 s). */
+  routerSweepMs?: number;
   stopGraceMs?: number;
   /** Tasks: how long after a result to wait for the turn of a message still counted (default 3 s). */
   turnSettleMs?: number;
   defaultModel?: string | null;
   maxAutoHandoffs?: number;
-  /** The machine that hosts router sessions; null or absent = the first router-capable machine. */
+  /** Seeds Settings' default router machine, once (after that Settings rules, and this is not read again); null or absent = no default. */
   routerMachine?: string | null;
   routerModel?: string | null;
   /** A file of app names and where they live, put in the router's prompt on each router start; null or absent = none. */
@@ -98,6 +100,8 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   const log = o.log ?? (() => {});
   const owner = makeOwner(o.ownerName);
   const store = new Store(openDb(o.dbFile));
+  // The default router machine lives in Settings from now on; coordinator.json's router.machine only seeds it, once.
+  if (!('routerMachine' in (store.getKv<Record<string, unknown>>('settings') ?? {}))) writeSettings(store, { routerMachine: o.routerMachine ?? null });
   const bus = new Bus();
   wireLiveEvents(store, bus);
   const presence = new Presence(o.now);
@@ -118,12 +122,12 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   const shares = new SharedFiles({ store, machines, approve: (taskId, what) => tasks.askToShare(taskId, what), now: o.now });
   const sessions = new SessionService({ store, machines, tasks });
   const routers = new RouterService({
-    store, bus, machines, usage, attachments, routerMachine: o.routerMachine ?? null, model: o.routerModel ?? null, projectIndexFile: o.projectIndexFile ?? null, mcpUrl: o.mcpUrl ?? null,
+    store, bus, machines, usage, attachments, model: o.routerModel ?? null, projectIndexFile: o.projectIndexFile ?? null, mcpUrl: o.mcpUrl ?? null,
     maxAutoHandoffs: o.maxAutoHandoffs ?? 5, maxTasksPerMachine: o.maxTasksPerMachine, idleStopMs: o.idleStopMs,
-    initTimeoutMs: o.initTimeoutMs, stopGraceMs: o.stopGraceMs, owner, log,
+    initTimeoutMs: o.initTimeoutMs, stopGraceMs: o.stopGraceMs, sweepMs: o.routerSweepMs, owner, log,
   });
   const namer = new ThreadNamer({
-    store, bus, machines, model: o.titleModel === undefined ? DEFAULT_TITLE_MODEL : o.titleModel, preferMachine: o.routerMachine ?? null, log,
+    store, bus, machines, model: o.titleModel === undefined ? DEFAULT_TITLE_MODEL : o.titleModel, preferMachine: () => readSettings(store).routerMachine, log,
   });
   const threads = new ThreadService({ store, bus, machines, tasks, routers, attachments, namer, deleteWaitMs: o.deleteWaitMs, owner, now: o.now });
   const commands = new CommandService(store, machines);

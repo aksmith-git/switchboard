@@ -92,7 +92,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `GET /api/usage` | | `UsageInfo[]`, one per machine with a reading (each machine can be on its own Claude account): `{ machine, limits: [{ limit, label, percent, resetsAt, status }], readAt }`; `machine` is null only for a reading saved before readings were per machine |
 | `GET /api/ping` | | `{ serverTime }`: for the status bar's round trip |
 | `GET /api/stats` | | `CoordinatorStats`: `{ costToday, costWeek, turnsToday, running, queued, waiting }` (below) |
-| `GET /api/settings` | | `Settings`: `{ usageAlerts, notifyTurnDone, taskModel, taskEffort, routerModel, routerEffort, autoArchiveDays, quietWhileOnDesktop }` (below; `quietWhileOnDesktop`: Push and presence) |
+| `GET /api/settings` | | `Settings`: `{ usageAlerts, notifyTurnDone, taskModel, taskEffort, routerModel, routerEffort, routerMachine, autoArchiveDays, quietWhileOnDesktop }` (`routerMachine`: the default router machine or null; 400 `unknown_machine` for a name that is not a machine) (below; `quietWhileOnDesktop`: Push and presence) |
 | `PUT /api/settings` | any of the fields | the settings after the change |
 | `GET /api/push/key` | | `{ publicKey }` (null when push is not set up) |
 | `POST /api/push/subscribe` | `PushSubscription.toJSON()` | `204` |
@@ -123,6 +123,10 @@ name is online, or when Claude fails: the first title stays. Later messages neve
   - `400 bad_request`: a body `project` on several machines with no `@machine`, or one that differs from `@pc/<project>`.
 - **Anything else** goes to the thread's router. The answer is `{ target: "router" }` at once; the router's replies
   arrive as `router_text` thread events.
+
+**Claude accounts.** `MachineStatus` carries `account` (the account the machine's runner really uses: `credential` login, token, none or unknown; email, organisation and plan when Claude says them) and `canManageAccount`. `POST /api/machines/:name/account/login` `{ email?, sso? }` starts `claude auth login` on the machine and answers `{ url }`; `POST .../code` `{ code }` finishes it and answers the machine's status (409 when Claude refuses the code; the sign-in is then over); `POST .../cancel`; `POST .../logout` answers the machine's status. A successful sign-in also stops the runner giving Claude its long-lived Keychain token, which would otherwise override the sign-in.
+
+**Where a router runs.** The default machine (Settings `routerMachine`) while it is online, signed in and not at its usage limit (session or weekly); else the first machine that is. A router that is asleep starts where this says; an idle one on a fallback machine is ended when the default is usable again (nothing queued, so no turn is cut short); a turn that fails because Claude is signed out or at its limit goes to another usable machine once. A router that changes machine starts a new Claude session, is handed a summary of the thread, and the thread shows a notice.
 
 **The router** is one Claude Code session per thread, hosted by the router machine's runner (the Mac). It starts on
 the first message, takes one message at a time (others wait in its queue: `routerQueued`), stops after

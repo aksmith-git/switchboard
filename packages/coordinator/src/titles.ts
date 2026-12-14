@@ -15,7 +15,7 @@ export interface ThreadNamerOptions {
   /** The model that names threads; null = threads keep their first-message title. */
   model: string | null;
   /** The machine to ask first when it is online (the router's machine); otherwise any online runner that can. */
-  preferMachine: string | null;
+  preferMachine: string | null | (() => string | null);
   log?: (message: string) => void;
 }
 
@@ -62,7 +62,8 @@ export class ThreadNamer {
   }
 
   #machine(): string | null {
-    const { machines, preferMachine } = this.#o;
+    const { machines } = this.#o;
+    const preferMachine = typeof this.#o.preferMachine === 'function' ? this.#o.preferMachine() : this.#o.preferMachine;
     const able = (m: string) => machines.isOnline(m) && machines.link(m).features().includes('title');
     if (preferMachine && machines.names().includes(preferMachine) && able(preferMachine)) return preferMachine;
     return machines.names().find(able) ?? null;

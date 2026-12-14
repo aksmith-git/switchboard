@@ -15,7 +15,7 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 - packages/runner: config, project allowlist, Claude locator, command line, output log, process manager, session
   scanner, project roots (src/projects.ts: folders under projectRoots become projects, names saved in
   project-names.json), machine stats, auth, HTTP + WebSocket server, the one-runner lock, caffeinate on macOS, the
-  Keychain token, the log file, uploads (src/uploads.ts: PUT /uploads writes into <project>/.switchboard/uploads),
+  Keychain token, the Claude account (src/account.ts: which account the runner's Claudes use, `claude auth login` driven from the app), the log file, uploads (src/uploads.ts: PUT /uploads writes into <project>/.switchboard/uploads),
   thread titles (src/titles.ts: the `title` op, one tool-less haiku turn)
   (src/main.ts starts it: `node packages/runner/src/main.ts [config path]`).
 - packages/coordinator: SQLite store, runner links, Claude control-protocol driver, task states, approvals, Web Push,

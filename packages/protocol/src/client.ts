@@ -235,6 +235,12 @@ export interface Settings {
   /** The router process's model and effort, from its next start; null = the coordinator config, then Claude's default. */
   routerModel: string | null;
   routerEffort: Effort | null;
+  /**
+   * The machine routers start on while it is usable (online, Claude signed in, not at a usage limit); null = no default,
+   * the first usable machine. Routers fall back to another machine when it is not, and come back when it is (the next
+   * time they sleep). Seeded once from coordinator.json's router.machine.
+   */
+  routerMachine: string | null;
   /** Archive threads idle this many days with nothing running (checked hourly); 0 = off. */
   autoArchiveDays: AutoArchiveDays;
   /**
@@ -472,6 +478,7 @@ export const SettingsBody = z.strictObject({
   taskEffort: EffortSchema.nullable().optional(),
   routerModel: ModelAlias.nullable().optional(),
   routerEffort: EffortSchema.nullable().optional(),
+  routerMachine: MachineName.nullable().optional(),
   autoArchiveDays: z.literal(AUTO_ARCHIVE_DAYS).optional(),
   quietWhileOnDesktop: z.boolean().optional(),
 });

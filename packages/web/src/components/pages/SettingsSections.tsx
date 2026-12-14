@@ -5,6 +5,7 @@ import { errorText } from '../../api.ts';
 import { DENSITIES, TEXT_SIZES } from '../../appearance.ts';
 import { exportThread } from '../../download.ts';
 import { EFFORTS, modelChoices } from '../../modelEffort.ts';
+import { placementNote } from '../../routerMachine.ts';
 import { GROUPINGS, SORTS } from '../../threadOrder.ts';
 import { DATA_CACHE, keysToClear, shortcuts, STATUS_ITEMS, statusItemOn, swVersion, uptimeText, withStatusItem } from '../../settingsData.ts';
 import { safeStorage, setThemeChoice, subscribeTheme, themeChoiceNow, type ThemeChoice } from '../../theme.ts';
@@ -30,6 +31,10 @@ const orNull = <T extends string>(v: string): T | null => (v === NONE ? null : v
 
 export function DefaultsSection({ settings, save }: { settings: Settings | null; save: SaveSettings }) {
   const off = !settings;
+  const machines = useApp(s => s.machines);
+  const usage = useApp(s => s.usage);
+  const preferred = settings?.routerMachine ?? null;
+  const hosts = machines.filter(m => m.routerCapable || m.name === preferred).map(m => [m.name, m.name] as [string, string]);
   return (
     <div className="page-section-body">
       <div className="set-subhead">New tasks</div>
@@ -42,6 +47,10 @@ export function DefaultsSection({ settings, save }: { settings: Settings | null;
           onChange={v => void save({ taskEffort: orNull<Effort>(v) })} />
       </SetRow>
       <div className="set-subhead">The router</div>
+      <SetRow label="Default machine" note={placementNote(machines, usage, preferred)}>
+        <Select label="Default router machine" value={preferred ?? NONE} options={[[NONE, 'Automatic'], ...hosts]} disabled={off}
+          onChange={v => void save({ routerMachine: v === NONE ? null : v })} />
+      </SetRow>
       <SetRow label="Model" note="From each router's next start.">
         <Select label="Router model" value={settings?.routerModel ?? NONE} options={modelOptions(settings?.routerModel ?? null)} disabled={off}
           onChange={v => void save({ routerModel: orNull(v) })} />

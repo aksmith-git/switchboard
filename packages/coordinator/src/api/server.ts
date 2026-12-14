@@ -299,7 +299,11 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   // ---- usage, settings, push ----
   app.get('/api/usage', async () => c.usage.current());
   app.get('/api/settings', async () => readSettings(c.store));
-  app.put('/api/settings', async req => writeSettings(c.store, SettingsBody.parse(req.body)));
+  app.put('/api/settings', async req => {
+    const body = SettingsBody.parse(req.body);
+    if (body.routerMachine && !c.machines.names().includes(body.routerMachine)) throw new ApiError(400, 'unknown_machine', `there is no machine called "${body.routerMachine}"`);
+    return writeSettings(c.store, body);
+  });
   app.get('/api/push/key', async () => ({ publicKey: o.vapidPublicKey }));
   app.post('/api/push/subscribe', async (req, reply) => {
     const sub = PushSubscribeBody.parse(req.body);

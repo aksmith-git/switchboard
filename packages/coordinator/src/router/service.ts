@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { SpawnResult, TaskMode, ThreadEventBody, ThreadInfo } from '@switchboard/protocol';
+import { pickRouterMachine, routerSkip, skipText, type RouterCandidate, type SpawnResult, type TaskMode, type ThreadEventBody, type ThreadInfo } from '@switchboard/protocol';
 import type { Bus, TaskOutcome, TaskOutcomeKind } from '../bus.ts';
 import { looksLikeLoginError, oneLine } from '../claude/events.ts';
 import { clip, denyLine, parseLine, userLine } from '../claude/lines.ts';
@@ -22,11 +22,6 @@ export interface RouterServiceOptions {
   machines: Machines;
   usage: UsageMonitor;
   attachments: Attachments;
-  /**
-   * The machine that hosts router sessions while it is online; otherwise (or when null) the first online machine whose
-   * runner is router-capable.
-   */
-  routerMachine: string | null;
   model: string | null;
   /** The owner's project index file, read on each router start; null = none. */
   projectIndexFile?: string | null;
@@ -35,6 +30,8 @@ export interface RouterServiceOptions {
   maxAutoHandoffs: number;
   maxTasksPerMachine: number;
   idleStopMs: number;
+  /** How often routers on a fallback machine are checked for going back to the default (default 20 s). */
+  sweepMs?: number;
   initTimeoutMs?: number;
   stopGraceMs?: number;
   /** Who the router works for (default "the user"). */
@@ -83,6 +80,13 @@ export class RouterService {
   readonly #saved = new Map<string, { queue: QueuedMessage[]; tokenHash: string | null }>();
   readonly #idleTimers = new Map<string, NodeJS.Timeout>();
   readonly #mutex = new KeyedMutex();
+  /** The message each router is working on, until its turn ends well: put back when a failover restarts it on another machine. */
+  readonly #inflight = new Map<string, QueuedMessage>();
+  /** Routers already moved once for this turn (a second failure is the user's to see). */
+  readonly #movedForTurn = new Set<string>();
+  /** What a router that moved says to its new session about the thread so far, sent with its next message. */
+  readonly #context = new Map<string, string>();
+  readonly #sweeper: NodeJS.Timeout;
   #stopped = false;
 
   constructor(o: RouterServiceOptions) {
@@ -93,7 +97,11 @@ export class RouterService {
     // Messages that waited while the router's machine was away (for example a runner restart) go out when it returns.
     o.machines.on('online', () => {
       for (const r of o.store.listRouters(['none', 'idle', 'asleep', 'failed'])) if (r.queue.length > 0) this.#pump(r.threadId);
+      this.#failBack();
     });
+    // A router that moved to another machine goes back when the default machine is usable again, at a safe point.
+    this.#sweeper = setInterval(() => this.#failBack(), o.sweepMs ?? 20_000);
+    this.#sweeper.unref();
   }
 
   /** The thread whose router holds this MCP token, or null. */
@@ -234,6 +242,7 @@ export class RouterService {
 
   shutdown(): void {
     this.#stopped = true;
+    clearInterval(this.#sweeper);
     for (const t of this.#idleTimers.values()) clearTimeout(t);
     this.#idleTimers.clear();
     for (const ch of this.#channels.values()) ch.close();
@@ -273,12 +282,13 @@ export class RouterService {
     const { store, machines } = this.#o;
     const r = store.getRouter(threadId)!;
     try {
-      const machine = this.#routerMachine();
+      const machine = this.#routerMachine(r.machine);
       const mcpUrl = typeof this.mcpUrl === 'function' ? this.mcpUrl(machine) : this.mcpUrl;
       if (!mcpUrl) throw new Error(`the coordinator has no MCP address for a router on the ${machine} (set publicUrl)`);
       // A session lives on the machine that ran it: on another machine the router starts a new one.
-      const resumeSessionId = r.sessionId && (r.machine === null || r.machine === machine) ? r.sessionId : null;
-      if (r.sessionId && !resumeSessionId) this.#log(`router ${threadId}: moved from the ${r.machine} to the ${machine}; starting a new session`);
+      const moved = r.machine !== null && r.machine !== machine;
+      const resumeSessionId = r.sessionId && !moved ? r.sessionId : null;
+      if (moved) this.#announceMove(threadId, r.machine!, machine, r.sessionId !== null);
       const token = randomBytes(32).toString('hex');
       const systemPrompt = buildRouterPrompt({
         machines: machines.list(), maxAutoHandoffs: this.#o.maxAutoHandoffs, maxTasksPerMachine: this.#o.maxTasksPerMachine,
@@ -324,7 +334,8 @@ export class RouterService {
     let line: string;
     try {
       const note = routerNote(files, oldRunner ? r.machine! : undefined);
-      line = userLine(withNote(next.text, note), oldRunner ? [] : this.#o.attachments.blocks(files));
+      const summary = this.#context.get(threadId);
+      line = userLine(withNote(summary ? `${summary}\n\n${next.text}` : next.text, note), oldRunner ? [] : this.#o.attachments.blocks(files));
     } catch (e) {
       const message = (e as Error).message;
       this.#armIdle(threadId);
@@ -346,8 +357,10 @@ export class RouterService {
       ? { allowBypass: next.allowBypass, forcedMachine: next.forcedMachine, starts: 0 }
       : { allowBypass: false, forcedMachine: null, starts: prev.starts });
     this.#update(threadId, { queue: rest, state: 'working', detail: null, lastActivity: this.#o.store.nowIso() });
+    this.#inflight.set(threadId, next);
     try {
       await ch.send(line);
+      this.#context.delete(threadId);
     } catch (e) {
       // Shutting down: the line may have reached the router, so stay working; the next coordinator reattaches.
       if (this.#stopped) return;
@@ -358,15 +371,103 @@ export class RouterService {
     if (files.length) this.#o.attachments.markSent(files);
   }
 
-  #routerMachine(): string {
-    const { machines } = this.#o;
-    const preferred = this.#o.routerMachine;
-    const name = (preferred && machines.isOnline(preferred) ? preferred : null)
-      ?? machines.names().find(n => machines.isOnline(n) && machines.status(n).routerCapable)
-      ?? preferred ?? machines.names().find(n => machines.status(n).routerCapable);
-    if (!name) throw new ApiError(409, 'offline', 'no machine can host the router (set routerDir in the Mac runner config)');
-    if (!machines.isOnline(name)) throw new ApiError(409, 'offline', `the ${name} hosts the router and it is offline`);
-    return name;
+  /** The default router machine (Settings). */
+  #preferred(): string | null {
+    return readSettings(this.#o.store).routerMachine;
+  }
+
+  #candidate(name: string): RouterCandidate {
+    const { machines, usage } = this.#o;
+    const st = machines.status(name);
+    return { name, routerCapable: st.routerCapable, online: machines.isOnline(name), needsLogin: st.state === 'needs_login', limited: usage.limited(name) !== null };
+  }
+
+  #candidates(): RouterCandidate[] {
+    return this.#o.machines.names().map(n => this.#candidate(n));
+  }
+
+  /**
+   * Where a router starts: the default machine while it is usable (online, Claude signed in, not at a usage limit),
+   * else the first usable one. With no default, a router stays where it is while that machine is usable, so it does not
+   * hop between machines that are both fine.
+   */
+  #routerMachine(current: string | null): string {
+    const preferred = this.#preferred();
+    const candidates = this.#candidates();
+    const here = !preferred && current ? candidates.find(c => c.name === current) : undefined;
+    if (here && routerSkip(here) === null) return here.name;
+    const pick = pickRouterMachine(candidates, preferred);
+    if (!pick.machine) {
+      const name = preferred ?? candidates.find(c => c.routerCapable)?.name;
+      if (!name) throw new ApiError(409, 'offline', 'no machine can host the router (set routerDir in the Mac runner config)');
+      throw new ApiError(409, 'offline', `the ${name} hosts the router and it is offline`);
+    }
+    return pick.machine;
+  }
+
+  /** The thread's router is going to start on another machine: say so in the thread, and pass on the conversation so far. */
+  #announceMove(threadId: string, from: string, to: string, hadSession: boolean): void {
+    const preferred = this.#preferred();
+    const skip = routerSkip(this.#candidate(from));
+    let text: string;
+    if (to === preferred) text = `The router moved from the ${from} to the ${to}, your default machine.`;
+    else if (skip) text = `The router moved from the ${from} to the ${to}: ${skipText(from, skip)}.`;
+    else text = `The router moved from the ${from} to the ${to}: ${preferred ? `the ${preferred} is the default but cannot host it now` : 'the default machine changed'}.`;
+    if (hadSession) text += ' It starts a fresh conversation there and is given a summary of this thread; running tasks are not affected.';
+    this.#log(`router ${threadId}: ${text}`);
+    this.#o.store.appendEvent<ThreadEventBody>(threadStream(threadId), { type: 'notice', text });
+    if (hadSession) this.#context.set(threadId, this.#threadSummary(threadId, from, to, this.#o.store.getRouter(threadId)?.queue[0]?.text));
+  }
+
+  /** The recent conversation of the thread, shortened, for a router session that has no memory of it. */
+  #threadSummary(threadId: string, from: string, to: string, current?: string): string {
+    const { store } = this.#o;
+    const stream = threadStream(threadId);
+    const events = store.readEvents<ThreadEventBody>(stream, Math.max(0, store.lastSeq(stream) - 60), 60);
+    const lines: string[] = [];
+    for (const e of events) {
+      const b = e.body;
+      if (b.type === 'user_message' && b.text === current && e === events.findLast(x => x.body.type === 'user_message')) continue; // the message the router is about to get
+      if (b.type === 'user_message') lines.push(`${this.#owner.Name}${b.target ? ` (to the ${b.target})` : ''}: ${clip(b.text, 600)}`);
+      else if (b.type === 'router_text') lines.push(`You: ${clip(b.text, 600)}`);
+      else if (b.type === 'task_created') lines.push(`[task "${b.title}" (id ${b.taskId}) started on the ${b.machine}, project ${b.project}]`);
+    }
+    let body = '';
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (body.length + lines[i].length > 7000) break;
+      body = `${lines[i]}\n${body}`;
+    }
+    return [
+      `[Switchboard] This router session is new: the thread's router moved from the ${from} to the ${to}, so you do not remember earlier messages.`,
+      'The thread so far, oldest first (shortened; the tasks themselves are untouched and list_tasks shows them):',
+      body.trim() || '(nothing yet)',
+      '--- end of the earlier conversation ---',
+    ].join('\n');
+  }
+
+  /**
+   * Routers idle on a machine that is no use now, or on a fallback while the default machine is usable again, end their
+   * process: the next message starts them on the right machine. Only an idle router with nothing queued, so no turn is
+   * cut short.
+   */
+  #failBack(): void {
+    if (this.#stopped) return;
+    let pick;
+    try { pick = pickRouterMachine(this.#candidates(), this.#preferred()); } catch { return; }
+    if (!pick.usable || !pick.machine) return;
+    for (const r of this.#o.store.listRouters(['idle'])) {
+      if (!r.machine || r.machine === pick.machine || r.queue.length > 0 || !this.#channels.has(r.threadId)) continue;
+      const here = routerSkip(this.#candidate(r.machine));
+      if (here === null && pick.machine !== this.#preferred()) continue;
+      this.#mutex.run(r.threadId, async () => {
+        const now = this.#o.store.getRouter(r.threadId);
+        const ch = this.#channels.get(r.threadId);
+        if (!now || now.state !== 'idle' || now.queue.length > 0 || !ch) return;
+        this.#log(`router ${r.threadId}: ending its process on the ${r.machine} so the next message starts on the ${pick.machine}`);
+        this.#ending.set(r.threadId, 'idle');
+        await ch.kill(this.#o.stopGraceMs ?? 10_000).catch(() => { this.#ending.delete(r.threadId); });
+      }).catch(() => {});
+    }
   }
 
   // ---- following the router process ----
@@ -402,6 +503,7 @@ export class RouterService {
       if (!r) return;
       const patch: RouterPatch = { procLastSeq: seq };
       let turnDone = false;
+      let failOver = false;
       store.tx(() => {
         switch (parsed.kind) {
           case 'init':
@@ -429,7 +531,12 @@ export class RouterService {
               store.appendEvent<ThreadEventBody>(threadStream(threadId), {
                 type: 'notice', text: `The router's turn ended with an error: ${oneLine(parsed.result, 300) || parsed.subtype}`,
               });
-              if (looksLikeLoginError(parsed.result) && r.machine) this.#o.machines.markNeedsLogin(r.machine);
+              const loginError = looksLikeLoginError(parsed.result);
+              if (loginError && r.machine) this.#o.machines.markNeedsLogin(r.machine);
+              failOver = !!r.machine && this.#wantsFailOver(threadId, r.machine, loginError);
+            } else if (!parsed.isError) {
+              this.#inflight.delete(threadId);
+              this.#movedForTurn.delete(threadId);
             }
             turnDone = true;
             break;
@@ -439,13 +546,41 @@ export class RouterService {
         }
         this.#update(threadId, patch);
       });
-      if (turnDone) {
+      if (failOver) this.#failOver(threadId);
+      else if (turnDone) {
         this.#armIdle(threadId);
         this.#pump(threadId);
       }
     } catch (e) {
       this.#log(`router ${threadId}: could not handle line ${seq}: ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * A turn failed because Claude is signed out on this machine or its account is at a usage limit, and another machine can
+   * host the router: the message is not lost, it goes to the router on the other machine. Once per turn.
+   */
+  #wantsFailOver(threadId: string, machine: string, loginError: boolean): boolean {
+    if (this.#movedForTurn.has(threadId) || !this.#inflight.has(threadId)) return false;
+    if (!loginError && this.#o.usage.limited(machine) === null) return false;
+    const pick = pickRouterMachine(this.#candidates(), this.#preferred());
+    return pick.usable && pick.machine !== null && pick.machine !== machine;
+  }
+
+  /** Puts the failed turn's message back first in the queue and ends the process; its exit starts the router elsewhere. */
+  #failOver(threadId: string): void {
+    this.#mutex.run(threadId, async () => {
+      const r = this.#o.store.getRouter(threadId);
+      const msg = this.#inflight.get(threadId);
+      const ch = this.#channels.get(threadId);
+      if (!r || !msg || !ch) return;
+      this.#movedForTurn.add(threadId);
+      this.#inflight.delete(threadId);
+      this.#clearIdle(threadId);
+      this.#update(threadId, { queue: [msg, ...r.queue] });
+      this.#ending.set(threadId, 'restart');
+      await ch.kill(this.#o.stopGraceMs ?? 10_000).catch(() => { this.#ending.delete(threadId); });
+    }).catch(e => this.#log(`router ${threadId}: ${(e as Error).message}`));
   }
 
   #onExit(threadId: string, code: number | null, stderrTail: string, lost: boolean): void {

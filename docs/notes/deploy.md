@@ -132,6 +132,8 @@ Coordinator settings live in `~/.switchboard/coordinator.json` on the hub. Resta
 On a Mac, keep projects out of `~/Documents`, `~/Desktop` and `~/Downloads`: macOS privacy prompts would hang a
 background Claude.
 
+**Which Claude account a machine uses**: Settings → Claude accounts shows it for each machine, and Switch account… signs it in again from the app (the machine runs `claude auth login`; you open the address on any device, sign in and paste the code back). A long-lived token from `claude-runner-token` (below) overrides Claude's own sign-in and names nobody, so on a runner set up with one the app says "A saved runner token"; signing in from the app makes the runner stop using the token from then on (remembered in `<dataDir>/account.json`; delete that file and restart the runner to use the token again). Claude already running keeps the account it started with. A runner started before this feature reports no account until it is updated and restarted.
+
 **Unattended Claude on a Mac**: a LaunchAgent can read the login Keychain, so Claude's own sign-in usually works. For a
 long-lived token instead, run `claude setup-token` and then `security add-generic-password -U -s claude-runner-token
 -a "$USER" -w '<token>'`. Then set `"claudeTokenKeychainItem": "claude-runner-token"` in runner.json and restart the

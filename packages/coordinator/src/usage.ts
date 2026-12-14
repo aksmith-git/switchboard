@@ -79,6 +79,17 @@ export class UsageMonitor {
     return this.current().find(u => u.machine === machine) ?? null;
   }
 
+  /**
+   * When this machine's account is at a general usage limit (the session or the weekly one) now: the time it resets
+   * (ISO), or '' when the reading does not say; null when it is not limited. A window whose reset time has passed no
+   * longer counts. Model-specific windows (Fable) do not stop a router.
+   */
+  limited(machine: string): string | null {
+    const u = this.of(machine);
+    const hit = u?.limits.find(l => (l.limit === 'five_hour' || l.limit === 'seven_day') && l.status === 'rejected');
+    return hit ? hit.resetsAt ?? '' : null;
+  }
+
   update(machine: string, info: RateLimitInfo): void {
     const limits = usageFrom(info);
     if (limits.length === 0) return;
