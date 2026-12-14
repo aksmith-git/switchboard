@@ -19,3 +19,13 @@ describe('spinner phase', () => {
     expect(spinDelayMs(999.5)).toBeLessThan(0);
   });
 });
+
+describe('classIsSpinner', () => {
+  it('recognises the spinner classes among others', async () => {
+    const { classIsSpinner } = await import('../src/spinSync.ts');
+    expect(classIsSpinner('glyph glyph-spin glyph-run')).toBe(true);
+    expect(classIsSpinner('spinner')).toBe(true);
+    expect(classIsSpinner('glyph glyph-run')).toBe(false);
+    expect(classIsSpinner(null)).toBe(false);
+  });
+});

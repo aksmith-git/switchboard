@@ -24,10 +24,24 @@ function syncWithin(node: Node): void {
   node.querySelectorAll(SPINNER_SELECTOR).forEach(sync);
 }
 
-/** Syncs the spinners already in the page and every one added later (a microtask after it mounts, before it paints). */
+/** Whether a class attribute value (null: none) makes an element a spinner. */
+export function classIsSpinner(value: string | null): boolean {
+  return value !== null && value.split(/\s+/).some(c => c === 'spinner' || c === 'glyph-spin');
+}
+
+/** Syncs the spinners already in the page, every one added later, and every element that starts spinning by a class
+ *  change (React reuses an <svg> when a task's state turns to working). Only a change from not-spinning to spinning
+ *  is re-phased, so a running spinner is never nudged. */
 export function installSpinSync(root: Node = document.documentElement): () => void {
   syncWithin(root);
-  const observer = new MutationObserver(records => { for (const r of records) r.addedNodes.forEach(syncWithin); });
-  observer.observe(root, { childList: true, subtree: true });
+  const observer = new MutationObserver(records => {
+    for (const r of records) {
+      if (r.type === 'attributes') {
+        const el = r.target as Element;
+        if (!classIsSpinner(r.oldValue) && el.matches(SPINNER_SELECTOR)) sync(el);
+      } else r.addedNodes.forEach(syncWithin);
+    }
+  });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
   return () => observer.disconnect();
 }
