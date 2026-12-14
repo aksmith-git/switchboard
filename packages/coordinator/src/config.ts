@@ -72,12 +72,24 @@ export function splitHostPort(address: string): { host: string; port: number } {
   return { host: address.slice(0, i).replace(/^\[|\]$/g, ''), port: Number(address.slice(i + 1)) };
 }
 
-/** The MCP address router sessions are given. */
-export function mcpUrlFor(config: CoordinatorConfig): string {
-  return config.router.mcpUrl ?? `http://${config.listen}/mcp`;
-}
-
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * The MCP address a router session on each machine is given: router.mcpUrl when set, else the coordinator's own address
+ * for a machine on this host, else the app's address (publicUrl, else an https vapid subject), as tailscale serve passes
+ * /mcp through. null: no address for that machine (the router cannot start there).
+ */
+export function mcpUrlFor(config: CoordinatorConfig): (machine: string) => string | null {
+  const subject = config.vapid?.subject;
+  const publicUrl = config.publicUrl ?? (subject?.startsWith('https://') ? subject : null);
+  return machine => {
+    if (config.router.mcpUrl) return config.router.mcpUrl;
+    const runner = config.machines[machine];
+    if (!runner) return null;
+    if (LOCAL_HOSTS.has(new URL(runner.url).hostname)) return `http://${config.listen}/mcp`;
+    return publicUrl ? new URL('/mcp', publicUrl).toString() : null;
+  };
+}
 
 /**
  * Where a task on each machine reaches the task MCP server: a machine whose runner the coordinator reaches on this

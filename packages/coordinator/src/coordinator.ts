@@ -7,7 +7,7 @@ import { Presence } from './presence.ts';
 import { makeOwner } from './owner.ts';
 import { Notifier, type PushSender } from './push.ts';
 import { McpServer } from './router/mcp.ts';
-import { RouterService } from './router/service.ts';
+import { RouterService, type RouterMcpUrl } from './router/service.ts';
 import { buildRouterTools, routerInstructions } from './router/tools.ts';
 import { SessionService } from './sessions.ts';
 import { openDb } from './store/db.ts';
@@ -47,8 +47,8 @@ export interface CoordinatorOptions {
   projectIndexFile?: string | null;
   /** The model that names threads after their first message (default haiku); null = no generated titles. */
   titleModel?: string | null;
-  /** The MCP address router sessions are given (can also be set later on routers.mcpUrl). */
-  mcpUrl?: string | null;
+  /** The MCP address router sessions are given, one or one per machine (can also be set later on routers.mcpUrl). */
+  mcpUrl?: RouterMcpUrl | null;
   /** Where a task on each machine reaches the task MCP server (can also be set later on tasks.mcpUrl); absent: none. */
   taskMcpUrl?: TaskMcpUrl | null;
   version?: string;

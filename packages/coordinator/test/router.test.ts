@@ -74,6 +74,27 @@ describe('router sessions', { timeout: 2 * SPAWN_WAIT }, () => {
     await waitUntil(() => routerTexts(c, thread.id).includes('echo: are you there'));
   });
 
+  it('prefers the configured router machine, falls back to another while it is offline, and starts a new session there', async () => {
+    const pc = await startTestRunner('pc', { projects: ['demo'], router: true });
+    const mac = await startTestRunner('mac', { projects: ['ios'], router: true });
+    runners.push(pc, mac);
+    const c = await startCoordinator([mac, pc], { api: true, initTimeoutMs: SPAWN_WAIT, routerMachine: 'pc', idleStopMs: 300 });
+    coordinators.push(c);
+    const thread = c.store.createThread('New thread');
+    await c.threads.post(thread.id, 'one', 'refuse');
+    await waitUntil(() => routerOf(c, thread.id)?.state === 'asleep');
+    const first = routerOf(c, thread.id)!;
+    expect(first.machine).toBe('pc');
+    await pc.stop();
+    await waitUntil(() => !c.machines.isOnline('pc'));
+    await c.threads.post(thread.id, 'two', 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).includes('echo: two'));
+    const second = routerOf(c, thread.id)!;
+    expect(second.machine).toBe('mac');
+    // The pc's session is not on the mac, so the mac starts a new one rather than failing to resume it.
+    expect(second.sessionId).not.toBe(first.sessionId);
+  });
+
   it('starts a task through start_task and tells the router its result', async () => {
     const { c, thread } = await setup();
     await c.threads.post(thread.id, mcpLine('start_task', { machine: 'pc', project: 'demo', prompt: 'build it', title: 'Build' }), 'refuse');

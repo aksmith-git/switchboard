@@ -22,13 +22,16 @@ export interface RouterServiceOptions {
   machines: Machines;
   usage: UsageMonitor;
   attachments: Attachments;
-  /** The machine that hosts router sessions; null = the first online machine whose runner is router-capable. */
+  /**
+   * The machine that hosts router sessions while it is online; otherwise (or when null) the first online machine whose
+   * runner is router-capable.
+   */
   routerMachine: string | null;
   model: string | null;
   /** The owner's project index file, read on each router start; null = none. */
   projectIndexFile?: string | null;
-  /** Where router sessions reach the MCP server; set before the first message (the API's address). */
-  mcpUrl: string | null;
+  /** Where router sessions reach the MCP server, one address or one per machine; set before the first message. */
+  mcpUrl: RouterMcpUrl | null;
   maxAutoHandoffs: number;
   maxTasksPerMachine: number;
   idleStopMs: number;
@@ -60,9 +63,12 @@ const notice = (owner: Owner): Partial<Record<TaskOutcomeKind, string>> => ({
 
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
+/** Where a router reaches the MCP server: one address for every machine, or one per machine (null: none there). */
+export type RouterMcpUrl = string | ((machine: string) => string | null);
+
 /** One router session per thread: a dontAsk Claude with only the Switchboard MCP tools, fed one message at a time. */
 export class RouterService {
-  mcpUrl: string | null;
+  mcpUrl: RouterMcpUrl | null;
   readonly #o: RouterServiceOptions;
   readonly #owner: Owner;
   readonly #channels = new Map<string, ProcChannel>();
@@ -267,8 +273,12 @@ export class RouterService {
     const { store, machines } = this.#o;
     const r = store.getRouter(threadId)!;
     try {
-      if (!this.mcpUrl) throw new Error('the coordinator has no MCP address for routers');
       const machine = this.#routerMachine();
+      const mcpUrl = typeof this.mcpUrl === 'function' ? this.mcpUrl(machine) : this.mcpUrl;
+      if (!mcpUrl) throw new Error(`the coordinator has no MCP address for a router on the ${machine} (set publicUrl)`);
+      // A session lives on the machine that ran it: on another machine the router starts a new one.
+      const resumeSessionId = r.sessionId && (r.machine === null || r.machine === machine) ? r.sessionId : null;
+      if (r.sessionId && !resumeSessionId) this.#log(`router ${threadId}: moved from the ${r.machine} to the ${machine}; starting a new session`);
       const token = randomBytes(32).toString('hex');
       const systemPrompt = buildRouterPrompt({
         machines: machines.list(), maxAutoHandoffs: this.#o.maxAutoHandoffs, maxTasksPerMachine: this.#o.maxTasksPerMachine,
@@ -280,8 +290,8 @@ export class RouterService {
       const model = settings.routerModel ?? this.#o.model;
       const effort = settings.routerEffort;
       const res = await machines.link(machine).request<SpawnResult>({
-        op: 'spawn', kind: 'router', routerId: threadId, systemPrompt, mcp: { url: this.mcpUrl, token },
-        ...(r.sessionId ? { resumeSessionId: r.sessionId } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}),
+        op: 'spawn', kind: 'router', routerId: threadId, systemPrompt, mcp: { url: mcpUrl, token },
+        ...(resumeSessionId ? { resumeSessionId } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}),
       });
       this.#update(threadId, { procId: res.procId, sessionId: res.sessionId, procLastSeq: 0, procCost: 0, tokenHash: hashToken(token) });
       const ch = this.#openChannel(threadId, machine, res.procId, 0);
@@ -350,8 +360,10 @@ export class RouterService {
 
   #routerMachine(): string {
     const { machines } = this.#o;
-    const name = this.#o.routerMachine ?? machines.names().find(n => machines.isOnline(n) && machines.status(n).routerCapable)
-      ?? machines.names().find(n => machines.status(n).routerCapable);
+    const preferred = this.#o.routerMachine;
+    const name = (preferred && machines.isOnline(preferred) ? preferred : null)
+      ?? machines.names().find(n => machines.isOnline(n) && machines.status(n).routerCapable)
+      ?? preferred ?? machines.names().find(n => machines.status(n).routerCapable);
     if (!name) throw new ApiError(409, 'offline', 'no machine can host the router (set routerDir in the Mac runner config)');
     if (!machines.isOnline(name)) throw new ApiError(409, 'offline', `the ${name} hosts the router and it is offline`);
     return name;
