@@ -234,6 +234,17 @@ describe('@pc and @mac messages', { timeout: 2 * SPAWN_WAIT }, () => {
     expect(c.store.getThread(thread.id)!.title).toBe('build it');
   });
 
+  it('tell the router when a task it did not start finishes a turn after it messaged that task', async () => {
+    const { c, thread } = await setup();
+    const first = await c.threads.post(thread.id, '@pc build it', 'refuse');
+    const taskId = first.target === 'task' ? first.task.id : '';
+    await waitUntil(() => stateOf(c, taskId) === 'idle');
+    await c.threads.post(thread.id, mcpLine('message_task', { taskId, text: 'and test it' }), 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.startsWith('noted:')));
+    expect(routerTexts(c, thread.id).find(t => t.startsWith('noted:')))
+      .toBe(`noted: [Switchboard] Task "build it" (id ${taskId}) on the pc, project demo, finished its turn.\nResult:\necho: and test it`);
+  });
+
   it('ask the router to pick the project when it is unclear, on that machine only, with Bypass allowed by "!"', async () => {
     const { c, thread } = await setup({}, ['demo', 'web']);
     const wrongMachine = mcpLine('start_task', { machine: 'mac', project: 'ios', prompt: 'x' });

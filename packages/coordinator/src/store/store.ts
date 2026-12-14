@@ -438,6 +438,12 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
     return row ? row.result : null;
   }
 
+  /** Whether the router has sent the task a message (message_task), so it waits to hear back from a task it did not start. */
+  routerMessaged(taskId: string): boolean {
+    return this.db.prepare(`select 1 from events where stream = ? and json_extract(body, '$.type') = 'user_message'
+      and json_extract(body, '$.source') = 'router' limit 1`).get(taskStream(taskId)) !== undefined;
+  }
+
   lastSeq(stream: string): number {
     return (this.db.prepare('select coalesce(max(seq), 0) as n from events where stream = ?').get(stream) as { n: number }).n;
   }

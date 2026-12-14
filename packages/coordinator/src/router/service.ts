@@ -616,9 +616,13 @@ export class RouterService {
 
   // ---- task outcomes ----
 
-  /** Tells the router about the tasks it started (and their handoffs) when they finish, fail or need the user. */
+  /**
+   * Tells the router about the tasks it started (and their handoffs), or has sent a message to, when they finish, fail or
+   * need the user. A task the user started with @pc that the router later messages counts: the router waits on its reply.
+   */
   #onOutcome(o: TaskOutcome): void {
-    if (this.#stopped || o.task.source !== 'router' || this.#removed.has(o.task.threadId)) return;
+    if (this.#stopped || this.#removed.has(o.task.threadId)) return;
+    if (o.task.source !== 'router' && !this.#o.store.routerMessaged(o.task.id)) return;
     const phrase = notice(this.#owner)[o.kind];
     if (!phrase) return;
     const t = o.task;
