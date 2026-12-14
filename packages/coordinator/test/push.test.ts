@@ -85,7 +85,7 @@ describe('Notifier', () => {
 describe('settings', () => {
   it('has defaults and merges changes', () => {
     const store = new Store(openDb(':memory:'));
-    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, routerMachine: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
+    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, machineDefaults: {}, routerMachine: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
     expect(readSettings(store)).toEqual({ usageAlerts: false, notifyTurnDone: true, ...defaults });
     expect(writeSettings(store, { usageAlerts: true })).toEqual({ usageAlerts: true, notifyTurnDone: true, ...defaults });
     expect(readSettings(store).usageAlerts).toBe(true);
