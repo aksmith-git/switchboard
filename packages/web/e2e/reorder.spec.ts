@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newThread } from './helpers.ts';
 
 // Custom groups, manual order and pins in the tree, kept on the coordinator: a group made from the Group by menu, its
@@ -100,4 +100,53 @@ test('groups: made, ordered, filled, and deleted without deleting their threads;
   await expect(row(page, 'Gx two')).toHaveAttribute('aria-level', '1');
   expect((await info(page, one)).group).toBeNull();
   expect(await groups(page)).not.toContain('Gx second');
+});
+
+/** Drags `title`'s row (by its grip, or with the mouse from the row's title) to the middle of `to`. */
+async function dragTo(page: Page, title: string, to: Locator, by: 'grip' | 'row' = 'grip') {
+  const handle = by === 'grip' ? row(page, title).locator('.tree-grip') : row(page, title).locator('.tree-title');
+  const from = (await handle.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12, { steps: 3 });
+  const t = (await to.boundingBox())!;
+  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 10 });
+  await expect(tree(page).locator('.reorder-dragging')).toHaveCount(1);
+  await page.mouse.up();
+}
+
+test('drags a thread into Pinned and a group, and back out, with the grip or the mouse on the row', async ({ page }) => {
+  const a = await newThread(page, 'Dd A');
+  const b = await newThread(page, 'Dd B');
+  await page.request.post('/api/thread-groups/create', { data: { name: 'Dd folder' } });
+  await page.goto('/');
+  await expect(section(page, /Dd folder/)).toBeVisible();
+
+  // Nothing is pinned yet: the drag shows a Pin place at the bottom of the list.
+  const handle = (await row(page, 'Dd A').locator('.tree-grip').boundingBox())!;
+  await page.mouse.move(handle.x + 8, handle.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 8, handle.y + 30, { steps: 3 });
+  const pinPlace = page.locator('.drop-place[data-drop-section="pinned"]');
+  await expect(pinPlace).toBeVisible();
+  const pb = (await pinPlace.boundingBox())!;
+  await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2, { steps: 10 });
+  await expect(pinPlace).toHaveClass(/drop-target/);
+  await page.mouse.up();
+  await expect.poll(async () => (await info(page, a)).pinned).toBe(true);
+  await expect(section(page, /^Pinned/)).toBeVisible();
+  await expect(page).not.toHaveURL(/\/thread\//);
+
+  // Into the group (grip), then out again (the "No group" place when nothing else is ungrouped, else the loose list).
+  await dragTo(page, 'Dd A', section(page, /Dd folder/));
+  await expect.poll(async () => { const t = await info(page, a); return [t.group, t.pinned]; }).toEqual(['Dd folder', false]);
+  // The mouse, on the row itself.
+  await dragTo(page, 'Dd B', section(page, /Dd folder/), 'row');
+  await expect.poll(async () => (await info(page, b)).group).toBe('Dd folder');
+  await expect(page).not.toHaveURL(/\/thread\//);
+  await dragTo(page, 'Dd B', row(page, 'Dd A'));
+  await expect.poll(() => titles(page, 'Dd ')).toEqual(expect.arrayContaining(['Dd A', 'Dd B']));
+  // A plain click on a row still opens it.
+  await row(page, 'Dd B').locator('.tree-title').click();
+  await expect(page).toHaveURL(/\/thread\//);
 });

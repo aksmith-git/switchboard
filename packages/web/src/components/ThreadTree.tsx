@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { ThreadInfo } from '@switchboard/protocol';
 import { useApp, useServices } from '../app.ts';
 import { errorText } from '../api.ts';
@@ -6,7 +6,7 @@ import { withEntry } from '../prefs.ts';
 import { withPositions, withThread } from '../store.ts';
 import { runningSubagents } from '../subagents.ts';
 import {
-  filterLabel, filterThreads, GROUPINGS, moveBy, sectionOpen, sectionRowId, SORTS, treeSections, type TreeSection,
+  dropChanges, filterLabel, filterThreads, GROUPINGS, moveBy, sectionOpen, sectionRowId, SORTS, treeSections, type ThreadGroupBy, type TreeSection,
 } from '../threadOrder.ts';
 import { buildTree, sectionRows, threadExpanded, treeKey, type TreeRow, type TreeThread } from '../tree.ts';
 import {
@@ -123,7 +123,16 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
     api.orderGroups([...names]).then(g => store.set(s => ({ ...s, groups: g })), say);
   };
   const dropped = (list: string, ids: string[]) => (list === 'groups' ? orderGroups(ids) : orderThreads(ids));
-  const dragHandle = useReorder(dropped);
+  // Dragging a thread into another section (Pinned, a group, no group) is the Pin and Move to group menu items.
+  const moveThread = (id: string, section: string) => {
+    const before = threads.find(t => t.id === id);
+    const changes = before ? dropChanges(before, section, groupBy) : null;
+    if (!before || !changes) return;
+    store.set(s => withThread(s, { ...before, ...changes }));
+    api.patchThread(id, changes).then(t => store.set(s => withThread(s, t)), e => { store.set(s => withThread(s, before)); say(e); });
+  };
+  const [dragging, setDragging] = useState(false);
+  const dragHandle = useReorder({ onDrop: dropped, onMove: moveThread, onActive: setDragging });
   const reorderable = (s: TreeSection) => canReorder && (s.kind === 'pinned' || s.kind === 'group' || s.kind === 'loose');
   const movesOf = (threadId: string): ThreadMoves => {
     const s = sections.find(x => reorderable(x) && x.nodes.some(n => n.thread.id === threadId));
@@ -198,7 +207,8 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
         <div role="treeitem" aria-level={row.level} aria-expanded={n.tasks.length ? row.expanded : undefined}
           aria-selected={selectedId === n.thread.id} aria-current={current && !selection.taskId ? 'page' : undefined}
           className={`tree-row tree-thread${nested ? ' nested' : ''}${row.expanded ? ' open' : ''}${selectedId === n.thread.id ? ' selected' : ''}`}
-          onClick={e => onClick(e, row)} {...rowProps(n.thread.id)}>
+          onClick={e => onClick(e, row)} {...rowProps(n.thread.id)}
+          {...(list ? { onPointerDown: (e: PointerEvent<HTMLElement>) => { press.onPointerDown(e); dragHandle.row(list, n.thread.id).onPointerDown(e); } } : {})}>
           <span className="tree-twisty" aria-hidden="true">
             {n.tasks.length > 0 && <Icon name={row.expanded ? 'chevronDown' : 'chevron'} size={14} />}
           </span>
@@ -242,13 +252,14 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
 
   const renderSection = (s: TreeSection) => {
     const list = reorderable(s) ? s.key : null;
-    if (!s.header) return s.nodes.map(n => renderThread(n, false, list));
+    if (!s.header) return <div key={s.key} role="none" {...(list ? { 'data-drop-section': s.key } : {})}>{s.nodes.map(n => renderThread(n, false, list))}</div>;
     const id = sectionRowId(s.key);
     const row = rowById.get(id);
     if (!row) return null;
     const groupList = canReorder && groupBy === 'group' && s.kind === 'group';
     return (
-      <div key={id} role="none" {...(groupList ? { 'data-reorder-list': 'groups', 'data-reorder-id': s.group! } : {})}>
+      <div key={id} role="none" {...(groupList ? { 'data-reorder-list': 'groups', 'data-reorder-id': s.group! } : {})}
+        {...(list ? { 'data-drop-section': s.key } : {})}>
         <div role="treeitem" aria-level={1} aria-expanded={s.nodes.length ? row.expanded : undefined}
           className={`tree-row tree-section tree-section-${s.kind}`} onClick={e => onClick(e, row)} {...rowProps(id)}>
           <span className="tree-twisty" aria-hidden="true"><Icon name={row.expanded ? 'chevronDown' : 'chevron'} size={14} /></span>
@@ -271,6 +282,7 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
             {sections.map(renderSection)}
           </div>
         )}
+      {dragging && canReorder && <DropPlaces sections={sections} groupBy={groupBy} />}
       {menu && <RowMenu key={`${menu.kind}:${menu.id}`} target={menu} section={byRow.get(menu.id)} moves={menu.kind === 'thread' ? movesOf(menu.id) : groupMoves(byRow.get(menu.id)?.group ?? null)}
         onClose={() => setMenu(m => (m ? { ...m, at: null } : m))} />}
       {error && <div className="toast" role="alert" onClick={() => setError(null)}>{error}</div>}
@@ -306,10 +318,24 @@ function GroupMenu({ section, moves, at, onClose }: { section: TreeSection | und
   return <>{at && <ContextMenu x={at.x} y={at.y} from={at.from} label={label} items={all} onClose={onClose} />}{dialog}</>;
 }
 
+/**
+ * While a thread is dragged, a strip at the bottom of the list with a place for each target that has no section on
+ * screen: Pinned when nothing is pinned, and (no group, or Unpin when not grouping) when every thread is in a group or pinned.
+ */
+function DropPlaces({ sections, groupBy }: { sections: readonly TreeSection[]; groupBy: ThreadGroupBy }) {
+  const has = (kind: string) => sections.some(s => s.kind === kind);
+  return (
+    <div className="drop-places" aria-hidden="true">
+      {!has('pinned') && <div className="drop-place" data-drop-section="pinned"><Icon name="pin" size={14} /> Pin</div>}
+      {!has('loose') && <div className="drop-place" data-drop-section="loose">{groupBy === 'group' ? 'No group' : 'Unpin'}</div>}
+    </div>
+  );
+}
+
 /** The drag handle at the end of a row you can reorder (useReorder.ts); a pointer press starts the drag, so no tap or key opens the row. */
 function Grip(handlers: ReturnType<ReturnType<typeof useReorder>>) {
   return (
-    <span className="tree-grip" aria-hidden="true" title="Drag to reorder" {...handlers}>
+    <span className="tree-grip" aria-hidden="true" title="Drag to reorder, or into Pinned or a group" {...handlers}>
       <Icon name="grip" size={14} />
     </span>
   );

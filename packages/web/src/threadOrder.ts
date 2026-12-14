@@ -186,3 +186,25 @@ function sectionFor(n: TreeThread, by: ThreadGroupBy): Omit<TreeSection, 'header
     ? { key: `machine:${t.machine}`, kind: 'machine', label: t.machine, meta: null, group: null }
     : { key: `project:${t.machine}/${t.project}`, kind: 'project', label: t.project, meta: t.machine, group: null };
 }
+
+/** Sections a thread can be dropped into by dragging: Pinned, a group, or the threads in no group. */
+export const isDropSection = (key: string): boolean => key === 'pinned' || key === 'loose' || key.startsWith('group:');
+
+/**
+ * What dragging a thread into the section `key` changes, or null when it is already there. The two ideas are separate
+ * on a thread (pinned, group) but the tree shows a pinned thread only under PINNED, so a drop into a group or the
+ * ungrouped threads also unpins, and a drop into PINNED keeps the group (Unpin puts it back).
+ */
+export function dropChanges(thread: Pick<ThreadInfo, 'pinned' | 'group' | 'archivedAt'>, key: string, groupBy: ThreadGroupBy): { pinned?: boolean; group?: string | null } | null {
+  if (thread.archivedAt || !isDropSection(key)) return null;
+  if (key === 'pinned') return thread.pinned ? null : { pinned: true };
+  if (key === 'loose') {
+    // With no grouping, "loose" is every unpinned thread, whatever group it keeps.
+    const group = groupBy === 'group' ? null : undefined;
+    if (!thread.pinned && (group === undefined || (thread.group ?? null) === null)) return null;
+    return { pinned: false, ...(group === undefined ? {} : { group }) };
+  }
+  const name = key.slice('group:'.length);
+  if (!thread.pinned && thread.group === name) return null;
+  return { pinned: false, group: name };
+}

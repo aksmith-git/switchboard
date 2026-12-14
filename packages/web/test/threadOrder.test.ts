@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveMessage, TaskInfo, ThreadInfo } from '@switchboard/protocol';
 import {
-  cleanGroupName, compareThreads, existingGroups, filterLabel, filterThreads, lastActivity, latestTask, moveBy, moveTo, parseGroupBy, parseSort, sectionOpen,
+  cleanGroupName, compareThreads, dropChanges, existingGroups, filterLabel, filterThreads, lastActivity, latestTask, moveBy, moveTo, parseGroupBy, parseSort, sectionOpen,
   sectionRowId, sortThreads, treeSections,
 } from '../src/threadOrder.ts';
 import { applyLive, initialState, withTasks, withThread, withThreads, type AppState } from '../src/store.ts';
@@ -250,5 +250,24 @@ describe('manual order, group order and pins', () => {
     expect(moveTo(l, 'a', 2)).toEqual(['b', 'c', 'a', 'd']);
     expect(moveTo(l, 'd', 0)).toEqual(['d', 'a', 'b', 'c']);
     expect(l).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('says what a drop into a section changes: a group or no group unpins, Pinned keeps the group, no change is null', () => {
+    const t = (o: Partial<ThreadInfo>) => ({ pinned: false, group: null, archivedAt: null, ...o });
+    expect(dropChanges(t({}), 'pinned', 'group')).toEqual({ pinned: true });
+    expect(dropChanges(t({ pinned: true }), 'pinned', 'group')).toBeNull();
+    expect(dropChanges(t({}), 'group:A', 'group')).toEqual({ pinned: false, group: 'A' });
+    expect(dropChanges(t({ pinned: true, group: 'A' }), 'group:A', 'group')).toEqual({ pinned: false, group: 'A' });
+    expect(dropChanges(t({ group: 'A' }), 'group:A', 'group')).toBeNull();
+    expect(dropChanges(t({ group: 'A' }), 'loose', 'group')).toEqual({ pinned: false, group: null });
+    expect(dropChanges(t({ pinned: true, group: 'A' }), 'loose', 'group')).toEqual({ pinned: false, group: null });
+    expect(dropChanges(t({}), 'loose', 'group')).toBeNull();
+    // Not grouping: "loose" is every unpinned thread, and a drop there keeps the group.
+    expect(dropChanges(t({ pinned: true, group: 'A' }), 'loose', 'none')).toEqual({ pinned: false });
+    expect(dropChanges(t({ group: 'A' }), 'loose', 'none')).toBeNull();
+    // Archived threads and sections that are not targets do nothing.
+    expect(dropChanges(t({ archivedAt: at(1) }), 'pinned', 'group')).toBeNull();
+    expect(dropChanges(t({}), 'archived', 'group')).toBeNull();
+    expect(dropChanges(t({}), 'machine:mac', 'machine')).toBeNull();
   });
 });

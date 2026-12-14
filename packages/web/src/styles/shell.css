@@ -386,6 +386,14 @@
 @media (pointer: coarse) { .tree-grip { width: 40px; margin-right: -12px; } }
 .tree-row.selected .tree-grip { color: var(--sb-fg-body); }
 .reorder-dragging { position: relative; z-index: 3; background: var(--sb-bg-raised); box-shadow: 0 4px 14px rgb(0 0 0 / .25); opacity: .95; pointer-events: none; }
+.reorder-active, .reorder-pressing { user-select: none; -webkit-user-select: none; }
+.reorder-active .tree-row { cursor: grabbing; }
+/* The section a dragged thread would drop into: its header (or, with no header, the whole list) is outlined. */
+.drop-target > .tree-section { background: var(--sb-bg-raised); box-shadow: inset 0 0 0 2px var(--sb-accent); border-radius: 6px; }
+.drop-target:not(:has(> .tree-section)) { box-shadow: inset 0 0 0 2px var(--sb-accent); border-radius: 6px; }
+.drop-places { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 8px; background: var(--sb-bg); z-index: 4; }
+.drop-place { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 1px dashed var(--sb-border); border-radius: 8px; color: var(--sb-fg-muted); font-size: var(--tree-fs); }
+.drop-place.drop-target { border-style: solid; border-color: var(--sb-accent); color: var(--sb-fg-body); box-shadow: none; }
 .reorder-before { box-shadow: inset 0 2px 0 var(--sb-accent); }
 .reorder-after { box-shadow: inset 0 -2px 0 var(--sb-accent); }
 .tree-rename.input { flex: 1; min-width: 0; height: calc(var(--row-thread) - 6px); padding: 0 6px; font-size: var(--tree-fs); }
