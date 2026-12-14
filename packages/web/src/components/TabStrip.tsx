@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { TaskInfo } from '@switchboard/protocol';
 import { ROUTER_TAB } from '../route.ts';
 import { wheelToLeft } from '../scroll.ts';
@@ -11,6 +11,7 @@ import { Icon } from './Icons.tsx';
 // arrow keys move between tabs and select them, Home and End jump, Delete closes a task tab. The strip scrolls
 // sideways with no scroll bar (a vertical mouse wheel scrolls it too) and keeps the active tab in view. Closing a tab
 // only hides it (the ⋯ menu, a middle click, Delete, or the × a fine pointer shows on hover); it never stops the task.
+// A middle click on the selected Router tab goes Home instead (the thread stays as it is: nothing is deleted or stopped).
 
 export interface TabStripProps {
   /** Shown as the Router tab; null leaves it out (the Wide and Desktop task group). */
@@ -20,6 +21,11 @@ export interface TabStripProps {
   active: string | null;
   onSelect: (tab: string) => void;
   onClose: (taskId: string) => void;
+  /**
+   * A middle click on the Router tab (the thread's own tab, which cannot be hidden): closes the thread's workspace and
+   * goes Home. Only when the Router tab is the selected one. Omitted (the Wide task group): the Router tab is inert.
+   */
+  onCloseRouter?: () => void;
   /** The id of the panel the tabs control. */
   panelId: string;
   label: string;
@@ -28,7 +34,10 @@ export interface TabStripProps {
   trail?: ReactNode;
 }
 
-export function TabStrip({ router, tasks, active, onSelect, onClose, panelId, label, lead, trail }: TabStripProps) {
+/** A middle press would start the browser's autoscroll on Windows before the click is seen. */
+const noAutoscroll = (e: MouseEvent<HTMLElement>) => { if (e.button === 1) e.preventDefault(); };
+
+export function TabStrip({ router, tasks, active, onSelect, onClose, onCloseRouter, panelId, label, lead, trail }: TabStripProps) {
   const list = useRef<HTMLDivElement>(null);
   const ids = [...(router ? [ROUTER_TAB] : []), ...tasks.map(t => t.id)];
 
@@ -74,7 +83,8 @@ export function TabStrip({ router, tasks, active, onSelect, onClose, panelId, la
       <div ref={list} className="tabs" role="tablist" aria-label={label} onKeyDown={onKey}>
         {router && (
           <button type="button" role="tab" id={`tab-${panelId}-router`} data-tab={ROUTER_TAB} aria-selected={active === ROUTER_TAB}
-            aria-controls={panelId} tabIndex={focusable === ROUTER_TAB ? 0 : -1} className="tab" onClick={() => onSelect(ROUTER_TAB)}>
+            aria-controls={panelId} tabIndex={focusable === ROUTER_TAB ? 0 : -1} className="tab" onClick={() => onSelect(ROUTER_TAB)}
+            onMouseDown={noAutoscroll} onAuxClick={e => { if (e.button === 1) { e.preventDefault(); if (active === ROUTER_TAB) onCloseRouter?.(); } }}>
             <Icon name="router" size={14} className="tab-icon" />
             <span className="tab-label">{router.label}</span>
           </button>
@@ -82,7 +92,7 @@ export function TabStrip({ router, tasks, active, onSelect, onClose, panelId, la
         {tasks.map(t => (
           <button key={t.id} type="button" role="tab" id={`tab-${panelId}-${t.id}`} data-tab={t.id} aria-selected={active === t.id}
             aria-controls={panelId} tabIndex={focusable === t.id ? 0 : -1} className="tab" title={t.title}
-            onClick={() => onSelect(t.id)} onAuxClick={e => { if (e.button === 1) { e.preventDefault(); onClose(t.id); } }}>
+            onClick={() => onSelect(t.id)} onMouseDown={noAutoscroll} onAuxClick={e => { if (e.button === 1) { e.preventDefault(); onClose(t.id); } }}>
             <StateGlyph state={t.state} />
             <span className="tab-label">{t.title}</span>
             <JobBadge count={waitingJobs(t)} />

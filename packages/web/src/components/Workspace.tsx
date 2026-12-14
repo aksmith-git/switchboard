@@ -34,6 +34,8 @@ export interface Workspace {
   taskId: string | null;
   select: (tab: string) => void;
   close: (taskId: string) => void;
+  /** The Router tab's middle click: leave the thread for Home (the thread and its tasks are untouched). */
+  closeRouter: () => void;
 }
 
 export function useWorkspace(route: Route, split: boolean): Workspace {
@@ -89,7 +91,9 @@ export function useWorkspace(route: Route, split: boolean): Workspace {
     if (tab === id && next) select(next);
   }, [threadId, tab, split, taskId, visible, select]);
 
-  return { threadId, thread, tab, tasks, visible, taskId, select, close };
+  const closeRouter = useCallback(() => router.go({ name: 'threads' }, 'replace'), [router]);
+
+  return { threadId, thread, tab, tasks, visible, taskId, select, close, closeRouter };
 }
 
 const routerSubline = (thread: ThreadInfo | undefined, fallback: string) => {
@@ -103,7 +107,7 @@ export function WorkspaceHead({ ws, onBack, short }: { ws: Workspace; onBack: ((
   const taskActions = useTaskActions(ws.taskId, ws.close, true);
   const menu = <MoreMenu label="Thread actions" items={[...threadActions.items, ...taskActions.items]} />;
   const strip = (
-    <TabStrip router={{ label: 'Router' }} tasks={ws.visible} active={ws.tab} onSelect={ws.select} onClose={ws.close}
+    <TabStrip router={{ label: 'Router' }} tasks={ws.visible} active={ws.tab} onSelect={ws.select} onClose={ws.close} onCloseRouter={ws.closeRouter}
       panelId="ws-panel" label="Tabs"
       lead={short && onBack ? <button type="button" className="icon-btn" aria-label="Back to threads" onClick={onBack}><Icon name="back" size={18} /></button> : undefined}
       trail={short ? menu : undefined} />
@@ -130,7 +134,7 @@ export function RouterGroup({ ws, kind, onDrawer }: { ws: Workspace; kind: 'sing
     <>
       {kind === 'wide' && <TitleTopBar lead="menu" onLead={onDrawer} title={ws.thread?.title ?? 'Thread'} subline={routerSubline(ws.thread, 'Router')} actions={menu} />}
       {kind === 'desktop' && (
-        <TabStrip router={{ label: `Router · ${ws.thread?.title ?? 'Thread'}` }} tasks={[]} active={ROUTER_TAB} onSelect={() => {}} onClose={() => {}}
+        <TabStrip router={{ label: `Router · ${ws.thread?.title ?? 'Thread'}` }} tasks={[]} active={ROUTER_TAB} onSelect={() => {}} onClose={() => {}} onCloseRouter={ws.closeRouter}
           panelId="router-panel" label="Router" trail={menu} />
       )}
       <div className="tabpanel" role={tabId ? 'tabpanel' : 'region'} id={kind === 'desktop' ? 'router-panel' : kind === 'single' ? 'ws-panel' : undefined}

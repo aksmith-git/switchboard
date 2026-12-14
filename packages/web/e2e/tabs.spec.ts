@@ -111,6 +111,25 @@ test.describe('desktop', () => {
     await expect(group.getByRole('tab', { name: /close me/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('a middle click on the selected Router tab goes Home and deletes nothing; on a task tab it only hides it', async ({ page }) => {
+    const threadId = await newThread(page, 'Middle click');
+    const { 'mid task': a } = await routerTasks(page, threadId, [{ title: 'mid task', prompt: 'one' }]);
+    await taskState(page, a, 'idle');
+    await expandInTree(page, threadId);
+    await page.goto(`/thread/${threadId}/router`);
+    const router = page.getByRole('tab', { name: /^Router/ });
+    await expect(router).toHaveAttribute('aria-selected', 'true');
+    await router.click({ button: 'middle' });
+    await expect(page).toHaveURL(/:7795\/$/);
+    const tree = page.getByRole('tree', { name: 'Threads' });
+    await expect(tree.getByRole('treeitem', { name: /Middle click/ })).toBeVisible();
+    // The task tab: a middle click hides it, the task stays in the tree.
+    await page.goto(`/thread/${threadId}/${a}`);
+    await page.locator('section.pane-task').getByRole('tab', { name: /mid task/ }).click({ button: 'middle' });
+    await expect(page.locator('section.pane-task').getByRole('tab', { name: /mid task/ })).toHaveCount(0);
+    await expect(tree.getByRole('treeitem', { name: /mid task/ })).toBeVisible();
+  });
+
   test('a closed tab shows again while its task needs the user', async ({ page }) => {
     const threadId = await newThread(page, 'Needs me');
     const taskId = await directTask(page, threadId, 'tool Bash {"command":"echo again"}');
