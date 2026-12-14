@@ -82,11 +82,11 @@ export function buildTitleArgs(model: string): string[] {
 // CLAUDE_CODE_OAUTH_TOKEN is the subscription's long-lived token (claudeToken.ts), not an API key.
 const KEPT = new Set(['CLAUDE_CODE_GIT_BASH_PATH', 'CLAUDE_CODE_OAUTH_TOKEN']);
 
-/** Inherited variables a Claude session must not see: an API key (it would bill the API) and a parent session's. */
+/** Inherited variables a Claude session must not see: an API key or auth token (they would bill the API, not the subscription) and a parent session's. */
 export function shouldRemoveFromEnv(name: string): boolean {
   const n = name.toUpperCase();
   if (KEPT.has(n)) return false;
-  return n === 'ANTHROPIC_API_KEY' || n === 'CLAUDECODE' || n === 'CLAUDE_PID' || n === 'CLAUDE_EFFORT'
+  return n === 'ANTHROPIC_API_KEY' || n === 'ANTHROPIC_AUTH_TOKEN' || n === 'CLAUDECODE' || n === 'CLAUDE_PID' || n === 'CLAUDE_EFFORT'
     || n.startsWith('CLAUDE_CODE_') || n.startsWith('CLAUDE_AGENT_SDK_');
 }
 

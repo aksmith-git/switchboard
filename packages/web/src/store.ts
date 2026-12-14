@@ -69,6 +69,11 @@ export function withThreads(s: AppState, all: readonly ThreadInfo[]): AppState {
   return { ...next, threads: threads.sort(byActivity) };
 }
 
+/** A machine's new status (the answer to a sign-in or sign-out), in place of the old one. */
+export function withMachine(s: AppState, machine: MachineStatus): AppState {
+  return { ...s, machines: [...s.machines.filter(x => x.name !== machine.name), machine].sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
 export function withThread(s: AppState, thread: ThreadInfo): AppState {
   if (s.deleting.includes(thread.id)) return s;
   const threads = [thread, ...s.threads.filter(t => t.id !== thread.id)].sort(byActivity);

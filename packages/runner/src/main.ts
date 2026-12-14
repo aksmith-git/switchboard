@@ -3,9 +3,10 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { PROTOCOL_VERSION, type HealthInfo } from '@switchboard/protocol';
+import { AccountService } from './account.ts';
 import { defaultTailscalePath, tailscaleWhois, TailscaleCallerCheck } from './auth.ts';
 import { Cached } from './cache.ts';
-import { claudeSignedIn, findClaude } from './claudeLocator.ts';
+import { findClaude } from './claudeLocator.ts';
 import { readKeychainToken, withClaudeToken } from './claudeToken.ts';
 import { defaultConfigPath, loadRunnerConfig, splitHostPort } from './config.ts';
 import { teeConsole } from './fileLog.ts';
@@ -29,19 +30,26 @@ if (!(await acquireInstanceLock(config.lockPort))) {
   process.exit(0);
 }
 
-const claudeToken = await readKeychainToken(config.claudeTokenKeychainItem, process.platform);
-if (config.claudeTokenKeychainItem) {
-  console.log(claudeToken ? `Claude token: Keychain item ${config.claudeTokenKeychainItem}` : `warning: no Keychain item ${config.claudeTokenKeychainItem}; Claude uses its own sign-in`);
-}
-const env = withClaudeToken(process.env, claudeToken);
 const dataDir = config.dataDir ?? join(homedir(), '.switchboard');
 mkdirSync(join(dataDir, 'logs'), { recursive: true });
+const accountFile = join(dataDir, 'account.json');
+// Signing in from the app stops the long-lived token overriding the sign-in (account.ts); that choice outlasts a restart.
+const tokenDisabled = AccountService.tokenDisabled(accountFile);
+const claudeToken = tokenDisabled ? null : await readKeychainToken(config.claudeTokenKeychainItem, process.platform);
+if (config.claudeTokenKeychainItem) {
+  console.log(tokenDisabled ? `Claude token: Keychain item ${config.claudeTokenKeychainItem} not used (signed in from the app)`
+    : claudeToken ? `Claude token: Keychain item ${config.claudeTokenKeychainItem}` : `warning: no Keychain item ${config.claudeTokenKeychainItem}; Claude uses its own sign-in`);
+}
+// A copy the account service can take the token out of while the runner runs.
+const env: NodeJS.ProcessEnv = withClaudeToken({ ...process.env }, claudeToken);
 
 const locator = new Cached(
   () => findClaude({ configured: config.claudePath, platform: process.platform, env: process.env, home: homedir() }),
   10 * 60_000,
 );
-const signedIn = new Cached(async () => claudeSignedIn(await locator.get(), env), 5 * 60_000);
+const account = new AccountService({ locator, env, stateFile: accountFile, platform: process.platform, onChange: () => accountInfo.reset() });
+// The account is asked for on /health; the answer is kept for a few minutes (a change from the app drops it).
+const accountInfo = new Cached(() => account.status(), 5 * 60_000);
 
 const catalog = new ProjectCatalog({
   projects: config.projects, roots: config.projectRoots, platform: process.platform,
@@ -78,7 +86,8 @@ async function health(): Promise<HealthInfo> {
   return {
     machine: config.machine, hostname: hostname(), os: process.platform, runnerVersion, protocolVersion: PROTOCOL_VERSION,
     claude: claude ? { path: claude.path, version: claude.version } : null,
-    signedIn: await signedIn.get(),
+    signedIn: (await accountInfo.get()).loggedIn,
+    account: await accountInfo.get(),
     projects: projectDetails.map(p => p.name),
     projectDetails,
     busy: running.length,
@@ -89,7 +98,7 @@ async function health(): Promise<HealthInfo> {
 
 for (const address of config.listen) {
   const { host, port } = splitHostPort(address);
-  const { server } = createRunnerServer({ machine: config.machine, token: config.token, runnerVersion, procs, callers, sessions, health, resolveProject: name => catalog.resolve(name), shares });
+  const { server } = createRunnerServer({ machine: config.machine, token: config.token, runnerVersion, procs, callers, sessions, health, resolveProject: name => catalog.resolve(name), shares, account });
   const listen = () => server.listen(port, host, () => console.log(`switchboard runner ${runnerVersion} (${config.machine}) on ${address}`));
   // At login Tailscale may not have its address yet: retry until it does.
   server.on('error', err => {

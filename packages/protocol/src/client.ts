@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PermissionUpdate } from './permissions.ts';
-import { EffortSchema, ModelAlias, ProjectName, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
+import { EffortSchema, ModelAlias, ProjectName, type AccountInfo, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
 
 // ---- Shared names ----
 
@@ -38,6 +38,10 @@ export interface MachineStatus {
   lastSeen: string | null;
   /** The machine's load from its last /health; null while it is not online. */
   stats: MachineStats | null;
+  /** The Claude account its runner uses (null: unknown, or a runner that cannot say). */
+  account?: AccountInfo | null;
+  /** The runner can sign Claude in and out from the app. */
+  canManageAccount?: boolean;
 }
 
 export interface MachineStats {
@@ -379,6 +383,11 @@ export const DeleteThreadQuery = z.strictObject({ stop: z.enum(['0', '1']).optio
 export const DeleteTaskQuery = DeleteThreadQuery;
 /** to: null ungroups every thread in the group. */
 export const RenameGroupBody = z.strictObject({ from: GroupName, to: GroupName.nullable() });
+/** POST /api/machines/:name/account/login: start signing Claude in on that machine; answers { url }. */
+export const AccountLoginBody = z.strictObject({ email: z.string().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(), sso: z.boolean().optional() });
+/** POST /api/machines/:name/account/code: the code the sign-in page showed; answers the machine's status. */
+export const AccountCodeBody = z.strictObject({ code: z.string().min(1).max(2048).regex(/^[\w\-#.~+/=%]+$/) });
+
 /** POST /api/thread-groups/create and /delete (a delete keeps the threads, ungrouped). */
 export const GroupNameBody = z.strictObject({ name: GroupName });
 /** POST /api/thread-groups/order: the groups in their new order (groups not named keep their order after these). */

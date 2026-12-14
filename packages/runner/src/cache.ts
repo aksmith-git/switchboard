@@ -9,6 +9,11 @@ export class Cached<T> {
     this.#ttlMs = ttlMs;
   }
 
+  /** Forget the value: the next get() fetches again. */
+  reset(): void {
+    this.#entry = null;
+  }
+
   async get(now = Date.now()): Promise<T> {
     if (this.#entry && now - this.#entry.at < this.#ttlMs) return this.#entry.value;
     const value = await this.#fetch();

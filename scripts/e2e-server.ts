@@ -14,10 +14,10 @@ const PROXY_PORT = 7795;
 const API_PORT = 7796;
 const LOGIN = 'e2e@example.com';
 
-const pc = await startTestRunner('pc', { projects: ['demo'] });
+const pc = await startTestRunner('pc', { projects: ['demo'], account: { signedInAs: 'work@example.com' } });
 // The mac has a second project, so the project picker has a choice to make (plan 7 P5). The pc keeps one: an `@pc …`
 // message with no task yet starts in the machine's only project, which the other tests rely on.
-const mac = await startTestRunner('mac', { projects: ['ios', 'website'], router: true });
+const mac = await startTestRunner('mac', { projects: ['ios', 'website'], router: true, account: { signedInAs: 'personal@example.com', token: true } });
 // Existing Claude Code sessions for Recent sessions: two on the pc's "demo", the newer one changed just now (so it is
 // probably open elsewhere and only Continue works), and none on the mac's "ios".
 pc.writeSession('demo', '0b9c3f8e-6a1d-4c2b-9e7f-1a2b3c4d5e01', ['Tidy the README', 'Also fix the typo in the intro'], 90);

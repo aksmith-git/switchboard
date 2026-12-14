@@ -225,3 +225,28 @@
 .qp-meta.text-warn { color: var(--sb-warn); }
 .qp-row.active .qp-meta:not(.text-warn) { color: var(--sb-fg-muted); }
 .qp-empty { padding: 6px 14px 12px; font-size: 13px; color: var(--sb-fg-muted); }
+
+/* Settings → Claude accounts: a card per machine (Accounts.tsx). */
+.accounts { max-width: var(--page-w); padding: 4px 16px 16px 30px; display: flex; flex-direction: column; gap: 12px; }
+@media (pointer: coarse) { .accounts { padding-left: 16px; } }
+.accounts-intro { font-size: var(--sb-fs-meta); margin: 0; }
+.account-card { border: 1px solid var(--sb-border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.account-head { display: flex; align-items: center; gap: 8px; }
+.account-os { margin-left: auto; font-size: var(--sb-fs-meta); }
+.account-line { display: flex; flex-direction: column; gap: 2px; }
+.account-title { font-weight: 600; overflow-wrap: anywhere; }
+.account-detail { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+.account-line.tone-ok .account-title { color: var(--sb-fg-body); }
+.account-line.tone-warn .account-title { color: var(--sb-warn); }
+.account-line.tone-danger .account-title { color: var(--sb-err); }
+.account-actions, .account-link-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.account-options summary { cursor: pointer; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
+.account-field { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: var(--sb-fs-meta); }
+.account-field .input { width: 100%; }
+.account-sso { flex-direction: row; align-items: center; justify-content: space-between; }
+.account-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
+.account-steps li { display: flex; flex-direction: column; gap: 6px; }
+.account-hint { font-size: var(--sb-fs-meta); }
+.account-note { margin: 0; font-size: var(--sb-fs-meta); }
+.account-error { margin: 0; font-size: var(--sb-fs-meta); color: var(--sb-err); }
+a.btn.btn-primary { color: var(--sb-on-primary); }

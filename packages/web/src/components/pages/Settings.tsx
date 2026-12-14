@@ -13,6 +13,7 @@ import { MachineGlyph } from '../Glyphs.tsx';
 import { Icon } from '../Icons.tsx';
 import { SideView } from '../SideView.tsx';
 import { SetRow, Switch } from './SettingsControls.tsx';
+import { AccountsSection } from './Accounts.tsx';
 import { AboutSection, AppearanceSection, DataSection, DefaultsSection, ShortcutsSection, StatusBarSection, ThreadsSection } from './SettingsSections.tsx';
 
 // Settings (HANDOFF-B §9, plan 7 P9): collapsible sections in the sidebar views' style, each remembering whether it is
@@ -84,6 +85,7 @@ export function SettingsPage() {
           </SetRow>
         </div>
       </SideView>
+      <SideView id="settings-accounts" title="Claude accounts"><AccountsSection /></SideView>
       <SideView id={MACHINES_VIEW} title="Machines"><Machines /></SideView>
       <SideView id="settings-data" title="Data" closedByDefault><DataSection /></SideView>
       <SideView id="settings-keys" title="Keyboard shortcuts" closedByDefault><ShortcutsSection /></SideView>

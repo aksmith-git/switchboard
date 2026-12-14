@@ -105,6 +105,8 @@ export class Machines extends EventEmitter<{ online: [string]; offline: [string]
       busy: h?.busy ?? 0,
       routerCapable: h?.routerCapable ?? false,
       lastSeen: e.lastSeen,
+      account: h?.account ?? null,
+      canManageAccount: online && e.ready && e.link.features().includes('account'),
       stats: online && e.ready && h?.stats ? {
         cpu: h.stats.cpu, memUsed: h.stats.memUsed, memTotal: h.stats.memTotal, uptime: h.stats.uptime,
         slots: this.#o.slots ?? 4, busy: this.#slotsBusy(name),
@@ -126,6 +128,11 @@ export class Machines extends EventEmitter<{ online: [string]; offline: [string]
     const map = new Map<string, string[]>();
     for (const [name, e] of this.#entries) for (const p of e.health?.projects ?? []) map.set(p, [...(map.get(p) ?? []), name]);
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, machines]) => ({ name, machines: machines.sort() }));
+  }
+
+  /** Read the machine's health again now (after its Claude account changed). */
+  async refresh(name: string): Promise<void> {
+    await this.#refresh(name);
   }
 
   /** A task's error text says Claude is signed out on this machine. */

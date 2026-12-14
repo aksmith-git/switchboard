@@ -3,6 +3,11 @@
 //   replay <file> <exitCode>  read stdin, then print the file line by line and exit with <exitCode>
 //   echo                      read stdin, then print a result whose structured_output.prompt is the stdin text
 //   hang <pidFile>            start a child that sleeps, write its pid to <pidFile>, then sleep forever
+//   auth status|login|logout   the sign-in commands. The signed-in account is the JSON file in $FAKE_CLAUDE_AUTH_FILE
+//                             ({email, orgName, subscriptionType, planTier}; no file: signed out). With
+//                             CLAUDE_CODE_OAUTH_TOKEN set, status says authMethod oauth_token and names nobody, as the real
+//                             CLI does. login prints the sign-in address and "Paste code here", reads one line, and signs in as
+//                             $FAKE_CLAUDE_LOGIN_EMAIL (default new@example.com) when it is "good#code" (else exits 1)
 //   session <args...>         a long-lived workbench session speaking stream-json (see session() below)
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -38,6 +43,8 @@ if (mode === 'replay') {
   setInterval(() => {}, 1000);
 } else if (mode === 'session') {
   session(process.argv.slice(3));
+} else if (mode === 'auth') {
+  auth(arg);
 } else {
   process.stderr.write('unknown mode ' + mode + '\n');
   process.exitCode = 2;
@@ -522,5 +529,42 @@ function session(args) {
     for (const part of [reply.slice(0, half), reply.slice(half)])
       out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: part } }, parent_tool_use_id: null, ...base() });
     finish(reply);
+  }
+}
+
+function auth(action) {
+  const file = process.env.FAKE_CLAUDE_AUTH_FILE;
+  const account = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+  if (action === 'status') {
+    if (process.env.CLAUDE_CODE_OAUTH_TOKEN) {
+      process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'oauth_token', apiProvider: 'firstParty' }) + '\n');
+      return;
+    }
+    const a = account();
+    const out = a
+      ? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: a.email, orgName: a.orgName, subscriptionType: a.subscriptionType, planTier: a.planTier }
+      : { loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' };
+    process.stdout.write(JSON.stringify(out) + '\n');
+    if (!a) process.exitCode = 1;
+  } else if (action === 'logout') {
+    try { fs.unlinkSync(file); } catch { /* already signed out */ }
+    process.stdout.write('Successfully logged out\n');
+  } else if (action === 'login') {
+    process.stdout.write("Opening browser to sign in…\nIf the browser didn't open, visit: https://claude.example.com/oauth/authorize?code=true&state=fake\nPaste code here if prompted > ");
+    let buf = '';
+    process.stdin.on('data', c => {
+      buf += c;
+      if (!buf.includes('\n')) return;
+      if (buf.trim() === 'good#code') {
+        fs.writeFileSync(file, JSON.stringify({ email: process.env.FAKE_CLAUDE_LOGIN_EMAIL || 'new@example.com', orgName: 'New Org', subscriptionType: 'team', planTier: 'team' }));
+        process.stdout.write('Login successful.\n');
+        process.exit(0);
+      }
+      process.stdout.write('Authentication failed\n');
+      process.exit(1);
+    });
+  } else {
+    process.stderr.write('unknown auth action\n');
+    process.exitCode = 2;
   }
 }

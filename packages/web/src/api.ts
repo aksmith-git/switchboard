@@ -60,6 +60,13 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
 
   return {
     machines: () => call<MachineStatus[]>('GET', '/api/machines'),
+    /** Starts signing Claude in on a machine (`claude auth login` there): answers the address to sign in at. */
+    accountLogin: (machine: string, body: { email?: string; sso?: boolean } = {}) =>
+      call<{ url: string }>('POST', `/api/machines/${encodeURIComponent(machine)}/account/login`, body),
+    /** The code the sign-in page showed; answers the machine's status once Claude on it has signed in. */
+    accountCode: (machine: string, code: string) => call<MachineStatus>('POST', `/api/machines/${encodeURIComponent(machine)}/account/code`, { code }),
+    accountCancel: (machine: string) => call<Record<string, never>>('POST', `/api/machines/${encodeURIComponent(machine)}/account/cancel`, {}),
+    accountLogout: (machine: string) => call<MachineStatus>('POST', `/api/machines/${encodeURIComponent(machine)}/account/logout`, {}),
     projects: () => call<ProjectInfo[]>('GET', '/api/projects'),
     threads: () => call<ThreadInfo[]>('GET', '/api/threads'),
     /** reuseEmpty: answers the newest untitled thread with no messages and no tasks instead, when there is one. */

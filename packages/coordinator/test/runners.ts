@@ -8,7 +8,8 @@ import { resolveProject } from '../../runner/src/projects.ts';
 import { ShareRegistry } from '../../runner/src/shares.ts';
 import { createRunnerServer, type RunnerServer } from '../../runner/src/server.ts';
 import { createSessionStore, encodeProjectDir } from '../../runner/src/sessions.ts';
-import { fakeLocator } from '../../runner/test/fake.ts';
+import { AccountService } from '../../runner/src/account.ts';
+import { FAKE_CLAUDE, fakeLocator } from '../../runner/test/fake.ts';
 
 export { userLine, waitUntil } from '../../runner/test/fake.ts';
 
@@ -42,7 +43,7 @@ export interface TestRunner {
   writeSession(project: string, sessionId: string, prompts: string[], minutesAgo?: number): void;
 }
 
-export async function startTestRunner(name: string, opts: { projects?: string[]; machineName?: string; router?: boolean; features?: string[] } = {}): Promise<TestRunner> {
+export async function startTestRunner(name: string, opts: { projects?: string[]; machineName?: string; router?: boolean; features?: string[]; account?: { signedInAs: string | null; token?: boolean } } = {}): Promise<TestRunner> {
   const root = mkdtempSync(join(tmpdir(), `sb-${name}-`));
   const dataDir = join(root, 'data');
   const claudeProjects = join(root, 'claude-projects');
@@ -57,6 +58,18 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
   const tmpDir = join(root, 'tmp');
   mkdirSync(tmpDir, { recursive: true });
   const routerDir = opts.router ? join(root, 'routers') : null;
+  // With `account`: the runner manages its Claude account through the fake claude's `auth` commands.
+  let accountService: AccountService | undefined;
+  if (opts.account) {
+    const authFile = join(root, 'fake-auth.json');
+    if (opts.account.signedInAs) writeFileSync(authFile, JSON.stringify({ email: opts.account.signedInAs, orgName: 'Org', subscriptionType: 'max', planTier: 'max_5x' }));
+    const env: NodeJS.ProcessEnv = { ...process.env, FAKE_CLAUDE_AUTH_FILE: authFile, FAKE_CLAUDE_LOGIN_EMAIL: 'team@example.com' };
+    if (opts.account.token) env.CLAUDE_CODE_OAUTH_TOKEN = 'test-oauth-token';
+    accountService = new AccountService({
+      locator: { get: async () => ({ path: process.execPath, version: '9.9.9', prefixArgs: [FAKE_CLAUDE] }) },
+      env, stateFile: join(root, 'account.json'), urlTimeoutMs: 5000, codeTimeoutMs: 5000,
+    });
+  }
   let server: RunnerServer | null = null;
   let port = 0;
 
@@ -79,18 +92,21 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
       await procs.recover();
       runner.procs = procs;
       const s = createRunnerServer({
-        machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features,
+        machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features, account: accountService,
         callers: { isAllowed: async () => true },
         resolveProject: n => resolveProject(projectDirs, n),
         shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: tmpDir, extraRoots: [downloadsDir] }),
         sessions: createSessionStore({ projectsDir: claudeProjects, projects: projectDirs, platform: process.platform }),
-        health: async (): Promise<HealthInfo> => ({
+        health: async (): Promise<HealthInfo> => {
+          const account = accountService ? await accountService.status() : undefined;
+          return {
           machine: name, hostname: `${name}-host`, os: process.platform, runnerVersion: '0.0.0-test', protocolVersion: PROTOCOL_VERSION,
-          claude: { path: 'fake', version: '9.9.9' }, signedIn: runner.signedIn, projects: Object.keys(projectDirs),
+          claude: { path: 'fake', version: '9.9.9' }, signedIn: account ? account.loggedIn : runner.signedIn, ...(account ? { account } : {}), projects: Object.keys(projectDirs),
           projectDetails: Object.entries(projectDirs).map(([n, path]) => ({ name: n, path, root: null })),
           busy: procs.list().filter(p => p.state === 'running').length, routerCapable: routerDir !== null,
           stats: { ...runner.stats, busy: procs.list().filter(p => p.state === 'running' && p.kind === 'task').length },
-        }),
+          };
+        },
       });
       await new Promise<void>(resolve => s.server.listen(port, '127.0.0.1', resolve));
       port = (s.server.address() as AddressInfo).port;

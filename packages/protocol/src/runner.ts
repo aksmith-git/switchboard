@@ -80,9 +80,25 @@ export const TitleRequest = z.strictObject({
   id: RequestId, op: z.literal('title'), text: z.string().min(1).max(TITLE_TEXT_MAX), model: ModelAlias.optional(),
 });
 
+/**
+ * The machine's Claude account (only runners whose hello lists the 'account' feature). status: read it now.
+ * login_start: run `claude auth login` and answer with the sign-in address; login_code: give it the code the sign-in
+ * page shows and wait for the result; login_cancel: abandon a login; logout: sign out. The code is a one-time secret:
+ * it is never logged.
+ */
+export const AccountRequest = z.strictObject({
+  id: RequestId, op: z.literal('account'),
+  action: z.enum(['status', 'login_start', 'login_code', 'login_cancel', 'logout']),
+  /** login_start: pre-fill the sign-in page's email, or force single sign-on. */
+  email: z.string().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
+  sso: z.boolean().optional(),
+  /** login_code: what the sign-in page showed (a long string with a # in it). */
+  code: z.string().min(1).max(2048).regex(/^[\w\-#.~+/=%]+$/).optional(),
+});
+
 export const RunnerRequest = z.union([
   HelloRequest, SpawnTaskRequest, SpawnRouterRequest, SendRequest, AttachRequest, KillRequest,
-  ListRequest, ListSessionsRequest, ReadSessionRequest, TitleRequest,
+  ListRequest, ListSessionsRequest, ReadSessionRequest, TitleRequest, AccountRequest,
 ]);
 export type RunnerRequest = z.infer<typeof RunnerRequest>;
 export type SpawnTaskRequest = z.infer<typeof SpawnTaskRequest>;
@@ -90,7 +106,7 @@ export type SpawnRouterRequest = z.infer<typeof SpawnRouterRequest>;
 
 export type ErrorCode =
   | 'bad_request' | 'not_hello' | 'version_mismatch' | 'unknown_project' | 'unknown_proc' | 'proc_exited'
-  | 'router_not_enabled' | 'claude_not_found' | 'bad_line' | 'unknown_session' | 'internal';
+  | 'router_not_enabled' | 'account_error' | 'claude_not_found' | 'bad_line' | 'unknown_session' | 'internal';
 
 export interface ReplyOk { t: 'reply'; id: string; ok: true; result: unknown }
 export interface ReplyErr { t: 'reply'; id: string; ok: false; error: { code: ErrorCode; message: string } }
@@ -165,6 +181,30 @@ export interface RunnerStats {
   busy: number;
 }
 
+/**
+ * The Claude account a machine's runner uses, as `claude auth status` tells it. credential: 'login' is Claude's own
+ * sign-in; 'token' is the long-lived token from the runner's Keychain item, which overrides the sign-in and does not
+ * say whose it is (email, org and plan are then null); 'none' is nothing; 'unknown' means Claude could not be asked.
+ */
+export interface AccountInfo {
+  credential: 'login' | 'token' | 'none' | 'unknown';
+  loggedIn: boolean | null;
+  email: string | null;
+  orgName: string | null;
+  /** Claude's subscriptionType: max, pro, team, enterprise… */
+  plan: string | null;
+  /** Claude's planTier, such as max_5x. */
+  planTier: string | null;
+  /** 'firstParty' is the Claude subscription (or console) API; anything else (bedrock, vertex) bills elsewhere. */
+  apiProvider: string | null;
+  /** The runner's long-lived token is set (the sign-in below is then not what Claude uses). */
+  tokenOverrides: boolean;
+  /** With tokenOverrides: the stored sign-in that is being ignored (null: none). */
+  stored: { email: string | null; orgName: string | null; plan: string | null; planTier: string | null } | null;
+}
+/** login_start's answer: where to sign in. */
+export interface AccountLoginStarted { url: string }
+
 export interface HealthInfo {
   machine: string;
   hostname: string;
@@ -173,6 +213,8 @@ export interface HealthInfo {
   protocolVersion: number;
   claude: { path: string; version: string } | null;
   signedIn: boolean | null;
+  /** The Claude account in use (a runner with the 'account' feature). */
+  account?: AccountInfo | null;
   /** The project names (same order as projectDetails). */
   projects: string[];
   projectDetails: ProjectDetail[];

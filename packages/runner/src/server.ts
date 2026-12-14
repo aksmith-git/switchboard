@@ -4,6 +4,7 @@ import {
   LINK_MAX_PAYLOAD, PROTOCOL_VERSION, RunnerRequest,
   type ErrorCode, type ExitEvent, type HealthInfo, type RunnerMessage, type SessionEvent,
 } from '@switchboard/protocol';
+import type { AccountService } from './account.ts';
 import { tokenMatches, type CallerCheck } from './auth.ts';
 import { RunnerError } from './errors.ts';
 import type { ProcManager } from './procManager.ts';
@@ -25,6 +26,8 @@ export interface RunnerServerDeps {
   features?: string[];
   /** Files tasks share (POST /shares, GET /shares/<id>); absent: the runner does not list the share-files feature. */
   shares?: ShareRegistry;
+  /** Which Claude account this machine uses, and signing it in and out ('account' op); absent: the runner does not list the account feature. */
+  account?: AccountService;
 }
 
 export interface RunnerServer {
@@ -34,7 +37,7 @@ export interface RunnerServer {
 
 /** GET /health, PUT /uploads and WebSocket /v1, all behind the bearer token and the Tailscale caller check. */
 export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
-  const features = deps.features ?? ['uploads', 'title', 'task-mcp', ...(deps.shares ? ['share-files'] : [])];
+  const features = deps.features ?? ['uploads', 'title', 'task-mcp', ...(deps.shares ? ['share-files'] : []), ...(deps.account ? ['account'] : [])];
   // Room for a message's inline attachments (base64 in a send's line): see LINK_MAX_PAYLOAD in the protocol.
   const wss = new WebSocketServer({ noServer: true, maxPayload: LINK_MAX_PAYLOAD });
 
@@ -188,6 +191,19 @@ export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
           return deps.sessions.read(r.project, r.sessionId, r.limit ?? 50);
         case 'title':
           return deps.procs.title(r.text, r.model);
+        case 'account': {
+          const account = deps.account;
+          if (!account) throw new RunnerError('bad_request', 'this runner does not manage the Claude account');
+          switch (r.action) {
+            case 'status': return account.status();
+            case 'login_start': return account.loginStart({ email: r.email, sso: r.sso });
+            case 'login_code':
+              if (!r.code) throw new RunnerError('bad_request', 'login_code needs the code');
+              return account.loginCode(r.code);
+            case 'login_cancel': account.loginCancel(); return {};
+            case 'logout': return account.logout();
+          }
+        }
       }
     }
   }

@@ -6,7 +6,7 @@ import websocket from '@fastify/websocket';
 import type { LiveMessage } from '@switchboard/protocol';
 import {
   BulkThreadsBody, ClientPresence, CommandsQuery, ContinueSessionBody, CreateTaskBody, CreateThreadBody, DecisionBody, DeleteTaskQuery, DeleteThreadQuery, EventsQuery, ModeBody, PatchTaskBody,
-  GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody,
+  AccountCodeBody, AccountLoginBody, GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody,
   SessionsQuery, SettingsBody, TaskEffortBody, TaskMessageBody, TaskModelBody, ThreadMessageBody, UploadId,
 } from '@switchboard/protocol';
 import type { Coordinator } from '../coordinator.ts';
@@ -113,6 +113,12 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
 
   // ---- machines ----
   app.get('/api/machines', async () => c.machines.list());
+  // The Claude account each machine's runner uses: sign it in again (the sign-in address, then the code the page shows) or out.
+  const account = (req: FastifyRequest) => c.accounts.forMachine(String((req.params as { name: string }).name));
+  app.post('/api/machines/:name/account/login', async req => account(req).loginStart(AccountLoginBody.parse(req.body ?? {})));
+  app.post('/api/machines/:name/account/code', async req => account(req).loginCode(AccountCodeBody.parse(req.body).code));
+  app.post('/api/machines/:name/account/cancel', async req => account(req).cancel());
+  app.post('/api/machines/:name/account/logout', async req => account(req).logout());
   app.get('/api/projects', async () => c.machines.projects());
 
   // ---- threads ----

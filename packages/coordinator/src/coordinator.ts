@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { PROTOCOL_VERSION } from '@switchboard/protocol';
 import { Bus, wireLiveEvents } from './bus.ts';
 import { CommandService } from './commands.ts';
+import { MachineAccounts } from './machines/accounts.ts';
 import { Machines, type MachinesOptions } from './machines/registry.ts';
 import { Presence } from './presence.ts';
 import { makeOwner } from './owner.ts';
@@ -68,6 +69,8 @@ export interface Coordinator {
   store: Store;
   bus: Bus;
   machines: Machines;
+  /** Each machine's Claude account: sign it in again or out (POST /api/machines/:name/account/…). */
+  accounts: MachineAccounts;
   tasks: TaskService;
   sessions: SessionService;
   routers: RouterService;
@@ -131,7 +134,7 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   machines.on('online', name => log(`${name} is online`));
   machines.on('offline', name => log(`${name} is offline`));
   return {
-    store, bus, machines, tasks, sessions, routers, threads, namer, attachments, shares, commands, mcp, taskMcp, usage, notifier, presence,
+    store, bus, machines, accounts: new MachineAccounts(machines), tasks, sessions, routers, threads, namer, attachments, shares, commands, mcp, taskMcp, usage, notifier, presence,
     start() {
       tasks.recover();
       routers.recover();
