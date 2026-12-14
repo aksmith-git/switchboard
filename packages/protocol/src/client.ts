@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PermissionUpdate } from './permissions.ts';
-import { EffortSchema, ModelAlias, ProjectName, type AccountInfo, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
+import { EffortSchema, ModelAlias, ProjectName, type AccountInfo, type ClaudeDefaults, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
 
 // ---- Shared names ----
 
@@ -40,6 +40,8 @@ export interface MachineStatus {
   stats: MachineStats | null;
   /** The Claude account its runner uses (null: unknown, or a runner that cannot say). */
   account?: AccountInfo | null;
+  /** The model and effort Claude itself would use there (its settings file); null/absent: unknown, or a runner that cannot say. */
+  claudeDefaults?: ClaudeDefaults | null;
   /** The runner can sign Claude in and out from the app. */
   canManageAccount?: boolean;
 }
@@ -226,6 +228,9 @@ export interface UsageInfo { limits: UsageLimit[]; readAt: string | null; machin
 export const AUTO_ARCHIVE_DAYS = [0, 7, 14, 30] as const;
 export type AutoArchiveDays = (typeof AUTO_ARCHIVE_DAYS)[number];
 
+/** One machine's default model and effort for new tasks; null = do not pass one (Claude's own default on that machine). */
+export interface MachineDefaults { model: string | null; effort: Effort | null }
+
 export interface Settings {
   usageAlerts: boolean;
   notifyTurnDone: boolean;
@@ -235,6 +240,11 @@ export interface Settings {
   /** The router process's model and effort, from its next start; null = the coordinator config, then Claude's default. */
   routerModel: string | null;
   routerEffort: Effort | null;
+  /**
+   * Per machine, the model and effort for new tasks started there (a machine not listed: none). Below the task's own and
+   * its thread's, above the Settings-wide taskModel and taskEffort. The router has its own, machine-independent pair above.
+   */
+  machineDefaults: Record<string, MachineDefaults>;
   /**
    * The machine routers start on while it is usable (online, Claude signed in, not at a usage limit); null = no default,
    * the first usable machine. Routers fall back to another machine when it is not, and come back when it is (the next
@@ -478,6 +488,8 @@ export const SettingsBody = z.strictObject({
   taskEffort: EffortSchema.nullable().optional(),
   routerModel: ModelAlias.nullable().optional(),
   routerEffort: EffortSchema.nullable().optional(),
+  /** Replaces the listed machines' defaults; a machine with both null is forgotten. */
+  machineDefaults: z.record(MachineName, z.strictObject({ model: ModelAlias.nullable(), effort: EffortSchema.nullable() })).optional(),
   routerMachine: MachineName.nullable().optional(),
   autoArchiveDays: z.literal(AUTO_ARCHIVE_DAYS).optional(),
   quietWhileOnDesktop: z.boolean().optional(),

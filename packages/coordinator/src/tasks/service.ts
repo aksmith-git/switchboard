@@ -60,7 +60,7 @@ export interface CreateTask {
   prompt?: string;
   title?: string;
   mode: TaskMode;
-  /** Absent: the thread's taskModel, then the Settings taskModel, then the config's defaultModel, then Claude's default. */
+  /** Absent: the thread's taskModel, then the machine's default (Settings), then the Settings taskModel, then the config's defaultModel, then Claude's default. */
   model?: string;
   /** Absent: the thread's taskEffort, then the Settings taskEffort, then Claude's default. */
   effort?: Effort;
@@ -214,8 +214,8 @@ export class TaskService {
     const task = store.tx(() => {
       const t = store.insertTask({
         threadId: c.threadId, machine: c.machine, project: c.project, title, mode: c.mode,
-        model: c.model ?? thread.taskModel ?? settings.taskModel ?? this.#o.defaultModel ?? null,
-        effort: c.effort ?? thread.taskEffort ?? settings.taskEffort ?? null, state: resting ? 'asleep' : online ? 'queued' : 'held',
+        model: c.model ?? thread.taskModel ?? settings.machineDefaults[c.machine]?.model ?? settings.taskModel ?? this.#o.defaultModel ?? null,
+        effort: c.effort ?? thread.taskEffort ?? settings.machineDefaults[c.machine]?.effort ?? settings.taskEffort ?? null, state: resting ? 'asleep' : online ? 'queued' : 'held',
         detail: resting ? 'send a message to continue this session' : online ? null : `waiting for the ${c.machine} to come online`,
         source: c.source, resumeSessionId: c.resumeSessionId, fork: c.fork, pendingPrompt: prompt,
         pendingAttachments: records.length ? records : null, parentTaskId: c.parentTaskId,
@@ -885,6 +885,9 @@ export class TaskService {
         trigger = 'failed';
         const tail = stderrTail.trim().split('\n').slice(-5).join('\n');
         detail = `Claude exited with code ${code}${tail ? `: ${clip(tail, 500)}` : ''}`;
+        // A model this machine's account cannot use, set as the machine's default: say where it came from.
+        const fromDefault = task.model !== null && readSettings(this.#o.store).machineDefaults[task.machine]?.model === task.model;
+        if (fromDefault && /model/i.test(tail)) detail += ` (the model is the ${task.machine}'s default in Settings; its account or plan may not offer it)`;
       }
       const after: After = [];
       this.#o.store.tx(() => {

@@ -205,6 +205,9 @@ export interface AccountInfo {
 /** login_start's answer: where to sign in. */
 export interface AccountLoginStarted { url: string }
 
+/** What Claude Code's own settings file on a machine names as its default model and effort (null: none set). */
+export interface ClaudeDefaults { model: string | null; effort: string | null }
+
 export interface HealthInfo {
   machine: string;
   hostname: string;
@@ -215,6 +218,8 @@ export interface HealthInfo {
   signedIn: boolean | null;
   /** The Claude account in use (a runner with the 'account' feature). */
   account?: AccountInfo | null;
+  /** The default model and effort in Claude's own settings file (read each health check). */
+  claudeDefaults?: ClaudeDefaults | null;
   /** The project names (same order as projectDetails). */
   projects: string[];
   projectDetails: ProjectDetail[];

@@ -16,6 +16,7 @@ import { CAT_TEST_PATH } from '../../companion/catTest.ts';
 import { HAS_CAT_MODEL } from '../../companion/model.ts';
 import { Confirm } from '../Confirm.tsx';
 import { Segmented, Select, SetRow, Switch } from './SettingsControls.tsx';
+import { MachineDefaultRows } from './MachineDefaults.tsx';
 
 // The plan 7 Settings sections (P9): Defaults, Threads, Appearance, Status bar, Data, Keyboard shortcuts and About.
 // Settings.tsx lays them out with Notifications, Machines and Install.
@@ -46,12 +47,15 @@ export function DefaultsSection({ settings, save }: { settings: Settings | null;
         <Select label="Default task effort" value={settings?.taskEffort ?? NONE} options={effortOptions} disabled={off}
           onChange={v => void save({ taskEffort: orNull<Effort>(v) })} />
       </SetRow>
+      <div className="set-subhead">New tasks, per machine</div>
+      <div className="set-note">A task's own choice wins, then its thread's, then these, then the all-machines default above. Only tasks started afterwards use a change. A model the machine's account cannot use fails the task with Claude's error.</div>
+      {machines.map(m => <MachineDefaultRows key={m.name} machine={m} settings={settings} save={save} />)}
       <div className="set-subhead">The router</div>
       <SetRow label="Default machine" note={placementNote(machines, usage, preferred)}>
         <Select label="Default router machine" value={preferred ?? NONE} options={[[NONE, 'Automatic'], ...hosts]} disabled={off}
           onChange={v => void save({ routerMachine: v === NONE ? null : v })} />
       </SetRow>
-      <SetRow label="Model" note="From each router's next start.">
+      <SetRow label="Model" note="One setting for the router wherever it runs, from each router's next start.">
         <Select label="Router model" value={settings?.routerModel ?? NONE} options={modelOptions(settings?.routerModel ?? null)} disabled={off}
           onChange={v => void save({ routerModel: orNull(v) })} />
       </SetRow>

@@ -206,17 +206,24 @@ describe('client API', () => {
   it('serves usage, settings and push subscriptions', async () => {
     const c = await setup();
     expect((await call('GET', '/api/usage')).body).toEqual([]);
-    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, routerMachine: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
+    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, machineDefaults: {}, routerMachine: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
     expect((await call('GET', '/api/settings')).body).toEqual({ usageAlerts: false, notifyTurnDone: true, ...defaults });
     expect((await call('PUT', '/api/settings', { usageAlerts: true })).body).toEqual({ usageAlerts: true, notifyTurnDone: true, ...defaults });
     expect((await call('PUT', '/api/settings', { bogus: 1 })).status).toBe(400);
-    const all = { taskModel: 'haiku', taskEffort: 'low', routerModel: 'sonnet', routerEffort: 'max', routerMachine: null, autoArchiveDays: 14, quietWhileOnDesktop: false };
+    const all = { taskModel: 'haiku', taskEffort: 'low', routerModel: 'sonnet', routerEffort: 'max', machineDefaults: {}, routerMachine: null, autoArchiveDays: 14, quietWhileOnDesktop: false };
     expect((await call('PUT', '/api/settings', all)).body).toEqual({ usageAlerts: true, notifyTurnDone: true, ...all });
     expect((await call('PUT', '/api/settings', { taskModel: null, taskEffort: null })).body).toMatchObject({ taskModel: null, taskEffort: null, routerModel: 'sonnet' });
     for (const bad of [{ autoArchiveDays: 5 }, { autoArchiveDays: '7' }, { taskEffort: 'huge' }, { routerModel: 'Bad Model' }, { taskModel: '' }, { quietWhileOnDesktop: 'yes' }]) {
       const r = await call('PUT', '/api/settings', bad);
       expect([r.status, errorCode(r.body)], JSON.stringify(bad)).toEqual([400, 'bad_request']);
     }
+    // Per machine: merged by machine, a machine with nothing set is forgotten, an unknown machine and a bad name are refused.
+    const md = (await call('PUT', '/api/settings', { machineDefaults: { pc: { model: 'fable', effort: 'high' } } })).body;
+    expect(md?.machineDefaults).toEqual({ pc: { model: 'fable', effort: 'high' } });
+    expect((await call('PUT', '/api/settings', { machineDefaults: { pc: { model: 'opus', effort: null } } })).body?.machineDefaults).toEqual({ pc: { model: 'opus', effort: null } });
+    expect((await call('PUT', '/api/settings', { machineDefaults: { pc: { model: null, effort: null } } })).body?.machineDefaults).toEqual({});
+    expect((await call('PUT', '/api/settings', { machineDefaults: { nowhere: { model: 'haiku', effort: null } } })).status).toBe(400);
+    expect((await call('PUT', '/api/settings', { machineDefaults: { pc: { model: 'Bad Model', effort: null } } })).status).toBe(400);
     expect((await call('GET', '/api/push/key')).body).toEqual({ publicKey: 'BPublicKey' });
     const sub = { endpoint: 'https://web.push.apple.com/abc', expirationTime: null, keys: { p256dh: 'p', auth: 'a' } };
     expect((await call('POST', '/api/push/subscribe', sub)).status).toBe(204);

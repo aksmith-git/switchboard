@@ -4,6 +4,7 @@ import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { PROTOCOL_VERSION, type HealthInfo } from '@switchboard/protocol';
 import { AccountService } from './account.ts';
+import { readClaudeDefaults } from './claudeDefaults.ts';
 import { defaultTailscalePath, tailscaleWhois, TailscaleCallerCheck } from './auth.ts';
 import { Cached } from './cache.ts';
 import { findClaude } from './claudeLocator.ts';
@@ -88,6 +89,7 @@ async function health(): Promise<HealthInfo> {
     claude: claude ? { path: claude.path, version: claude.version } : null,
     signedIn: (await accountInfo.get()).loggedIn,
     account: await accountInfo.get(),
+    claudeDefaults: readClaudeDefaults(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')),
     projects: projectDetails.map(p => p.name),
     projectDetails,
     busy: running.length,

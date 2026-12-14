@@ -87,6 +87,25 @@ describe('model and effort', () => {
     expect(lastReply(c, fromThread.id)).toBe('model: haiku, effort: high');
   }, 2 * SPAWN_WAIT + 5000);
 
+  it('a machine default sits between the thread and the all-machines default, and only new tasks take it', async () => {
+    const c = await setup();
+    const thread = c.store.createThread('t');
+    const resting = (machine: 'pc', body: { model?: string; effort?: 'max' } = {}) =>
+      c.tasks.create({ threadId: thread.id, machine, project: 'demo', mode: 'auto', ifOffline: 'refuse', source: 'user', ...body });
+    writeSettings(c.store, { taskModel: 'sonnet', taskEffort: 'low', machineDefaults: { pc: { model: 'fable', effort: null } } });
+    const before = await resting('pc');
+    expect(before).toMatchObject({ model: 'fable', effort: 'low' });
+    // The thread's own choice and an explicit one still win.
+    expect(await resting('pc', { model: 'haiku', effort: 'max' })).toMatchObject({ model: 'haiku', effort: 'max' });
+    c.store.patchThread(thread.id, { taskModel: 'opus' });
+    expect(await resting('pc')).toMatchObject({ model: 'opus' });
+    // A later change leaves the existing task alone.
+    writeSettings(c.store, { machineDefaults: { pc: { model: 'haiku', effort: 'high' } } });
+    expect(c.store.getTask(before.id)).toMatchObject({ model: 'fable', effort: 'low' });
+    c.store.patchThread(thread.id, { taskModel: null });
+    expect(await resting('pc')).toMatchObject({ model: 'haiku', effort: 'high' });
+  });
+
   it('switches a live task\'s model at once with set_model', async () => {
     const c = await setup();
     const thread = c.store.createThread('t');

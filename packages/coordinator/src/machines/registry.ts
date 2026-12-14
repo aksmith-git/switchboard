@@ -106,6 +106,7 @@ export class Machines extends EventEmitter<{ online: [string]; offline: [string]
       routerCapable: h?.routerCapable ?? false,
       lastSeen: e.lastSeen,
       account: h?.account ?? null,
+      claudeDefaults: h?.claudeDefaults ?? null,
       canManageAccount: online && e.ready && e.link.features().includes('account'),
       stats: online && e.ready && h?.stats ? {
         cpu: h.stats.cpu, memUsed: h.stats.memUsed, memTotal: h.stats.memTotal, uptime: h.stats.uptime,
