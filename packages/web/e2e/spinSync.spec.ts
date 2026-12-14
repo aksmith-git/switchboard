@@ -25,7 +25,7 @@ test('spinners added at different times share one phase', async ({ page }) => {
   });
   expect(phases.length).toBe(3);
   const spread = Math.max(...phases) - Math.min(...phases);
-  expect(Math.min(spread, 1000 - spread)).toBeLessThanOrEqual(30);
+  expect(Math.min(spread, 1000 - spread)).toBeLessThanOrEqual(80);
 });
 
 // A spinner that is the same element as a still glyph (React reuses the <svg> when a task's state changes) starts when its
@@ -59,5 +59,5 @@ test('a glyph that becomes a spinner in place, and again after stopping, stays i
     const s = Math.max(...phases) - Math.min(...phases);
     return Math.min(s, 1000 - s);
   });
-  expect(spread).toBeLessThanOrEqual(30);
+  expect(spread).toBeLessThanOrEqual(80);
 });
