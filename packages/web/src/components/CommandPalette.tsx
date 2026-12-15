@@ -20,6 +20,7 @@ import { RenameDialog } from './actions.tsx';
 import { requestBulk } from './BulkActions.tsx';
 import { composerId } from './Composer.tsx';
 import { StateGlyph } from './Glyphs.tsx';
+import { shownState } from '../subagents.ts';
 import { Icon, type IconName } from './Icons.tsx';
 import { setTargetEffort, setTargetModel, targetValues, type ModelTarget } from './ModelPill.tsx';
 import { highlight } from './ProjectPicker.tsx';
@@ -279,7 +280,7 @@ function Row({ item, payload, query, now }: { item: PaletteItem; payload: Payloa
       warn = n.needs > 0;
       break;
     }
-    case 'task': glyph = <StateGlyph state={payload.task.state} labelled />; break;
+    case 'task': glyph = <StateGlyph state={shownState(payload.task)} labelled />; break;
     case 'project': glyph = <Icon name="threads" size={14} />; break;
     case 'command': glyph = <Icon name={COMMAND_ICONS[payload.id] ?? 'chevron'} size={14} />; break;
     case 'choice': glyph = payload.checked ? <Icon name="check" size={14} label="Current" /> : null; break;

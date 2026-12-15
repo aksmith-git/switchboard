@@ -1,6 +1,7 @@
 import type { TaskInfo, TaskState, ThreadInfo } from '@switchboard/protocol';
 import type { AppState } from '../store.ts';
 import { needsTotal } from '../tree.ts';
+import { shownState } from '../subagents.ts';
 
 // What the companion cat does (HANDOFF-B §6, plan 6 D12). Pure, tested in companionState.test.ts; the view
 // (CompanionView.tsx) plays what this decides. Nothing here imports three.js, so the main bundle can carry it.
@@ -10,6 +11,7 @@ import { needsTotal } from '../tree.ts';
 //   2. a fresh failure (once)     Sad             "Task failed" · task title
 //      a turn just finished       Happy (~4 s)    "Turn done" · task title
 //   3. a task working / starting  Think, Read or Draft   "Thinking along" · "N tasks working"
+//      (a task whose turn ended counts while its background subagents still run: Think)
 //      (or only a router)         Think                  "Thinking along" · "Router working"
 //   4. nothing running            Idle for a while after work (blinking), then Sleep   "Asleep" · "Nothing running"
 // A failure and a finished turn share the second row: the more recent one shows.
@@ -156,9 +158,11 @@ export function remember(m: CompanionMemory, s: Pick<AppState, 'tasks' | 'thread
     states[t.id] = t.state;
     const prev = m.states[t.id];
     if (prev !== t.state) changed = true;
-    if (BUSY.has(t.state) || (prev !== undefined && BUSY.has(prev))) busy = true;
+    const agents = shownState(t) === 'subagents';
+    if (BUSY.has(t.state) || agents || (prev !== undefined && BUSY.has(prev))) busy = true;
     if (prev === undefined || prev === t.state) continue;
-    if (t.state === 'idle' && BUSY.has(prev)) turnDone = { taskId: t.id, title: t.title, at: now };
+    // A turn that ends with background subagents still at work is not done: Claude goes on when they finish.
+    if (t.state === 'idle' && BUSY.has(prev) && !agents) turnDone = { taskId: t.id, title: t.title, at: now };
     if (t.state === 'failed') failed = { taskId: t.id, title: t.title, at: now };
   }
   if (!changed && !busy) return m;
@@ -170,7 +174,11 @@ export function deriveCompanionInputs(s: CompanionSource, m: CompanionMemory, no
   let working = 0;
   let latest: TaskInfo | null = null;
   for (const t of Object.values(s.tasks)) {
-    if (t.state !== 'working' && t.state !== 'starting') continue;
+    if (t.state !== 'working' && t.state !== 'starting') {
+      // Its turn is over but its background subagents run: working, though its last tool says nothing about now.
+      if (shownState(t) === 'subagents') working++;
+      continue;
+    }
     working++;
     if (!latest || t.updatedAt > latest.updatedAt) latest = t;
   }

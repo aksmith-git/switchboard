@@ -1,5 +1,5 @@
 import type { TaskInfo } from '@switchboard/protocol';
-import { runningSubagents } from '../subagents.ts';
+import { runningSubagents, shownState } from '../subagents.ts';
 import { revealTree, treeFilter } from '../ui.ts';
 import { waitingJobs } from '../backgroundJobs.ts';
 import { JobBadge } from './BackgroundJobs.tsx';
@@ -29,9 +29,10 @@ export function Breadcrumb({ task }: { task: TaskInfo | undefined }) {
           </>
         ) : <span>Loading…</span>}
       </nav>
-      {task && <SubagentBadge count={runningSubagents(task)} />}
+      {/* While the label itself says "Subagents running" the count badge would repeat it. */}
+      {task && shownState(task) !== 'subagents' && <SubagentBadge count={runningSubagents(task)} />}
       {task && <JobBadge count={waitingJobs(task)} />}
-      {task && <StateLabel state={task.state} />}
+      {task && <StateLabel state={shownState(task)} />}
     </div>
   );
 }

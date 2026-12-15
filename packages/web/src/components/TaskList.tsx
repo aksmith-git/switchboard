@@ -2,7 +2,7 @@ import type { TaskInfo } from '@switchboard/protocol';
 import { useApp } from '../app.ts';
 import type { TaskListItem } from '../transcript.ts';
 import { useOpenTask } from '../ui.ts';
-import { runningSubagents } from '../subagents.ts';
+import { runningSubagents, shownState } from '../subagents.ts';
 import { waitingJobs } from '../backgroundJobs.ts';
 import { JobBadge } from './BackgroundJobs.tsx';
 import { StateGlyph, SubagentBadge } from './Glyphs.tsx';
@@ -45,7 +45,7 @@ function TaskListRow({ threadId, item, current }: { threadId: string; item: Task
   return (
     <li>
       <button type="button" className="task-row" aria-current={current || undefined} onClick={() => openTask(threadId, item.taskId)}>
-        <span className="task-row-glyph">{task ? <StateGlyph state={task.state} /> : null}</span>
+        <span className="task-row-glyph">{task ? <StateGlyph state={shownState(task)} /> : null}</span>
         <span className="task-row-title">{title}</span>
         <SubagentBadge count={runningSubagents(task)} />
         <JobBadge count={waitingJobs(task)} />

@@ -1,5 +1,5 @@
-import type { SubagentInfo, SubagentStatus, TaskInfo } from '@switchboard/protocol';
-import type { TaskGlyph } from './glyphs.ts';
+import type { SubagentInfo, SubagentStatus, TaskInfo, TaskState } from '@switchboard/protocol';
+import type { ShownState, TaskGlyph } from './glyphs.ts';
 
 // A task's subagents (TaskInfo.subagents, from the coordinator): the task view's list and the count badge on task
 // rows. Pure (subagents.test.ts); SubagentList and SubagentBadge draw them.
@@ -17,6 +17,21 @@ export const subagentsOf = (task: Pick<TaskInfo, 'subagents'> | undefined): read
 
 export const runningSubagents = (task: Pick<TaskInfo, 'subagents'> | undefined): number =>
   subagentsOf(task).filter(s => s.status === 'running').length;
+
+/** The states in which a task's turn is over but its process lives on, so background subagents can still be at work. */
+const SETTLED: ReadonlySet<TaskState> = new Set(['idle', 'interrupted']);
+
+/**
+ * The state a task shows: 'subagents' (a spinner, "Subagents running") while its turn is over but background subagents
+ * still run, so it does not read as done; otherwise its own state. Needs you, working and every ended state win (the
+ * coordinator drops the list when the process ends, on stop included).
+ */
+export const shownState = (task: Pick<TaskInfo, 'state' | 'subagents'>): ShownState =>
+  SETTLED.has(task.state) && runningSubagents(task) > 0 ? 'subagents' : task.state;
+
+/** The subagents still running in tasks that show as 'subagents' (a thread row's spinner, the cat's working count). */
+export const settledSubagents = (tasks: readonly Pick<TaskInfo, 'state' | 'subagents'>[]): number =>
+  tasks.reduce((n, t) => n + (shownState(t) === 'subagents' ? runningSubagents(t) : 0), 0);
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

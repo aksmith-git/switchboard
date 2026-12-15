@@ -8,6 +8,12 @@ import {
   stillTime, toolKind, type CompanionInputs, type CompanionMemory,
 } from '../src/companion/companionState.ts';
 import { initialState, type AppState } from '../src/store.ts';
+import type { SubagentInfo } from '@switchboard/protocol';
+
+const agent = (id: string, status: SubagentInfo['status'] = 'running'): SubagentInfo => ({
+  id, description: `Agent ${id}`, agentType: null, status, action: null, background: true, toolUses: 0,
+  startedAt: '2026-12-08T10:00:00.000Z', endedAt: null,
+});
 
 const NOW = 1_000_000;
 
@@ -142,6 +148,16 @@ describe('rememberTasks', () => {
     expect(m.lastBusyAt).toBeNull();
   });
 
+  it('a turn that ends with background subagents running is not done yet; the next one is', () => {
+    let m = rememberTasks(initialMemory, tasks(task('t1', 'working')), NOW);
+    m = rememberTasks(m, tasks(task('t1', 'idle', { subagents: [agent('a')] })), NOW + 5);
+    expect(m.turnDone).toBeNull();
+    expect(m.lastBusyAt).toBe(NOW + 5);
+    m = rememberTasks(m, tasks(task('t1', 'working', { subagents: [agent('a', 'completed')] })), NOW + 9);
+    m = rememberTasks(m, tasks(task('t1', 'idle', { subagents: [agent('a', 'completed')] })), NOW + 12);
+    expect(m.turnDone).toEqual({ taskId: 't1', title: 'Task t1', at: NOW + 12 });
+  });
+
   it('a task going to failed is a failure', () => {
     let m = rememberTasks(initialMemory, tasks(task('t1', 'working')), NOW);
     m = rememberTasks(m, tasks(task('t1', 'failed')), NOW + 2);
@@ -193,6 +209,13 @@ describe('deriveCompanionInputs', () => {
     });
     expect(deriveCompanionInputs(s, initialMemory, NOW).currentTool).toBe('read');
     expect(companionState(deriveCompanionInputs(s, initialMemory, NOW)).clip).toBe('Read');
+  });
+
+  it('counts a task whose background subagents still run after its turn as working', () => {
+    const s = state({ tasks: tasks(task('a', 'idle', { subagents: [agent('x')], lastAction: 'Edit: a.ts' }), task('b', 'idle', { subagents: [agent('y', 'completed')] })) });
+    const i = deriveCompanionInputs(s, initialMemory, NOW);
+    expect(i).toMatchObject({ working: 1, currentTool: null, lastBusyAt: NOW });
+    expect(companionState(i)).toMatchObject({ clip: 'Think', caption: ['Thinking along', '1 task working'] });
   });
 
   it('counts routers that are working or starting', () => {

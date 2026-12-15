@@ -4,7 +4,7 @@ import { useApp, useServices } from '../app.ts';
 import { errorText } from '../api.ts';
 import { withEntry } from '../prefs.ts';
 import { withPositions, withThread } from '../store.ts';
-import { runningSubagents } from '../subagents.ts';
+import { runningSubagents, settledSubagents, shownState } from '../subagents.ts';
 import {
   dropChanges, filterLabel, filterThreads, GROUPINGS, moveBy, sectionOpen, sectionRowId, SORTS, treeSections, type ThreadGroupBy, type TreeSection,
 } from '../threadOrder.ts';
@@ -217,9 +217,10 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
             : <span className="tree-title">{n.thread.title}</span>}
           {n.thread.pinned && <Icon name="pin" size={13} className="tree-pin" label="Pinned" />}
           {(() => {
-            const st = threadStatus(n.needs, n.latest, anyWaiting(n.tasks));
+            const st = threadStatus(n.needs, n.latest, anyWaiting(n.tasks), settledSubagents(n.tasks));
             if (st.kind === 'needs') return <span className="pill-count" aria-label={`${st.count} need${st.count === 1 ? 's' : ''} you`}>{st.count}</span>;
             if (st.kind === 'working') return <span className="tree-latest"><StateGlyph state="working" /></span>;
+            if (st.kind === 'subagents') return <span className="tree-latest"><StateGlyph state="subagents" /></span>;
             if (st.kind === 'job') return <JobBadge count={st.count} />;
             if (st.kind === 'state') return <span className="tree-latest"><StateGlyph state={st.state} /></span>;
             return null;
@@ -236,7 +237,7 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
                   aria-current={selectedId === t.id ? 'page' : undefined}
                   className={`tree-row tree-task${nested ? ' nested' : ''}${selectedId === t.id ? ' selected' : ''}`}
                   onClick={e => onClick(e, taskRow)} {...rowProps(t.id)}>
-                  <StateGlyph state={t.state} />
+                  <StateGlyph state={shownState(t)} />
                   <span className="tree-title">{t.title}</span>
                   <SubagentBadge count={runningSubagents(t)} />
                   <JobBadge count={waitingJobs(t)} />

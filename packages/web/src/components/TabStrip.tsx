@@ -5,6 +5,7 @@ import { wheelToLeft } from '../scroll.ts';
 import { waitingJobs } from '../backgroundJobs.ts';
 import { JobBadge } from './BackgroundJobs.tsx';
 import { StateGlyph } from './Glyphs.tsx';
+import { shownState } from '../subagents.ts';
 import { Icon } from './Icons.tsx';
 
 // The tab strip (HANDOFF-B §5): Router pinned first, then the thread's task tabs in creation order. A real tablist:
@@ -93,7 +94,7 @@ export function TabStrip({ router, tasks, active, onSelect, onClose, onCloseRout
           <button key={t.id} type="button" role="tab" id={`tab-${panelId}-${t.id}`} data-tab={t.id} aria-selected={active === t.id}
             aria-controls={panelId} tabIndex={focusable === t.id ? 0 : -1} className="tab" title={t.title}
             onClick={() => onSelect(t.id)} onMouseDown={noAutoscroll} onAuxClick={e => { if (e.button === 1) { e.preventDefault(); onClose(t.id); } }}>
-            <StateGlyph state={t.state} />
+            <StateGlyph state={shownState(t)} />
             <span className="tab-label">{t.title}</span>
             <JobBadge count={waitingJobs(t)} />
             {t.mode === 'bypass' && <span className="badge-bypass">Bypass</span>}

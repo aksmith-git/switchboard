@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SubagentInfo } from '@switchboard/protocol';
 import { taskGlyph } from '../src/glyphs.ts';
-import { runningLabel, runningSubagents, subagentGlyph, subagentMeta, subagentsKey, subagentsSummary } from '../src/subagents.ts';
+import {
+  runningLabel, runningSubagents, settledSubagents, shownState, subagentGlyph, subagentMeta, subagentsKey, subagentsSummary,
+} from '../src/subagents.ts';
 
 const agent = (id: string, extra: Partial<SubagentInfo> = {}): SubagentInfo => ({
   id, description: `Agent ${id}`, agentType: 'general-purpose', status: 'running', action: null, background: true, toolUses: 0,
@@ -57,5 +59,36 @@ describe('subagentsKey', () => {
     expect(subagentsKey([agent('a', { action: 'Reading x' })])).not.toBe(before);
     expect(subagentsKey([agent('a', { status: 'completed' })])).not.toBe(before);
     expect(subagentsKey([agent('a')])).toBe(before);
+  });
+});
+
+describe('the state a task shows', () => {
+  const running = [agent('a'), agent('b', { status: 'completed' })];
+
+  it('spins as "Subagents running" when its turn is over but background subagents run', () => {
+    expect(shownState({ state: 'idle', subagents: running })).toBe('subagents');
+    expect(shownState({ state: 'interrupted', subagents: running })).toBe('subagents');
+    expect(taskGlyph('subagents')).toMatchObject({ glyph: 'spin', tone: 'accent', label: 'Subagents running' });
+  });
+
+  it('shows the done tick again once none run', () => {
+    expect(shownState({ state: 'idle' })).toBe('idle');
+    expect(shownState({ state: 'idle', subagents: [agent('a', { status: 'completed' }), agent('b', { status: 'stopped' })] })).toBe('idle');
+  });
+
+  it('keeps needs you, working and every ended state', () => {
+    for (const state of ['waiting', 'working', 'starting', 'paused', 'stopped', 'failed', 'asleep', 'expired'] as const) {
+      expect(shownState({ state, subagents: running })).toBe(state);
+    }
+  });
+
+  it('counts the subagents of the tasks that show it, for a thread row', () => {
+    expect(settledSubagents([
+      { state: 'idle', subagents: [agent('a'), agent('b')] },
+      { state: 'working', subagents: [agent('c')] },
+      { state: 'waiting', subagents: [agent('d')] },
+      { state: 'idle' },
+    ])).toBe(2);
+    expect(settledSubagents([])).toBe(0);
   });
 });

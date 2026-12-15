@@ -44,7 +44,8 @@ test.describe('phone', () => {
     const list = page.getByRole('region', { name: 'Subagents' });
     // The turn is over, but the task does not read as finished: the list and the breadcrumb say what still runs.
     await expect(list.getByRole('status')).toHaveText('2 still running');
-    await expect(page.locator('.breadcrumb').getByRole('img', { name: '2 subagents running' })).toBeVisible();
+    await expect(page.locator('.breadcrumb .state-label')).toHaveText('Subagents running');
+    await expect(page.locator('.breadcrumb .state-label .glyph-spin')).toBeVisible();
     const rows = list.getByRole('listitem');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('Survey the docs');
@@ -65,6 +66,7 @@ test.describe('phone', () => {
     await expect(page.getByText('Subagent “Run the unit tests” failed')).toBeVisible();
     await expect(page.getByText('agents finished')).toBeVisible();
     await expect(page.locator('.breadcrumb .agents-badge')).toHaveCount(0);
+    await expect(page.locator('.breadcrumb .state-label')).toHaveText('Done');
     await audit(page);
   });
 
@@ -109,8 +111,26 @@ test.describe('desktop', () => {
     const badge = tree.getByRole('img', { name: '2 subagents running' });
     await expect(badge).toBeVisible();
     await expect(badge).toHaveText('2');
+    // The turn is over, but the tab, the task row and the thread row spin instead of showing the done tick.
+    await expect(page.locator('.tab[data-tab="' + taskId + '"]').getByRole('img', { name: 'Subagents running', exact: true })).toBeVisible();
+    const threadRow = tree.locator('.tree-thread', { hasText: 'Subagent badge' });
+    await expect(threadRow.getByRole('img', { name: 'Subagents running', exact: true })).toBeVisible();
+    await expect(tree.locator('.tree-task').filter({ has: page.locator('.agents-badge') }).getByRole('img', { name: 'Subagents running', exact: true })).toBeVisible();
     release();
     await expect(badge).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Subagents' }).getByRole('status')).toHaveText('1 done · 1 failed');
+    await expect(page.locator('.tab[data-tab="' + taskId + '"]').getByRole('img', { name: 'Done' })).toBeVisible();
+    await expect(threadRow.getByRole('img', { name: 'Subagents running', exact: true })).toHaveCount(0);
+  });
+
+  test('stopping the task ends the subagents spinner', async ({ page }) => {
+    const { threadId, taskId } = await agentsTask(page, 'Subagents stopped', 'agents');
+    await taskState(page, taskId, 'idle');
+    await page.goto(`/thread/${threadId}/${taskId}`);
+    const state = page.locator('.breadcrumb .state-label');
+    await expect(state).toHaveText('Subagents running');
+    await page.request.post(`/api/tasks/${taskId}/stop`);
+    await expect(state).toHaveText('Stopped');
+    await expect(page.locator('.tab[data-tab="' + taskId + '"]').getByRole('img', { name: 'Subagents running', exact: true })).toHaveCount(0);
   });
 });

@@ -32,7 +32,16 @@ const TASK: Record<TaskState, TaskGlyph> = {
   expired: { glyph: 'clock', tone: 'faint', text: 'muted', label: 'Expired' },
 };
 
-export const taskGlyph = (s: TaskState): TaskGlyph => TASK[s];
+/**
+ * What a task row, tab or header shows: its state, or "subagents" while its turn is over (idle or interrupted) but
+ * subagents it started in the background still run (subagents.ts shownState). Claude goes on when they finish, so it
+ * spins like working, with its own label.
+ */
+export type ShownState = TaskState | 'subagents';
+
+const SUBAGENTS: TaskGlyph = { glyph: 'spin', tone: 'accent', text: 'muted', label: 'Subagents running' };
+
+export const taskGlyph = (s: ShownState): TaskGlyph => (s === 'subagents' ? SUBAGENTS : TASK[s]);
 
 const NOTHING_RUNNING: TaskGlyph = { glyph: 'ring', tone: 'faint', text: 'muted', label: 'Nothing running' };
 

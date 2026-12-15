@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import type { MachineState, SubagentStatus, TaskState } from '@switchboard/protocol';
-import { machineGlyph, runningGlyph, taskGlyph, type TaskGlyph, type TaskGlyphKind } from '../glyphs.ts';
+import type { MachineState, SubagentStatus } from '@switchboard/protocol';
+import { machineGlyph, runningGlyph, taskGlyph, type ShownState, type TaskGlyph, type TaskGlyphKind } from '../glyphs.ts';
 import { runningLabel, subagentGlyph } from '../subagents.ts';
 
 // The state glyphs of HANDOFF-B §5, as the design draws them (13 px, a 16-unit grid). Colours come from the tone
@@ -16,8 +16,11 @@ const SHAPES: Record<Exclude<TaskGlyphKind, 'dot' | 'ring' | 'spin'>, ReactNode>
   clock: <><circle cx="8" cy="8" r="5.8" /><path d="M8 5v3.2l2 1.3" /></>,
 };
 
-/** A task state's glyph, with its label for screen readers unless `labelled` (the label is shown beside it). */
-export function StateGlyph({ state, labelled = false }: { state: TaskState; labelled?: boolean }) {
+/**
+ * A task state's glyph, with its label for screen readers unless `labelled` (the label is shown beside it). Pass a task's
+ * shownState (subagents.ts) so background subagents still at work show the spinner.
+ */
+export function StateGlyph({ state, labelled = false }: { state: ShownState; labelled?: boolean }) {
   return <Glyph g={taskGlyph(state)} state={state} labelled={labelled} />;
 }
 
@@ -63,7 +66,7 @@ function Glyph({ g, state, labelled }: { g: TaskGlyph; state: string; labelled: 
 }
 
 /** Glyph and label, 13 px (the breadcrumb's state, the status of a task). */
-export function StateLabel({ state }: { state: TaskState }) {
+export function StateLabel({ state }: { state: ShownState }) {
   const g = taskGlyph(state);
   return <span className={`state-label text-${g.text}`}><StateGlyph state={state} labelled />{g.label}</span>;
 }
