@@ -10,6 +10,12 @@
 // scheme is not handled), the link opens the usual way instead. Settings → Appearance → "Open links in Safari" turns
 // this off. iOS 16 never gets the scheme: there, links open in the in-app sheet, which keeps the app as it was.
 //
+// Windows: the app installed from Chrome (or Edge) opens every link in that browser, whatever the PC's default browser
+// is. So there (and only there: an installed app on a Windows PC, hostOpen) external links and Open in browser go to
+// POST /api/open-url, and the Switchboard runner on that same PC opens them in its default browser. If that fails or
+// takes too long (no runner on this PC, an old runner, offline), the link opens the usual way. Phones, tablets and
+// browser tabs are unchanged.
+//
 // A link to an uploaded file (/api/uploads/<id>, in a reply) opens the file viewer (viewer.ts) instead, and the
 // attachment chips open it themselves (data-viewer). The viewer's Open in Safari goes through openOutside.
 
@@ -67,6 +73,8 @@ export interface LinkEnv {
   ios: number | null;
   /** Settings → Appearance → "Open links in Safari". */
   safari: boolean;
+  /** The app installed on a Windows PC (windowsInstalledApp): links open through the PC's runner, in its default browser. */
+  hostOpen?: boolean;
 }
 
 export interface ClickInfo {
@@ -85,12 +93,14 @@ export interface ClickInfo {
  *   link that already opens in a new tab);
  * - 'window': open in a new browsing context with window.open (an external link without target=_blank);
  * - 'safari': hand over to Safari (the iOS home-screen app);
+ * - 'host': the PC's default browser, through its runner (the app installed on Windows), even for target=_blank;
  * - 'viewer': a link to an uploaded file opens the file viewer.
  */
-export function linkAction(click: ClickInfo, env: LinkEnv): 'native' | 'window' | 'safari' | 'viewer' {
+export function linkAction(click: ClickInfo, env: LinkEnv): 'native' | 'window' | 'safari' | 'host' | 'viewer' {
   if (click.button !== 0 || click.modified || click.download || click.own) return 'native';
   if (uploadIdOf(click.href, env.origin)) return 'viewer';
   if (!externalUrl(click.href, env.origin)) return 'native';
+  if (env.hostOpen) return 'host';
   if (outsideMode(env) === 'safari') return 'safari';
   return click.target === '_blank' ? 'native' : 'window';
 }
@@ -113,6 +123,8 @@ export interface LinkDeps {
   later: (fn: () => void, ms: number) => void;
   /** Opens the viewer on an upload. */
   view: (uploadId: string) => void;
+  /** Asks the PC's runner to open an address in its default browser: true when it did (hostOpener). */
+  hostOpen?: (url: string) => Promise<boolean>;
 }
 
 /**
@@ -122,6 +134,12 @@ export interface LinkDeps {
 export function openOutsideWith(href: string, deps: LinkDeps): void {
   const env = deps.env();
   const url = new URL(href, env.origin);
+  if (env.hostOpen && deps.hostOpen) {
+    // The usual way when the runner cannot: still inside the click's user activation, as hostOpener gives up in time.
+    const fallback = () => deps.open(url.href);
+    deps.hostOpen(url.href).then(ok => { if (!ok) fallback(); }, fallback);
+    return;
+  }
   if (outsideMode(env) === 'tab') { deps.open(url.href); return; }
   const at = deps.now();
   deps.go(safariUrl(url));
@@ -169,6 +187,51 @@ export function openOutside(href: string): void {
 export const linkEnv = (): LinkEnv | null => installed?.env() ?? null;
 
 /**
+ * How long the runner has to say it opened the address. Chrome lets a click open a window for 5 s; the fallback's
+ * window.open must stay inside that.
+ */
+export const HOST_OPEN_WAIT_MS = 2500;
+
+/**
+ * POST /api/open-url with a time limit: true when the runner on this PC opened the address, false on any failure (no
+ * runner on this PC, an old one, offline, a timeout), so the caller opens it the usual way.
+ */
+export function hostOpener(fetchFn: (url: string, init: RequestInit) => Promise<Response>, waitMs = HOST_OPEN_WAIT_MS): (url: string) => Promise<boolean> {
+  return async url => {
+    try {
+      const res = await fetchFn('/api/open-url', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }),
+        signal: AbortSignal.timeout(waitMs),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+}
+
+/**
+ * The app installed on a Windows PC (from Chrome or Edge): it runs in its own window (display-mode standalone or
+ * window-controls-overlay), and the browser says Windows. A phone, a tablet or a browser tab is not.
+ */
+export function windowsInstalledApp(o: { standalone: boolean; overlay: boolean; ua: string; platform: string }): boolean {
+  if (!o.standalone && !o.overlay) return false;
+  if (/\b(Android|iPhone|iPad|iPod|Mobile)\b/.test(o.ua)) return false;
+  return /\bWindows NT\b/.test(o.ua) || /^win/i.test(o.platform);
+}
+
+/** Whether this window is the app installed on a Windows PC (windowsInstalledApp, from the browser). */
+export function isWindowsInstalledApp(): boolean {
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return windowsInstalledApp({
+    standalone: matchMedia('(display-mode: standalone)').matches,
+    overlay: matchMedia('(display-mode: window-controls-overlay)').matches,
+    ua: navigator.userAgent,
+    platform: nav.userAgentData?.platform ?? navigator.platform ?? '',
+  });
+}
+
+/**
  * Listens for link clicks on the whole document (capture phase), for links rendered now and later. view opens the
  * viewer on an upload.
  */
@@ -187,6 +250,7 @@ export function installExternalLinks(env: () => LinkEnv, view: (uploadId: string
     now: () => performance.now(),
     later: (fn, ms) => { setTimeout(fn, ms); },
     view,
+    hostOpen: hostOpener((u, init) => fetch(u, init)),
   };
   installed = deps;
   const onClick = (e: MouseEvent) => {

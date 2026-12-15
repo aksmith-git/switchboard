@@ -15,6 +15,7 @@ import { acquireInstanceLock } from './instanceLock.ts';
 import { KeepAwake } from './keepAwake.ts';
 import { ProcManager } from './procManager.ts';
 import { ProjectCatalog } from './projects.ts';
+import { urlOpener } from './openUrl.ts';
 import { createRunnerServer } from './server.ts';
 import { ShareRegistry } from './shares.ts';
 import { createSessionStore } from './sessions.ts';
@@ -100,7 +101,7 @@ async function health(): Promise<HealthInfo> {
 
 for (const address of config.listen) {
   const { host, port } = splitHostPort(address);
-  const { server } = createRunnerServer({ machine: config.machine, token: config.token, runnerVersion, procs, callers, sessions, health, resolveProject: name => catalog.resolve(name), shares, account });
+  const { server } = createRunnerServer({ machine: config.machine, token: config.token, runnerVersion, procs, callers, sessions, health, resolveProject: name => catalog.resolve(name), shares, account, openUrl: urlOpener(process.platform) });
   const listen = () => server.listen(port, host, () => console.log(`switchboard runner ${runnerVersion} (${config.machine}) on ${address}`));
   // At login Tailscale may not have its address yet: retry until it does.
   server.on('error', err => {

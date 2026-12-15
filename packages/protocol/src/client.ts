@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PermissionUpdate } from './permissions.ts';
-import { EffortSchema, ModelAlias, ProjectName, type AccountInfo, type ClaudeDefaults, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
+import { EffortSchema, ModelAlias, OpenableUrl, ProjectName, type AccountInfo, type ClaudeDefaults, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
 
 // ---- Shared names ----
 
@@ -402,6 +402,9 @@ export const RenameGroupBody = z.strictObject({ from: GroupName, to: GroupName.n
 /** POST /api/machines/:name/account/login: start signing Claude in on that machine; answers { url }. */
 export const AccountLoginBody = z.strictObject({ email: z.string().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(), sso: z.boolean().optional() });
 /** POST /api/machines/:name/account/code: the code the sign-in page showed; answers the machine's status. */
+/** POST /api/open-url: open an address in the default browser of the machine this browser is on (the PC app). */
+export const OpenUrlBody = z.strictObject({ url: OpenableUrl });
+
 export const AccountCodeBody = z.strictObject({ code: z.string().min(1).max(2048).regex(/^[\w\-#.~+/=%]+$/) });
 
 /** POST /api/thread-groups/create and /delete (a delete keeps the threads, ungrouped). */

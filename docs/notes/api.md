@@ -50,6 +50,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | Method and path | Body | Answer |
 |---|---|---|
 | `GET /api/machines` | | `MachineStatus[]` |
+| `POST /api/open-url` | `{ url }` (http or https, ≤ 2048 characters, no spaces, quotes, `<>` or backslashes) | `{ machine }`: the runner on the machine this browser is on opened `url` in its default browser (the browser's tailnet address, from `X-Forwarded-For`, matched to a runner's URL through `tailscale whois`). 404 `unknown_machine`: no runner on this browser's machine; 409 `offline` / `conflict` (runner too old for `open-url`); 502 `runner_failed`. Only the app installed on a Windows PC uses it, and opens the link itself on any error |
 | `GET /api/projects` | | `ProjectInfo[]`: project name and the machines that have it |
 | `GET /api/threads` | | `ThreadInfo[]`, most recently active first |
 | `POST /api/threads` | `{ title?, reuseEmpty?: true }` | `201 ThreadInfo`. With `reuseEmpty`, the newest thread still called "New thread" that is not archived and has no events (no messages) and no tasks is answered instead with `200` (renamed to `title` if one is given). Every client gets a live `thread` message |

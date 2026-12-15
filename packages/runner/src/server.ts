@@ -28,6 +28,8 @@ export interface RunnerServerDeps {
   shares?: ShareRegistry;
   /** Which Claude account this machine uses, and signing it in and out ('account' op); absent: the runner does not list the account feature. */
   account?: AccountService;
+  /** Opens an address in this machine's default browser (the openUrl op, urlOpener); absent: the runner does not list the open-url feature. */
+  openUrl?: (url: string) => Promise<unknown>;
 }
 
 export interface RunnerServer {
@@ -37,7 +39,7 @@ export interface RunnerServer {
 
 /** GET /health, PUT /uploads and WebSocket /v1, all behind the bearer token and the Tailscale caller check. */
 export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
-  const features = deps.features ?? ['uploads', 'title', 'task-mcp', ...(deps.shares ? ['share-files'] : []), ...(deps.account ? ['account'] : [])];
+  const features = deps.features ?? ['uploads', 'title', 'task-mcp', ...(deps.shares ? ['share-files'] : []), ...(deps.account ? ['account'] : []), ...(deps.openUrl ? ['open-url'] : [])];
   // Room for a message's inline attachments (base64 in a send's line): see LINK_MAX_PAYLOAD in the protocol.
   const wss = new WebSocketServer({ noServer: true, maxPayload: LINK_MAX_PAYLOAD });
 
@@ -191,6 +193,9 @@ export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
           return deps.sessions.read(r.project, r.sessionId, r.limit ?? 50);
         case 'title':
           return deps.procs.title(r.text, r.model);
+        case 'openUrl':
+          if (!deps.openUrl) throw new RunnerError('bad_request', 'this runner does not open addresses');
+          return deps.openUrl(r.url);
         case 'account': {
           const account = deps.account;
           if (!account) throw new RunnerError('bad_request', 'this runner does not manage the Claude account');

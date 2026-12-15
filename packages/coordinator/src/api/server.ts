@@ -6,7 +6,7 @@ import websocket from '@fastify/websocket';
 import type { LiveMessage } from '@switchboard/protocol';
 import {
   BulkThreadsBody, ClientPresence, CommandsQuery, ContinueSessionBody, CreateTaskBody, CreateThreadBody, DecisionBody, DeleteTaskQuery, DeleteThreadQuery, EventsQuery, ModeBody, PatchTaskBody,
-  AccountCodeBody, AccountLoginBody, GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody,
+  AccountCodeBody, AccountLoginBody, OpenUrlBody, GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody,
   SessionsQuery, SettingsBody, TaskEffortBody, TaskMessageBody, TaskModelBody, ThreadMessageBody, UploadId,
 } from '@switchboard/protocol';
 import type { Coordinator } from '../coordinator.ts';
@@ -18,6 +18,7 @@ import { taskStream, threadStream } from '../store/store.ts';
 import { shareHeaders } from '../shares/mime.ts';
 import { showsInline } from '../uploads/message.ts';
 import { checkLogin, LOGIN_HEADER } from './auth.ts';
+import { clientIp } from '../machines/openUrl.ts';
 
 export interface ApiOptions {
   allowedLogins: string[];
@@ -120,6 +121,9 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   app.post('/api/machines/:name/account/code', async req => account(req).loginCode(AccountCodeBody.parse(req.body).code));
   app.post('/api/machines/:name/account/cancel', async req => account(req).cancel());
   app.post('/api/machines/:name/account/logout', async req => account(req).logout());
+  // The PC app's links: opened by the runner on the machine this browser is on (machines/openUrl.ts).
+  app.post('/api/open-url', async req =>
+    c.urlOpener.open(clientIp(req.headers['x-forwarded-for'], req.socket.remoteAddress), OpenUrlBody.parse(req.body).url));
   app.get('/api/projects', async () => c.machines.projects());
 
   // ---- threads ----

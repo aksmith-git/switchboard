@@ -20,7 +20,7 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function startRunner(opts: { allowCaller?: boolean } = {}): Promise<Harness> {
+export async function startRunner(opts: { allowCaller?: boolean; openUrl?: (url: string) => Promise<unknown> } = {}): Promise<Harness> {
   const root = mkdtempSync(join(tmpdir(), 'sb-runner-'));
   const dataDir = join(root, 'data');
   const projectDir = join(root, 'demo');
@@ -36,6 +36,7 @@ export async function startRunner(opts: { allowCaller?: boolean } = {}): Promise
   const runner: RunnerServer = createRunnerServer({
     machine: 'test', token: TOKEN, runnerVersion: '0.0.0', procs,
     callers: { isAllowed: async () => opts.allowCaller ?? true },
+    ...(opts.openUrl ? { openUrl: opts.openUrl } : {}),
     resolveProject: n => resolveProject(projects, n),
     sessions: createSessionStore({ projectsDir, projects, platform: process.platform }),
     health: async () => ({

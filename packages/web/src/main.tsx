@@ -25,7 +25,7 @@ import { markUpdated } from './update.ts';
 import { Sync } from './sync.ts';
 import { withWaitingReopened } from './tabs.ts';
 import { closedTabs, densityPref, safariLinks, textSizePref } from './ui.ts';
-import { installExternalLinks, iosMajor, isStandalone } from './links.ts';
+import { installExternalLinks, iosMajor, isStandalone, isWindowsInstalledApp } from './links.ts';
 import { headItem, viewer } from './viewer.ts';
 import { applyAppearance } from './appearance.ts';
 import { applyTheme, readThemeChoice, safeStorage } from './theme.ts';
@@ -150,9 +150,11 @@ trackStatusBar();
 installSpinSync();
 // Links in chat open outside the app, in Safari from the iOS home-screen app (links.ts).
 const ios = iosMajor(navigator.userAgent, navigator.maxTouchPoints);
+// The app installed on a Windows PC: its links open in the PC's default browser, through the runner there.
+const hostOpen = isWindowsInstalledApp();
 // A link to an uploaded file opens the file viewer (viewer.ts), which Back closes; moving to another screen closes it too.
 installExternalLinks(
-  () => ({ origin: location.origin, standalone: isStandalone(), ios, safari: safariLinks.get() }),
+  () => ({ origin: location.origin, standalone: isStandalone(), ios, safari: safariLinks.get(), hostOpen }),
   id => { void headItem(id, fetch).then(item => viewer.open([item])); },
 );
 window.addEventListener('popstate', () => viewer.popped());

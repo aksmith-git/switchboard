@@ -43,7 +43,7 @@ export interface TestRunner {
   writeSession(project: string, sessionId: string, prompts: string[], minutesAgo?: number): void;
 }
 
-export async function startTestRunner(name: string, opts: { projects?: string[]; machineName?: string; router?: boolean; features?: string[]; account?: { signedInAs: string | null; token?: boolean } } = {}): Promise<TestRunner> {
+export async function startTestRunner(name: string, opts: { projects?: string[]; machineName?: string; router?: boolean; features?: string[]; openUrl?: (url: string) => Promise<unknown>; account?: { signedInAs: string | null; token?: boolean } } = {}): Promise<TestRunner> {
   const root = mkdtempSync(join(tmpdir(), `sb-${name}-`));
   const dataDir = join(root, 'data');
   const claudeProjects = join(root, 'claude-projects');
@@ -92,7 +92,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
       await procs.recover();
       runner.procs = procs;
       const s = createRunnerServer({
-        machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features, account: accountService,
+        machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features, account: accountService, openUrl: opts.openUrl,
         callers: { isAllowed: async () => true },
         resolveProject: n => resolveProject(projectDirs, n),
         shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: tmpDir, extraRoots: [downloadsDir] }),

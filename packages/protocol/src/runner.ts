@@ -96,9 +96,26 @@ export const AccountRequest = z.strictObject({
   code: z.string().min(1).max(2048).regex(/^[\w\-#.~+/=%]+$/).optional(),
 });
 
+/** The longest address openUrl takes. */
+export const OPEN_URL_MAX = 2048;
+
+/**
+ * An http or https address as a parsed URL serialises it: no spaces, quotes, angle brackets, backslashes or control
+ * characters (the runner parses it again and passes it to the OS as one argument, never through a shell).
+ */
+export const OpenableUrl = z.string().min(1).max(OPEN_URL_MAX)
+  // eslint-disable-next-line no-control-regex
+  .regex(/^https?:\/\/[^\s"<>\\\u0000-\u001f\u007f]+$/i, 'an http or https address');
+
+/**
+ * Open an address in the machine's default browser (only runners whose hello lists the 'open-url' feature): the web
+ * app installed from Chrome on a PC sends its links here, so they open in the browser the user chose, not Chrome.
+ */
+export const OpenUrlRequest = z.strictObject({ id: RequestId, op: z.literal('openUrl'), url: OpenableUrl });
+
 export const RunnerRequest = z.union([
   HelloRequest, SpawnTaskRequest, SpawnRouterRequest, SendRequest, AttachRequest, KillRequest,
-  ListRequest, ListSessionsRequest, ReadSessionRequest, TitleRequest, AccountRequest,
+  ListRequest, ListSessionsRequest, ReadSessionRequest, TitleRequest, AccountRequest, OpenUrlRequest,
 ]);
 export type RunnerRequest = z.infer<typeof RunnerRequest>;
 export type SpawnTaskRequest = z.infer<typeof SpawnTaskRequest>;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  externalUrl, handleLinkClick, iosMajor, linkAction, openOutsideWith, outsideMode, parseSafariLinks, SAFARI_WAIT_MS, safariUrl, safeUrl,
+  externalUrl, handleLinkClick, HOST_OPEN_WAIT_MS, hostOpener, iosMajor, linkAction, openOutsideWith, outsideMode, parseSafariLinks, SAFARI_WAIT_MS,
+  safariUrl, safeUrl, windowsInstalledApp,
   type ClickInfo, type LinkDeps, type LinkEnv,
 } from '../src/links.ts';
 
@@ -199,5 +200,117 @@ describe('safariUrl and parseSafariLinks', () => {
     expect(parseSafariLinks(undefined)).toBe(true);
     expect(parseSafariLinks('junk')).toBe(true);
     expect(parseSafariLinks(false)).toBe(false);
+  });
+});
+
+describe('the app installed on a Windows PC', () => {
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36';
+  const pcApp: LinkEnv = { ...desktop, standalone: true, hostOpen: true };
+
+  describe('windowsInstalledApp', () => {
+    it('is the app in its own window (standalone or window-controls-overlay) on Windows', () => {
+      expect(windowsInstalledApp({ standalone: true, overlay: false, ua: WINDOWS, platform: 'Win32' })).toBe(true);
+      expect(windowsInstalledApp({ standalone: false, overlay: true, ua: WINDOWS, platform: 'Windows' })).toBe(true);
+      // The platform alone is enough when the user agent is reduced.
+      expect(windowsInstalledApp({ standalone: true, overlay: false, ua: 'Mozilla/5.0', platform: 'Windows' })).toBe(true);
+    });
+    it('is not a browser tab on Windows', () => {
+      expect(windowsInstalledApp({ standalone: false, overlay: false, ua: WINDOWS, platform: 'Win32' })).toBe(false);
+    });
+    it('is not a phone or tablet home-screen app, or an installed app on a Mac', () => {
+      expect(windowsInstalledApp({ standalone: true, overlay: false, ua: IPHONE_17, platform: 'iPhone' })).toBe(false);
+      expect(windowsInstalledApp({ standalone: true, overlay: false, ua: IPAD_DESKTOP, platform: 'MacIntel' })).toBe(false);
+      expect(windowsInstalledApp({ standalone: true, overlay: false, ua: ANDROID, platform: 'Linux armv81' })).toBe(false);
+      expect(windowsInstalledApp({ standalone: true, overlay: false, ua: MAC, platform: 'MacIntel' })).toBe(false);
+    });
+  });
+
+  describe('linkAction', () => {
+    it('sends every external link to the PC, target=_blank included', () => {
+      expect(linkAction(click(), pcApp)).toBe('host');
+      expect(linkAction(click({ target: '' }), pcApp)).toBe('host');
+    });
+    it('leaves same-origin links, uploads, mailto, modified clicks and downloads as they were', () => {
+      expect(linkAction(click({ href: `${ORIGIN}/threads/1`, target: '' }), pcApp)).toBe('native');
+      expect(linkAction(click({ href: `${ORIGIN}/api/uploads/up_0123456789abcdef`, target: '' }), pcApp)).toBe('viewer');
+      expect(linkAction(click({ href: 'mailto:user@example.com' }), pcApp)).toBe('native');
+      expect(linkAction(click({ modified: true }), pcApp)).toBe('native');
+      expect(linkAction(click({ download: true }), pcApp)).toBe('native');
+    });
+    it('does not change phones, the iOS app or browser tabs (hostOpen false or absent)', () => {
+      expect(linkAction(click(), { ...desktop, hostOpen: false })).toBe('native');
+      expect(linkAction(click({ target: '' }), { ...desktop, hostOpen: false })).toBe('window');
+      expect(linkAction(click(), iosApp)).toBe('safari');
+      expect(linkAction(click(), { ...iosApp, hostOpen: false })).toBe('safari');
+    });
+  });
+
+  describe('opening through the runner', () => {
+    const setup = (env: LinkEnv, hostOpen: (url: string) => Promise<boolean>) => {
+      const opened: string[] = [];
+      const went: string[] = [];
+      const asked: string[] = [];
+      const deps: LinkDeps = {
+        env: () => env, go: u => went.push(u), open: u => opened.push(u), leftSince: () => false, now: () => 0,
+        later: () => {}, view: () => {}, hostOpen: u => { asked.push(u); return hostOpen(u); },
+      };
+      return { deps, opened, went, asked };
+    };
+    const settle = () => new Promise(r => setTimeout(r, 0));
+
+    it('asks the runner, and opens nothing itself when the runner did', async () => {
+      const s = setup(pcApp, async () => true);
+      expect(handleLinkClick(click({ href: 'https://example.com/a?b=1' }), s.deps)).toBe(true);
+      await settle();
+      expect(s.asked).toEqual(['https://example.com/a?b=1']);
+      expect([...s.opened, ...s.went]).toEqual([]);
+    });
+    it('falls back to a new window when the runner could not, or the request failed', async () => {
+      for (const fail of [async () => false, () => Promise.reject(new Error('offline'))]) {
+        const s = setup(pcApp, fail);
+        handleLinkClick(click(), s.deps);
+        await settle();
+        expect(s.opened).toEqual(['https://example.com/page']);
+      }
+    });
+    it('Open in browser (openOutsideWith) also goes through the runner, with the same fallback', async () => {
+      const ok = setup(pcApp, async () => true);
+      openOutsideWith('/api/files/sh_1', ok.deps);
+      await settle();
+      expect(ok.asked).toEqual([`${ORIGIN}/api/files/sh_1`]);
+      expect(ok.opened).toEqual([]);
+      const bad = setup(pcApp, async () => false);
+      openOutsideWith('/api/files/sh_1', bad.deps);
+      await settle();
+      expect(bad.opened).toEqual([`${ORIGIN}/api/files/sh_1`]);
+    });
+    it('never asks the runner outside the Windows app', async () => {
+      const s = setup(desktop, async () => true);
+      handleLinkClick(click({ target: '' }), s.deps);
+      openOutsideWith('/x', s.deps);
+      await settle();
+      expect(s.asked).toEqual([]);
+      expect(s.opened).toEqual(['https://example.com/page', `${ORIGIN}/x`]);
+    });
+  });
+
+  describe('hostOpener', () => {
+    it('posts the address to /api/open-url and is true only on success', async () => {
+      const calls: { url: string; init: RequestInit }[] = [];
+      const ok = hostOpener(async (url, init) => { calls.push({ url, init }); return new Response('{}', { status: 200 }); });
+      expect(await ok('https://example.com/')).toBe(true);
+      expect(calls[0]!.url).toBe('/api/open-url');
+      expect(calls[0]!.init.method).toBe('POST');
+      expect(JSON.parse(calls[0]!.init.body as string)).toEqual({ url: 'https://example.com/' });
+      expect(await hostOpener(async () => new Response('{}', { status: 404 }))('https://example.com/')).toBe(false);
+      expect(await hostOpener(async () => { throw new TypeError('network'); })('https://example.com/')).toBe(false);
+    });
+    it('gives up in time for the fallback to open a window from the click', async () => {
+      expect(HOST_OPEN_WAIT_MS).toBeLessThan(5000);
+      const never = hostOpener((_u, init) => new Promise((_, reject) => {
+        init.signal!.addEventListener('abort', () => reject(new DOMException('timed out', 'TimeoutError')));
+      }), 20);
+      expect(await never('https://example.com/')).toBe(false);
+    });
   });
 });
