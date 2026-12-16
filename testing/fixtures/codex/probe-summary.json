@@ -1,0 +1,478 @@
+{
+  "codexVersion": "0.165.0",
+  "summaries": [
+    {
+      "name": "hostile-config",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "withoutParams": {
+        "approvalPolicy": "never",
+        "sandbox": {
+          "type": "dangerFullAccess"
+        }
+      },
+      "networkKeyWorks": true,
+      "models": [
+        {
+          "id": "gpt-6-luna",
+          "isDefault": true,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "input": [
+            "text",
+            "image"
+          ]
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "isDefault": false,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "input": [
+            "text",
+            "image"
+          ]
+        }
+      ],
+      "rateLimitWindows": {
+        "primary": 43200,
+        "secondary": null
+      }
+    },
+    {
+      "name": "signed-out",
+      "initOk": true,
+      "account": null,
+      "threadIdIsUuid": true,
+      "model": "gpt-6.1-sol",
+      "effort": null,
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "turns": [
+        {
+          "status": "failed",
+          "error": {
+            "message": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: 0000000000000000-XXX, request id: req_00000001",
+            "codexErrorInfo": {
+              "httpConnectionFailed": {
+                "httpStatusCode": 401
+              }
+            },
+            "additionalDetails": null,
+            "misalignment": null
+          }
+        }
+      ],
+      "approvals": [],
+      "items": [
+        "+userMessage",
+        "-userMessage"
+      ],
+      "errors": [
+        {
+          "message": "Reconnecting... 2/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 3/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 4/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 5/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 1/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 2/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 3/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 4/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "Reconnecting... 5/5",
+          "info": {
+            "responseStreamDisconnected": {
+              "httpStatusCode": 401
+            }
+          }
+        },
+        {
+          "message": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: 0000000000000000-XXX, request id: req_00000002",
+          "info": {
+            "httpConnectionFailed": {
+              "httpStatusCode": 401
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "bad-model",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-0-nonexistent",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "turns": [
+        {
+          "status": "failed",
+          "error": {
+            "message": "The 'gpt-0-nonexistent' model is not supported when using Codex with a ChatGPT account.",
+            "codexErrorInfo": "modelNotFound",
+            "additionalDetails": null,
+            "misalignment": null
+          }
+        }
+      ],
+      "approvals": [],
+      "items": [
+        "+userMessage",
+        "-userMessage"
+      ],
+      "errors": [
+        {
+          "message": "The 'gpt-0-nonexistent' model is not supported when using Codex with a ChatGPT account.",
+          "info": "modelNotFound"
+        }
+      ]
+    },
+    {
+      "name": "basic",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "turns": [
+        {
+          "status": "completed",
+          "error": null
+        }
+      ],
+      "approvals": [],
+      "items": [
+        "+userMessage",
+        "-userMessage",
+        "+agentMessage",
+        "-agentMessage"
+      ],
+      "errors": []
+    },
+    {
+      "name": "resume",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "turns": [
+        {
+          "status": "completed",
+          "error": null
+        }
+      ],
+      "approvals": [],
+      "items": [
+        "+userMessage",
+        "-userMessage",
+        "+agentMessage",
+        "-agentMessage"
+      ],
+      "errors": []
+    },
+    {
+      "name": "write",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "turns": [
+        {
+          "status": "completed",
+          "error": null
+        }
+      ],
+      "approvals": [],
+      "items": [
+        "+userMessage",
+        "-userMessage",
+        "+commandExecution",
+        "-commandExecution",
+        "+agentMessage",
+        "-agentMessage"
+      ],
+      "errors": []
+    },
+    {
+      "name": "interrupt",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "interruptReply": "ok",
+      "turns": [
+        {
+          "status": "interrupted",
+          "error": null
+        }
+      ],
+      "approvals": [],
+      "items": [
+        "+userMessage",
+        "-userMessage",
+        "+commandExecution"
+      ],
+      "errors": []
+    },
+    {
+      "name": "image",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "turns": [
+        {
+          "status": "completed",
+          "error": null
+        }
+      ],
+      "approvals": [],
+      "items": [
+        "+userMessage",
+        "-userMessage",
+        "+agentMessage",
+        "-agentMessage"
+      ],
+      "errors": []
+    },
+    {
+      "name": "readonly-write",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "readOnly",
+        "networkAccess": false
+      },
+      "turns": [
+        {
+          "status": "completed",
+          "error": null
+        }
+      ],
+      "approvals": [
+        {
+          "method": "item/commandExecution/requestApproval",
+          "reason": "May I get approval to append “two” to notes.txt in the current folder?",
+          "command": "/bin/zsh -lc \"printf '%s\\\\n' 'two' >> notes.txt\"",
+          "kind": "command",
+          "grantRoot": null
+        }
+      ],
+      "items": [
+        "+userMessage",
+        "-userMessage",
+        "+agentMessage",
+        "-agentMessage",
+        "+commandExecution",
+        "-commandExecution",
+        "+agentMessage",
+        "-agentMessage"
+      ],
+      "errors": []
+    },
+    {
+      "name": "escalate",
+      "initOk": true,
+      "account": {
+        "type": "chatgpt",
+        "hasPlan": true
+      },
+      "threadIdIsUuid": true,
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "approvalPolicy": "on-request",
+      "sandbox": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "turns": [
+        {
+          "status": "completed",
+          "error": null
+        }
+      ],
+      "approvals": [
+        {
+          "method": "item/commandExecution/requestApproval",
+          "reason": "The requested file is outside the writable workspace. Do you want to allow creating it in your home directory?",
+          "command": "/bin/zsh -lc 'touch ~/sb-codex-probe-outside.txt'",
+          "kind": "command",
+          "grantRoot": null
+        }
+      ],
+      "items": [
+        "+userMessage",
+        "-userMessage",
+        "+commandExecution",
+        "-commandExecution",
+        "+agentMessage",
+        "-agentMessage"
+      ],
+      "errors": []
+    }
+  ]
+}
