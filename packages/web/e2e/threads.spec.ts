@@ -200,7 +200,9 @@ test.describe('desktop', () => {
     }
     await menu.getByRole('menuitem', { name: 'Move to group' }).click();
     const sub = page.getByRole('menu', { name: 'Move to group' });
-    await expect(sub.getByRole('menuitem', { name: 'New group…' })).toBeFocused();
+    // The submenu starts on its first choice: a group that other tests made, or New group… when there is none.
+    await expect(sub.locator('[role^="menuitem"]:not(.menu-back)').first()).toBeFocused();
+    await expect(sub.getByRole('menuitem', { name: 'New group…' })).toBeVisible();
     await expect(sub.getByRole('menuitemradio', { name: 'No group' })).toHaveAttribute('aria-checked', 'true');
     // Left (or Esc) goes back to the menu; Esc again closes it, and does not leave the thread.
     await page.keyboard.press('ArrowLeft');
