@@ -52,22 +52,22 @@ describe('usage bars', () => {
       expect(usageFor([], null)).toBeNull();
     });
 
-    it('follows the focused pane of a split workspace: the task group\'s task, or the thread\'s router', () => {
+    it('in a split workspace, a visible task\'s machine even with the Router focused; only the Router: its machine', () => {
       const tasks = { t1: { id: 't1', machine: 'mac' } as TaskInfo, t2: { id: 't2', machine: 'pc' } as TaskInfo };
       const threads = [{ id: 'th', routerMachine: 'pc' } as ThreadInfo, { id: 'fresh', routerMachine: null } as ThreadInfo];
       const onRouter = { name: 'thread', threadId: 'th', tab: 'router' } as const;
       const onTask = { name: 'thread', threadId: 'th', tab: 't2' } as const;
-      // The screenshot: Router tab in the address, the mac task in the right group focused.
-      expect(activeMachine({ route: onRouter, split: true, groupTask: 't1', focused: 'task' }, tasks, threads)).toBe('mac');
-      expect(activeMachine({ route: onRouter, split: true, groupTask: 't1', focused: 'router' }, tasks, threads)).toBe('pc');
-      // No pane used since the route changed: the open tab decides.
-      expect(activeMachine({ route: onRouter, split: true, groupTask: 't1', focused: null }, tasks, threads)).toBe('pc');
-      expect(activeMachine({ route: onTask, split: true, groupTask: 't2', focused: null }, tasks, threads)).toBe('pc');
+      // The screenshot: a pc router beside a mac task. The mac, whichever pane has focus.
+      for (const focused of ['task', 'router', null] as const) {
+        expect(activeMachine({ route: onRouter, split: true, groupTask: 't1', focused }, tasks, threads)).toBe('mac');
+      }
+      // The task group's task is the most recently shown (and focused) task.
       expect(activeMachine({ route: onTask, split: true, groupTask: 't2', focused: 'router' }, tasks, threads)).toBe('pc');
-      // An empty task group: the open tab.
+      // Only the Router visible (an empty task group): the router's machine.
       expect(activeMachine({ route: onRouter, split: true, groupTask: null, focused: 'task' }, tasks, threads)).toBe('pc');
       // One pane (phone, Medium): the open tab, whatever was focused.
       expect(activeMachine({ route: { name: 'thread', threadId: 'th', tab: 't1' }, split: false, groupTask: null, focused: 'router' }, tasks, threads)).toBe('mac');
+      expect(activeMachine({ route: onRouter, split: false, groupTask: null, focused: 'task' }, tasks, threads)).toBe('pc');
       expect(activeMachine({ route: { name: 'task', taskId: 't2' }, split: false, groupTask: null, focused: null }, tasks, threads)).toBe('pc');
       // A router that has not run yet, or a page: nothing says (the most recently read reading is shown).
       expect(activeMachine({ route: { name: 'thread', threadId: 'fresh', tab: 'router' }, split: true, groupTask: null, focused: 'router' }, tasks, threads)).toBeNull();

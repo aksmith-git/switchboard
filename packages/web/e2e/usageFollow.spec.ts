@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { machinesOnline, newThread, taskState } from './helpers.ts';
 
-// The sidebar's Usage view follows the machine being worked on (usageBars.ts activeMachine, activePane.ts): the focused
-// pane's task, or the thread's router. A machine with no reading says so, a window whose reset time has passed shows as
-// reset (not its old percentage), and every chat message shows when it was sent.
+// The sidebar's Usage view follows the machine being worked on (usageBars.ts activeMachine, activePane.ts): the visible
+// task's, even with the Router focused, or with only the Router visible, the thread's router. A machine with no reading
+// says so, a window whose reset time has passed shows as reset (not its old percentage), and every chat message shows
+// when it was sent.
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 375, height: 812 };
@@ -34,19 +35,25 @@ const usageView = (page: Page) => page.locator('[data-view="usage"] .usage-view'
 test.describe('desktop', () => {
   test.use({ viewport: DESKTOP });
 
-  test('Usage follows the focused pane: the task group\'s task, or the thread\'s router', async ({ page }) => {
-    const { threadId, pcTask } = await mixedThread(page, `Usage follows ${Date.now()}`);
-    // A task tab in the address: its machine. The Router tab: the router's (the mac), whatever the task group shows.
+  test('Usage shows the visible task\'s machine, even with the Router focused; with only the Router, the router\'s', async ({ page }) => {
+    const { threadId, pcTask, macTask } = await mixedThread(page, `Usage follows ${Date.now()}`);
+    // The mac router beside the pc task: the pc, whichever pane has focus.
     await page.goto(`/thread/${threadId}/${pcTask}`);
     await machinesOnline(page);
     await expect(usageView(page)).toHaveAttribute('data-machine', 'pc');
-    await page.goto(`/thread/${threadId}/router`);
-    await expect(usageView(page)).toHaveAttribute('data-machine', 'mac');
-    // Working in the task group (its pc task) moves Usage there; back in the Router pane, to the router's machine.
-    await page.locator('section.pane-task .composer-input').click();
+    await page.locator('section.pane-router .composer-input').click();
     await expect(usageView(page)).toHaveAttribute('data-machine', 'pc');
     await expect(page.locator('[data-view="usage"] .usage-machine')).toHaveText('pc');
+    await page.goto(`/thread/${threadId}/router`);
+    await expect(usageView(page)).toHaveAttribute('data-machine', 'pc');
+    // The task group showing the mac task: the mac.
+    await page.goto(`/thread/${threadId}/${macTask}`);
     await page.locator('section.pane-router .composer-input').click();
+    await expect(usageView(page)).toHaveAttribute('data-machine', 'mac');
+    // Only the Router (a thread with no task yet): the router's machine, the mac.
+    const lone = await newThread(page, `Usage router only ${Date.now()}`);
+    expect((await page.request.post(`/api/threads/${lone}/messages`, { data: { text: 'hello router' } })).ok()).toBe(true);
+    await page.goto(`/thread/${lone}/router`);
     await expect(usageView(page)).toHaveAttribute('data-machine', 'mac');
   });
 

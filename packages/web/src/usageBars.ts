@@ -78,15 +78,17 @@ export interface ActiveWork {
 }
 
 /**
- * The machine whose usage to show: in a split workspace, the focused pane's (the task group's task, or the thread's
- * router), else the open tab's (selectedMachine). null when nothing open says (no router has run yet, a page).
+ * The machine whose usage to show. In a split workspace (Router and task group side by side), the task's whenever a task
+ * is visible, even with the Router pane focused: the work is on the task's machine, the Router only sends it there. The
+ * task group shows one task at a time, the one last shown (D3), so that is the most recently focused task. With only the
+ * Router visible, the router's machine. One pane: the open tab's (selectedMachine). null when nothing open says (no
+ * router has run yet, a page).
  */
 export function activeMachine(w: ActiveWork, tasks: Readonly<Record<string, TaskInfo>>, threads: readonly ThreadInfo[]): string | null {
   const route = w.route;
   if (w.split && route.name === 'thread') {
-    const pane = w.focused ?? (route.tab === ROUTER_TAB ? 'router' : 'task');
-    if (pane === 'task' && w.groupTask) return tasks[w.groupTask]?.machine ?? null;
-    if (pane === 'router') return threads.find(t => t.id === route.threadId)?.routerMachine ?? null;
+    if (w.groupTask) return tasks[w.groupTask]?.machine ?? null;
+    return threads.find(t => t.id === route.threadId)?.routerMachine ?? null;
   }
   return selectedMachine(w.route, tasks, threads);
 }

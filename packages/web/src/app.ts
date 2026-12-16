@@ -150,8 +150,8 @@ export function useRoute(): Route {
 }
 
 /**
- * The usage reading for where the user is: the machine of the task being worked on (in a split workspace, the focused
- * pane's), or of the thread's router; else the most recently read machine. Each machine can be on its own Claude
+ * The usage reading for where the user is: the machine of the task being worked on (in a split workspace, the visible
+ * task's, even with the Router focused: usageBars.ts activeMachine), or of the thread's router; else the most recently read machine. Each machine can be on its own Claude
  * account, so the reading says which machine it is for, and a machine with no reading yet gets an empty one.
  */
 export function useUsage(): UsageInfo | null {

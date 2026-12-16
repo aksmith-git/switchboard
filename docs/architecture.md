@@ -69,7 +69,9 @@ coordinator.
 - **Push.** Web Push for approvals, finished or failed tasks, sign-in problems and usage-limit pauses. While the app is
   in use on any device, no pushes go out.
 - **Usage.** Plan usage (the 5-hour and weekly limits) is read from the rate-limit event every Claude turn prints, so
-  the meters refresh while Claude works and cost nothing extra.
+  the meters refresh while Claude works and cost nothing extra. Each machine has its own reading; the sidebar's Usage
+  view shows the machine being worked on: with the Router and a task side by side, the task's (even with the Router
+  focused), with only the Router, the router's.
 
 ## Threads, the router and tasks
 

@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { FocusedPane } from './usageBars.ts';
 
-// Which pane of a split workspace the user is working in, for the Usage view (usageBars.ts activeMachine): the Router
-// or the task group, from the last focus or press inside one, and the task the task group shows (App publishes it). A
-// route change clears the pane: the newly opened tab then says where the user is.
+// Where the user works in a split workspace: the pane last focused or pressed (the Router or the task group; back to
+// work from a page restores it, App.tsx) and the task the task group shows (App publishes it), which the Usage view
+// follows (usageBars.ts activeMachine). A route change clears the pane: the newly opened tab then says where the user is.
 
 export interface PaneState { split: boolean; groupTask: string | null; focused: FocusedPane }
 
