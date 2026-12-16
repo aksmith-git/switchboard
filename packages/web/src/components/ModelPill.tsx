@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { Effort, TaskInfo, ThreadInfo } from '@switchboard/protocol';
+import { setAiChoice, useAiChoice } from '../aiChoice.ts';
 import { useApp, useServices, type Services } from '../app.ts';
 import { errorText } from '../api.ts';
 import { defaultOptionLabel, EFFORTS, modelChoices, pillLabels, sameModel, type ModelEffort } from '../modelEffort.ts';
@@ -10,7 +11,9 @@ import { Icon } from './Icons.tsx';
 // In a task tab it shows and sets the task's model (live while the process runs) and effort (from its next start); in
 // the Router tab, the thread's defaults for new tasks, falling back visibly to the Settings defaults. Its menu has two
 // radio groups, Model and Effort, and stays open while you pick both. The label shortens with the composer's width
-// (measured: useFitLevel): full, then the values in force, then the model's initial letter.
+// (measured: useFitLevel): full, then the values in force, then the model's initial letter. In the Router tab its menu
+// also picks the AI for new tasks (aiChoice.ts): Claude, or GPT through the Codex CLI on the account's default model, when
+// the pill says just "GPT" and the Claude model and effort do not apply.
 
 /** What the pill (and the palette's Model ▸ / Effort ▸) changes: a task, or a thread's defaults for new tasks. */
 export type ModelTarget = { kind: 'task'; task: TaskInfo } | { kind: 'thread'; thread: ThreadInfo };
@@ -55,7 +58,11 @@ export function ModelPill({ target }: { target: ModelTarget }) {
   const fallback = useFallback(target);
   const own = targetValues(target);
   const subject = target.kind === 'task' ? 'Task model and effort' : 'Model and effort for new tasks';
-  const labels = pillLabels(own, fallback, subject);
+  const ai = useAiChoice(target.kind === 'thread' ? target.thread.id : null);
+  const gpt = target.kind === 'thread' && ai === 'codex';
+  const labels = gpt
+    ? { full: 'GPT', medium: 'GPT', short: 'GPT', title: "AI for new tasks: GPT (Codex), the account's default model" }
+    : pillLabels(own, fallback, subject);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pos, setPos] = useState<{ bottom: number; right: number } | null>(null);
@@ -119,7 +126,7 @@ export function ModelPill({ target }: { target: ModelTarget }) {
   const note = target.kind === 'task' ? `${ids}-note` : undefined;
   return (
     <>
-      <button ref={button} type="button" className={`model-pill${own.model || own.effort ? ' set' : ''}`} aria-haspopup="menu" aria-expanded={open}
+      <button ref={button} type="button" className={`model-pill${own.model || own.effort || gpt ? ' set' : ''}`} aria-haspopup="menu" aria-expanded={open}
         aria-label={labels.title} title={labels.title} onClick={() => setOpen(o => !o)}
         onKeyDown={e => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}>
         <span className="pill-face" data-fit={['full', 'medium', 'short'][level]}>
@@ -135,7 +142,16 @@ export function ModelPill({ target }: { target: ModelTarget }) {
       {open && (
         <div ref={menu} className="menu model-menu" role="menu" aria-label={subject} onKeyDown={onKey} style={pos ?? { visibility: 'hidden' }}>
           {target.kind === 'thread' && <div className="menu-caption">Defaults for new tasks in this thread</div>}
-          <div role="group" aria-labelledby={`${ids}-model`}>
+          {target.kind === 'thread' && (
+            <div role="group" aria-labelledby={`${ids}-ai`}>
+              <div className="menu-heading" id={`${ids}-ai`}>AI</div>
+              <MenuRadio checked={!gpt} onSelect={() => setAiChoice(target.thread.id, 'claude')} label="Claude" />
+              <MenuRadio checked={gpt} onSelect={() => setAiChoice(target.thread.id, 'codex')} label="GPT (Codex)" describedBy={gpt ? `${ids}-gpt` : undefined} />
+              {gpt && <div className="menu-note" id={`${ids}-gpt`}>On the account's default GPT model, and only on machines with Codex signed in.</div>}
+            </div>
+          )}
+          {!gpt && <>
+          <div role="group" aria-labelledby={`${ids}-model`} className={target.kind === 'thread' ? 'menu-group' : undefined}>
             <div className="menu-heading" id={`${ids}-model`}>Model</div>
             {models.map(c => (
               <MenuRadio key={c.id ?? 'default'} checked={sameModel(c.id, own.model)} onSelect={() => pickModel(c.id)}
@@ -149,6 +165,7 @@ export function ModelPill({ target }: { target: ModelTarget }) {
             {EFFORTS.map(e => <MenuRadio key={e} checked={own.effort === e} onSelect={() => pickEffort(e)} label={e} describedBy={note} />)}
             {note && <div className="menu-note" id={note}>Effort applies at the task's next start.</div>}
           </div>
+          </>}
         </div>
       )}
       {error && <div className="toast" role="alert" onClick={() => setError(null)}>{error}</div>}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  completeProject, inlineProjectQuery, joinPrefix, messageFor, orList, routerPlaceholder, sendsOnKey, splitPrefix, toggleBypass, toggleMachine, withTarget,
+  completeProject, gptFor, inlineProjectQuery, joinPrefix, messageFor, orList, routerPlaceholder, sendsOnKey, splitPrefix, toggleBypass, toggleMachine, withTarget,
 } from '../src/composer.ts';
 
 const machines = ['pc', 'mac'];
@@ -87,5 +87,15 @@ describe('composer keys', () => {
     expect(sendsOnKey(key('Enter'), false)).toBe(false);
     expect(sendsOnKey(key('Enter', { metaKey: true }), false)).toBe(true);
     expect(sendsOnKey(key('Enter', { isComposing: true }), true)).toBe(false);
+  });
+});
+
+describe('the AI chip: GPT where the machine can run it', () => {
+  it("follows the machine's GPT status, and offers no GPT without one", () => {
+    expect(gptFor({ name: 'pc', gpt: { ready: true, problem: null } })).toEqual({ ready: true, problem: null });
+    const out = { ready: false, problem: 'Codex is signed out on the mac: run `codex login` there (with ChatGPT), then try again.' };
+    expect(gptFor({ name: 'mac', gpt: out })).toBe(out);
+    expect(gptFor({ name: 'pc' })).toMatchObject({ ready: false, problem: expect.stringContaining('older Switchboard') });
+    expect(gptFor(undefined)).toEqual({ ready: false, problem: 'Pick a machine first.' });
   });
 });

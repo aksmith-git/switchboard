@@ -3,7 +3,7 @@ import type { TaskInfo } from '@switchboard/protocol';
 import { useApp, useFinePointer, useLayout, useServices } from '../app.ts';
 import { errorText } from '../api.ts';
 import { canSend, checkFile, fallbackName, MAX_BYTES, pastedFiles, showsThumb, type Chip } from '../attachments.ts';
-import { completeProject, inlineProjectQuery, messageFor, sendsOnKey, splitPrefix, toggleBypass, withTarget } from '../composer.ts';
+import { completeProject, gptFor, inlineProjectQuery, messageFor, sendsOnKey, splitPrefix, toggleBypass, withTarget, type AiChoice } from '../composer.ts';
 import { taskBusy } from '../format.ts';
 import { chipText, machineProjects, rankProjects, withRecent } from '../projects.ts';
 import { completeSlash, enterSends as slashEnterSends, filterSlash, slashQuery, type SlashItem } from '../slash.ts';
@@ -56,7 +56,9 @@ interface Props {
    * in the prefix (`@pc/<project>`) comes separately (messageFor), the text keeping `@pc`. attachments: the chips'
    * upload ids (the text may be empty when there are some).
    */
-  onSend: (text: string, project: string | undefined, attachments: string[]) => Promise<void>;
+  onSend: (text: string, project: string | undefined, attachments: string[], agent?: AiChoice) => Promise<void>;
+  /** Router composer: the AI for a task it starts (the model pill's choice); sent with a message to a machine. */
+  ai?: AiChoice;
   disabled?: boolean;
   /**
    * The slash command menu's list (plan 8, S2): typing `/` at the very start opens it above the box. Absent: no menu.
@@ -76,7 +78,7 @@ interface Props {
  * using a chip are the same thing. A machine chip opens the project picker (plan 7 P5), and typing `@pc/` offers the
  * same list inline. A message sent with `!` asks for confirmation first.
  */
-export function Composer({ draft, threadId, label, placeholder, machines = [], lead, trail, pill, onSend, disabled, commands, onCommandsWanted, onSlash }: Props) {
+export function Composer({ draft, threadId, label, placeholder, machines = [], lead, trail, pill, onSend, disabled, commands, onCommandsWanted, onSlash, ai = 'claude' }: Props) {
   const { api, store } = useServices();
   const text = useApp(s => s.drafts[draft] ?? '');
   const chips = useApp(s => s.chips[draft] ?? EMPTY_CHIPS);
@@ -96,6 +98,11 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
   const recents = usePref(recentProjects);
   const setText = (t: string) => store.set(s => withDraft(s, draft, t));
   const { prefix, body } = splitPrefix(text, machines);
+  // GPT picked in the model pill (router composer): only where the machine can run it (MachineStatus.gpt); the reason
+  // (or a warning) shows under the box while that machine is the target.
+  const gpt = gptFor(statuses.find(m => m.name === prefix.machine));
+  const gptNote = machines.length && ai === 'codex' && prefix.machine ? gpt.problem : null;
+  const aiName = ai === 'codex' ? 'GPT' : 'Claude';
   const inputId = composerId(draft);
   const focusNow = () => {
     const el = document.getElementById(inputId) as HTMLTextAreaElement | null;
@@ -229,7 +236,9 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
       }
       const m = machines.length ? messageFor(sent, machines) : { text: sent };
       const attached = chips.flatMap(c => (c.id ? [c.id] : []));
-      await onSend(m.text, m.project, attached);
+      // GPT picked for a machine that cannot run it (it changed since, or another machine): say why, send nothing.
+      if (prefix.machine && ai === 'codex' && !gpt.ready) { setError(gpt.problem); return; }
+      await onSend(m.text, m.project, attached, prefix.machine ? ai : undefined);
       setText('');
       // Only the chips that went: one added while it was sending stays for the next message.
       const went = new Set(chips.map(c => c.key));
@@ -253,6 +262,7 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
       onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } }}>
       {error && <div className="composer-error" role="alert">{error}</div>}
       {status && <div className="composer-status" role="status">{status}</div>}
+      {gptNote && <div className={`composer-status gpt-note${gpt.ready ? '' : ' blocked'}`} role="status">{gptNote}</div>}
       {slashOpen && slash && (
         <SlashMenu id={slashId} sections={slash.sections} active={slashCur} query={slashQ ?? ''} onActive={setSlashActive} onPick={completeSlashItem} />
       )}
@@ -353,7 +363,7 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
       </div>
       {confirming && (
         <Confirm title="Send in Bypass mode?" danger confirmLabel="Send in Bypass"
-          body={`Claude will run every tool on the ${prefix.machine} without asking, including commands that change or delete files.`}
+          body={`${aiName} will run every tool on the ${prefix.machine} without asking, including commands that change or delete files.`}
           onConfirm={() => void send()} onCancel={() => setConfirming(false)} />
       )}
       {picker && (

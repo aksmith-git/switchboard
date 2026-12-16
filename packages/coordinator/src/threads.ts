@@ -1,5 +1,5 @@
 import type {
-  BulkSkipReason, BulkThreadAction, BulkThreadsResult, GroupInfo, MessageResult, ThreadEventBody, ThreadInfo, ThreadStarter, UploadInfo,
+  Agent, BulkSkipReason, BulkThreadAction, BulkThreadsResult, GroupInfo, MessageResult, ThreadEventBody, ThreadInfo, ThreadStarter, UploadInfo,
 } from '@switchboard/protocol';
 import type { Bus } from './bus.ts';
 import { oneLine } from './claude/events.ts';
@@ -238,14 +238,20 @@ export class ThreadService {
    * project: the project an `@pc …` message is for (the body's `project`, or `@pc/<project>` in the text). With no machine
    * prefix, the one machine that has the project is meant. A known project starts or uses a task in that project.
    * uploadIds: the thread's uploads sent with the message (to the task, or to the router with their ids listed).
+   * agent: for a message to a machine, the AI its task runs on (the latest task there on that AI, or a new one); absent,
+   * the latest task whatever its AI. A message to the router cannot have one.
    */
   async post(
     threadId: string, text: string, ifOffline: 'refuse' | 'hold', project?: string, uploadIds: string[] = [], source: 'user' | 'script' = 'user',
+    agent?: Agent,
   ): Promise<MessageResult> {
     const { store, routers, attachments } = this.#o;
     const thread = this.#need(threadId);
     if (this.#o.tasks.isDeleting(threadId)) throw new ApiError(409, 'deleting', 'this thread is being deleted');
     const parsed = this.#target(text, project, uploadIds.length > 0);
+    if (agent && parsed.target === 'router') {
+      throw new ApiError(400, 'bad_request', `${agent === 'codex' ? 'GPT' : 'The AI'} is chosen for a task: start the message with @ and a machine`);
+    }
     const uploads = uploadIds.length ? attachments.resolve(threadId, uploadIds) : [];
     const firstTitle = thread.title === NEW_THREAD_TITLE ? oneLine(parsed.text.trim() || uploads.map(u => u.name).join(', '), 60) : null;
     store.tx(() => {
@@ -276,8 +282,8 @@ export class ThreadService {
       });
       return { target: 'router' };
     }
-    if (parsed.project) return this.#toProject(threadId, parsed.machine, parsed.project, parsed.bypass, parsed.text, ifOffline, uploads, source);
-    return this.#toMachine(threadId, parsed.machine, parsed.bypass, parsed.text, ifOffline, uploads, source);
+    if (parsed.project) return this.#toProject(threadId, parsed.machine, parsed.project, parsed.bypass, parsed.text, ifOffline, uploads, source, agent);
+    return this.#toMachine(threadId, parsed.machine, parsed.bypass, parsed.text, ifOffline, uploads, source, agent);
   }
 
   /** Where a message goes, checked before anything is recorded: a 400 leaves no trace in the thread. */
@@ -312,17 +318,17 @@ export class ThreadService {
   /** A message for a project: the thread's latest task there (unless it expired), or a new task in it. */
   async #toProject(
     threadId: string, machine: string, project: string, bypass: boolean, text: string, ifOffline: 'refuse' | 'hold', uploads: UploadInfo[],
-    source: 'user' | 'script',
+    source: 'user' | 'script', agent: Agent | undefined,
   ): Promise<MessageResult> {
     const { store, tasks } = this.#o;
     const uploadIds = uploads.map(u => u.id);
-    const latest = store.listTasks({ threadId, machine }).filter(t => t.project === project).at(-1);
+    const latest = store.listTasks({ threadId, machine }).filter(t => t.project === project && onAgent(t, agent)).at(-1);
     if (latest && latest.state !== 'expired') {
       if (bypass && latest.mode !== 'bypass') await tasks.setMode(latest.id, 'bypass', source);
       return { target: 'task', task: await tasks.message(latest.id, text, source, uploadIds) };
     }
     const task = await tasks.create({
-      threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source, uploadIds,
+      threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source, uploadIds, ...(agent ? { agent } : {}),
     });
     return { target: 'task', task };
   }
@@ -330,11 +336,11 @@ export class ThreadService {
   /** A message for a machine: its latest task in the thread, a new task in the project it surely means, or the router picks. */
   async #toMachine(
     threadId: string, machine: string, bypass: boolean, text: string, ifOffline: 'refuse' | 'hold', uploads: UploadInfo[],
-    source: 'user' | 'script',
+    source: 'user' | 'script', agent: Agent | undefined,
   ): Promise<MessageResult> {
     const { machines, tasks, routers } = this.#o;
     const uploadIds = uploads.map(u => u.id);
-    const current = this.#currentTask(threadId, machine);
+    const current = this.#currentTask(threadId, machine, agent);
     if (current) {
       if (bypass && current.mode !== 'bypass') await tasks.setMode(current.id, 'bypass', source);
       return { target: 'task', task: await tasks.message(current.id, text, source, uploadIds) };
@@ -342,7 +348,7 @@ export class ThreadService {
     const project = this.#pickProject(threadId, machine);
     if (project) {
       const task = await tasks.create({
-        threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source, uploadIds,
+        threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source, uploadIds, ...(agent ? { agent } : {}),
       });
       return { target: 'task', task };
     }
@@ -352,7 +358,8 @@ export class ThreadService {
       kind: 'user', allowBypass: bypass, forcedMachine: machine, ...(uploads.length ? { attachments: uploads } : {}),
       text: `[Switchboard] ${owner.Name} sent this message to the ${machine}, but it is not clear which project it is for. `
         + `Projects on the ${machine}: ${projects.length ? projects.join(', ') : 'none'}. Pick the project and start the task on the `
-        + `${machine} with start_task, with their message as the prompt${bypass ? `. Bypass is allowed: ${owner.name} used "!"` : ''}. `
+        + `${machine} with start_task, with their message as the prompt${agent === 'codex' ? ' and agent "codex" (they chose GPT)' : ''}`
+        + `${bypass ? `. Bypass is allowed: ${owner.name} used "!"` : ''}. `
         + `If you cannot tell which project, ask ${owner.name}.\n\nTheir message:\n${text}`,
     });
     return { target: 'router' };
@@ -380,9 +387,9 @@ export class ThreadService {
     return thread;
   }
 
-  /** The thread's latest task on the machine, unless it expired (a new message then starts a new task). */
-  #currentTask(threadId: string, machine: string): TaskRow | null {
-    const latest = this.#o.store.listTasks({ threadId, machine }).at(-1);
+  /** The thread's latest task on the machine (on that AI, when one is given), unless it expired (a new message then starts a new task). */
+  #currentTask(threadId: string, machine: string, agent?: Agent): TaskRow | null {
+    const latest = this.#o.store.listTasks({ threadId, machine }).filter(t => onAgent(t, agent)).at(-1);
     return latest && latest.state !== 'expired' ? latest : null;
   }
 
@@ -394,3 +401,6 @@ export class ThreadService {
     return projects.length === 1 ? projects[0] : null;
   }
 }
+
+/** A task runs on the AI asked for (any, when none is). */
+const onAgent = (t: TaskRow, agent: Agent | undefined): boolean => !agent || (t.agent ?? 'claude') === agent;

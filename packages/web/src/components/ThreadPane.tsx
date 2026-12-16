@@ -1,7 +1,8 @@
 import { SharedFileCard } from './SharedFileCard.tsx';
 import { useEffect, useMemo, useRef } from 'react';
 import { useApp, useServices } from '../app.ts';
-import { orList, routerPlaceholder } from '../composer.ts';
+import { useAiChoice } from '../aiChoice.ts';
+import { orList, routerPlaceholder, type AiChoice } from '../composer.ts';
 import { draftKey, withTasks } from '../store.ts';
 import { lastQuestion, threadEntries, threadRows, type ThreadRow } from '../transcript.ts';
 import { Composer } from './Composer.tsx';
@@ -39,9 +40,10 @@ export function ThreadPane({ threadId, openTaskId }: { threadId: string; openTas
   const names = useMemo(() => machines.map(m => m.name), [machines]);
   const slash = useSlashCommands({ kind: 'router', thread, machines: names });
 
-  const send = async (text: string, project: string | undefined, attachments: string[]) => {
+  const ai = useAiChoice(threadId);
+  const send = async (text: string, project: string | undefined, attachments: string[], agent?: AiChoice) => {
     stickToBottom(paneKey);
-    const r = await api.postMessage(threadId, text, 'refuse', project, attachments);
+    const r = await api.postMessage(threadId, text, 'refuse', project, attachments, agent);
     if (r.target === 'task') store.set(s => withTasks(s, [r.task]));
   };
 
@@ -63,7 +65,7 @@ export function ThreadPane({ threadId, openTaskId }: { threadId: string; openTas
           {step && <WorkingLine step={step} />}
         </div>
       </div>
-      <Composer draft={draftKey('thread', threadId)} threadId={threadId} label="Message" machines={names}
+      <Composer draft={draftKey('thread', threadId)} threadId={threadId} label="Message" machines={names} ai={ai}
         placeholder={routerPlaceholder(names)} onSend={send}
         pill={thread ? <ModelPill target={{ kind: 'thread', thread }} /> : null}
         commands={slash.commands} onCommandsWanted={slash.want} onSlash={slash.run} />

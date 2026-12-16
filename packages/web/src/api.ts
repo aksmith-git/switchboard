@@ -2,7 +2,7 @@ import type {
   ApprovalInfo, CoordinatorStats, ImportResult, ImportSessionsBody, Effort, MachineStatus, MessageResult, ProjectInfo, SessionInfo, SessionMessage, Settings, StoredEvent,
   TaskEventBody, TaskInfo, TaskMode, ThreadEventBody, ThreadInfo, UploadInfo, UsageInfo,
 } from '@switchboard/protocol';
-import type { BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo } from '@switchboard/protocol';
+import type { Agent, BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo } from '@switchboard/protocol';
 import { CLIENT_HEADER, WEB_CLIENT } from '@switchboard/protocol';
 import { shortName } from './attachments.ts';
 
@@ -85,11 +85,12 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
     threadEvents: (id: string, after: number) => call<Page<ThreadEventBody>>('GET', `/api/threads/${id}/events?${q({ after, limit: 500 })}`),
     /**
      * project: the project an `@pc …` message is for (like `@pc/<project> …`); 400 unknown_project when there is none.
-     * attachments: upload ids (at most 10); with some, the text may be empty.
+     * attachments: upload ids (at most 10); with some, the text may be empty. agent: for a message to a machine, the AI
+     * its task runs on (the composer's Claude/GPT chip).
      */
-    postMessage: (id: string, text: string, ifOffline: 'refuse' | 'hold' = 'refuse', project?: string, attachments: readonly string[] = []) =>
+    postMessage: (id: string, text: string, ifOffline: 'refuse' | 'hold' = 'refuse', project?: string, attachments: readonly string[] = [], agent?: Agent) =>
       call<MessageResult>('POST', `/api/threads/${id}/messages`, {
-        text, ifOffline, ...(project === undefined ? {} : { project }), ...(attachments.length ? { attachments } : {}),
+        text, ifOffline, ...(project === undefined ? {} : { project }), ...(attachments.length ? { attachments } : {}), ...(agent ? { agent } : {}),
       }),
     /**
      * Any of the fields (at least one). archived: true archives (keeping an earlier archive time), false unarchives;

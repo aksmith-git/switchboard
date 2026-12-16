@@ -109,3 +109,12 @@ A task's Codex gets Switchboard's task tools through `-c mcp_servers.switchboard
 `bearer_token_env_var="SWITCHBOARD_TASK_TOKEN"` (the token is in the child's environment, never on the command line)
 and `default_tools_approval_mode="approve"` (its values: `auto`, `prompt`, `writes`, `approve`), so Switchboard's
 tools never raise Codex's own approval; `start_task` and sharing outside the project ask on Switchboard's card.
+
+## Not done yet in Switchboard
+
+- **GPT usage meters.** `account/rateLimits/updated` is not read into Usage: the 5-hour and weekly meters are Claude's.
+- **Inline images.** Attachments reach a GPT task only as the saved-files note, never as `localImage` input.
+- **A GPT model picker.** The app starts GPT tasks on the account's default model; `model/list` is only read by the
+  runner at the start of a task, so the app has no list to offer.
+
+The app's Claude/GPT choice itself is in docs/notes/api.md "GPT tasks".

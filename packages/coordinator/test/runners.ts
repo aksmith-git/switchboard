@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, write
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PROTOCOL_VERSION, type HealthInfo, type ProcInfo } from '@switchboard/protocol';
+import { PROTOCOL_VERSION, type CodexHealth, type HealthInfo, type ProcInfo } from '@switchboard/protocol';
 import { ProcManager } from '../../runner/src/procManager.ts';
 import { resolveProject } from '../../runner/src/projects.ts';
 import { ShareRegistry } from '../../runner/src/shares.ts';
@@ -47,6 +47,8 @@ export interface TestRunner {
   procs: ProcManager;
   /** What /health reports for the sign-in check; tests flip it. */
   signedIn: boolean;
+  /** What /health reports of the Codex CLI (GPT tasks): ready by default; tests change it. */
+  codex: CodexHealth;
   /** What /health reports as the machine's load (busy is counted from the processes). */
   stats: { cpu: number | null; memUsed: number; memTotal: number; uptime: number };
   /** The folder of a project. */
@@ -106,6 +108,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
     dataDir,
     procs: null as unknown as ProcManager,
     signedIn: true,
+    codex: { path: 'fake-codex', version: '0.170.0', versionOk: true, minVersion: '0.165.0', signedIn: true, method: 'chatgpt' },
     stats: { cpu: 12.5, memUsed: 8e9, memTotal: 16e9, uptime: 3600 },
     projectDir: n => projectDirs[n],
     codexHome,
@@ -134,6 +137,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
           projectDetails: Object.entries(projectDirs).map(([n, path]) => ({ name: n, path, root: null })),
           busy: procs.list().filter(p => p.state === 'running').length, routerCapable: routerDir !== null,
           stats: { ...runner.stats, busy: procs.list().filter(p => p.state === 'running' && p.kind === 'task').length },
+          codex: runner.codex,
           };
         },
       });

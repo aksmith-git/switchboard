@@ -92,7 +92,10 @@ export function TaskPane({ taskId }: { taskId: string }) {
         </div>
       </div>
       <Composer draft={draftKey('task', taskId)} threadId={task?.threadId ?? ''} label="Message to this task" onSend={send} lead={controls.lead} trail={controls.trail}
-        pill={task ? <ModelPill target={{ kind: 'task', task }} /> : null}
+        // A GPT task runs on the account's default GPT model: the Claude model and effort choices do not apply.
+        pill={task ? (task.agent === 'codex'
+          ? <span className="model-pill gpt-pill" title="GPT through the Codex CLI, on the account's default model"><span className="pill-face"><span className="pill-text">GPT</span></span></span>
+          : <ModelPill target={{ kind: 'task', task }} />) : null}
         commands={slash.commands} onCommandsWanted={slash.want} onSlash={slash.run}
         placeholder={busy ? 'Queue a message for this task' : 'Message this task'} disabled={!task} />
       {slash.dialog}

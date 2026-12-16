@@ -1,3 +1,5 @@
+import type { GptStatus, MachineStatus } from '@switchboard/protocol';
+
 // The composer's chips edit the message's prefix, the same `@pc` / `@pc!` / `@pc/<project>` the coordinator parses
 // (packages/coordinator/src/router/prefix.ts), so typing the prefix and tapping a chip (or picking a project) are the
 // same thing. Pure (composer.test.ts).
@@ -93,4 +95,16 @@ export function sendsOnKey(e: KeyInfo, enterSends: boolean): boolean {
   if (e.key !== 'Enter' || e.isComposing) return false;
   if (e.ctrlKey || e.metaKey) return true;
   return enterSends && !e.shiftKey;
+}
+
+/** The AI a task started from the router composer runs on: Claude (the default) or GPT through the Codex CLI. */
+export type AiChoice = 'claude' | 'codex';
+
+/**
+ * Whether GPT can be picked for a machine (MachineStatus.gpt, from its runner's Codex check), and what to tell the
+ * user when not (or a warning when it can). A coordinator too old to say offers no GPT.
+ */
+export function gptFor(status: Pick<MachineStatus, 'name' | 'gpt'> | undefined): GptStatus {
+  if (!status) return { ready: false, problem: 'Pick a machine first.' };
+  return status.gpt ?? { ready: false, problem: 'The hub runs an older Switchboard that cannot start GPT tasks: update it first.' };
 }

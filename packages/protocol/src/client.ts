@@ -84,7 +84,16 @@ export interface MachineStatus {
   claudeDefaults?: ClaudeDefaults | null;
   /** The runner can sign Claude in and out from the app. */
   canManageAccount?: boolean;
+  /** Whether GPT tasks (the Codex CLI) can run there, and if not, why; absent from an older coordinator. */
+  gpt?: GptStatus;
 }
+
+/**
+ * GPT tasks on a machine (its runner's Codex CLI, from /health). ready: the runner can run them and Codex is there, new
+ * enough and signed in (as last checked: the runner looks again every few minutes). problem: what to do there when not
+ * ready, or a warning when ready (signed in with an API key); null when all is well.
+ */
+export interface GptStatus { ready: boolean; problem: string | null }
 
 export interface MachineStats {
   /** Percent of all cores busy (0–100), or null before the runner has two samples. */
@@ -518,6 +527,12 @@ export const TaskMessageBody = z.strictObject({ text: MessageText, attachments: 
 export const ThreadMessageBody = z.strictObject({
   text: MessageText, ifOffline: z.enum(['refuse', 'hold']).default('refuse'), project: ProjectName.optional(),
   attachments: Attachments.optional(),
+  /**
+   * For a message to a machine (`@pc …`, or with a project): which AI runs its task. Given, the message goes to the
+   * thread's latest task there on the same AI, or starts one; absent, to the latest task whatever its AI (Claude for a
+   * new one). Not for a message to the router.
+   */
+  agent: AgentSchema.optional(),
 }).refine(hasContent, NEEDS_CONTENT);
 export const ModeBody = z.strictObject({ mode: TaskModeSchema });
 /** null: Claude's default model. */

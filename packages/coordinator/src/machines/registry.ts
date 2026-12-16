@@ -4,6 +4,7 @@ import type { Bus } from '../bus.ts';
 import { ApiError } from '../errors.ts';
 import type { Notifier } from '../push.ts';
 import type { Store } from '../store/store.ts';
+import { gptStatus } from './gpt.ts';
 import { MachineLink, type LinkOptions, type LinkState } from './link.ts';
 
 export interface MachinesOptions {
@@ -108,6 +109,7 @@ export class Machines extends EventEmitter<{ online: [string]; offline: [string]
       account: h?.account ?? null,
       claudeDefaults: h?.claudeDefaults ?? null,
       canManageAccount: online && e.ready && e.link.features().includes('account'),
+      gpt: gptStatus(name, online && e.ready ? e.link.features() : null, h),
       stats: online && e.ready && h?.stats ? {
         cpu: h.stats.cpu, memUsed: h.stats.memUsed, memTotal: h.stats.memTotal, uptime: h.stats.uptime,
         slots: this.#o.slots ?? 4, busy: this.#slotsBusy(name),

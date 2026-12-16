@@ -205,7 +205,8 @@ export class TaskService {
       throw new ApiError(400, 'unknown_project', `the ${c.machine} has no project called "${c.project}"`);
     }
     const online = machines.isOnline(c.machine);
-    if (c.agent === 'codex' && online && !machines.link(c.machine).features().includes('agents')) {
+    const gpt = c.agent === 'codex';
+    if (gpt && online && !machines.link(c.machine).features().includes('agents')) {
       throw new ApiError(400, 'bad_request', `the ${c.machine} runs an older Switchboard that cannot run GPT tasks: update it there first`);
     }
     const uploads = c.uploadIds?.length ? this.#o.attachments.resolve(c.threadId, c.uploadIds) : [];
@@ -225,8 +226,9 @@ export class TaskService {
     const task = store.tx(() => {
       const t = store.insertTask({
         threadId: c.threadId, machine: c.machine, project: c.project, title, mode: c.mode,
-        model: c.model ?? thread.taskModel ?? settings.machineDefaults[c.machine]?.model ?? settings.taskModel ?? this.#o.defaultModel ?? null,
-        effort: c.effort ?? thread.taskEffort ?? settings.machineDefaults[c.machine]?.effort ?? settings.taskEffort ?? null, state: resting ? 'asleep' : online ? 'queued' : 'held',
+        // The defaults are Claude's models and efforts: a GPT task takes only what it is given (else the account's default).
+        model: gpt ? c.model ?? null : c.model ?? thread.taskModel ?? settings.machineDefaults[c.machine]?.model ?? settings.taskModel ?? this.#o.defaultModel ?? null,
+        effort: gpt ? c.effort ?? null : c.effort ?? thread.taskEffort ?? settings.machineDefaults[c.machine]?.effort ?? settings.taskEffort ?? null, state: resting ? 'asleep' : online ? 'queued' : 'held',
         detail: resting ? 'send a message to continue this session' : online ? null : `waiting for the ${c.machine} to come online`,
         source: c.source, resumeSessionId: c.resumeSessionId, fork: c.fork, pendingPrompt: prompt,
         pendingAttachments: records.length ? records : null, parentTaskId: c.parentTaskId,

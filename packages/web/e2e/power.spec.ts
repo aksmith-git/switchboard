@@ -169,7 +169,7 @@ for (const size of [PHONE, DESKTOP]) {
         page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/threads/${threadId}/messages`)),
         router.getByRole('button', { name: 'Send' }).click(),
       ]);
-      expect(JSON.parse(res.request().postData()!)).toEqual({ text: '@mac hello project', ifOffline: 'refuse', project: 'website' });
+      expect(JSON.parse(res.request().postData()!)).toEqual({ text: '@mac hello project', ifOffline: 'refuse', project: 'website', agent: 'claude' });
       const result = (await res.json()) as { target: string; task: { id: string; machine: string; project: string } };
       expect(result.target).toBe('task');
       expect([result.task.machine, result.task.project]).toEqual(['mac', 'website']);

@@ -184,7 +184,7 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   app.post('/api/threads/:id/messages', async req => {
     const threadId = idParam(req);
     const body = ThreadMessageBody.parse(req.body);
-    return c.threads.post(threadId, body.text, body.ifOffline, body.project, body.attachments ?? [], requester(req));
+    return c.threads.post(threadId, body.text, body.ifOffline, body.project, body.attachments ?? [], requester(req), body.agent);
   });
 
   // ---- uploads ----

@@ -93,7 +93,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `POST /api/threads/order` | `{ ids: string[] }` (1–500) | `ThreadInfo[]`: the threads it set. Each gets `position` 1, 2, 3… in this order (ids that are not threads are skipped); `updatedAt` is unchanged. Send the whole list you reordered (pinned, one group, or the ungrouped threads) |
 | `GET /api/threads/:id/events?after=0&limit=500` | | `{ events: ThreadEvent[], lastSeq }` |
 | `POST /api/threads/:id/tasks` | `{ agent?: "claude" \| "codex", machine, project, prompt, title?, mode?: "auto" \| "bypass", model?, effort?, ifOffline?: "refuse" \| "hold", attachments? }` | `201 TaskInfo`. Without `model` or `effort`, the defaults apply (below). `attachments`: see Attachments. `agent: "codex"` runs it with GPT through the Codex CLI on that machine (GPT tasks, below); `TaskInfo.agent` is then `"codex"` (absent for Claude). A machine whose runner is too old for it is refused with 400 |
-| `POST /api/threads/:id/messages` | `{ text, ifOffline?: "refuse" \| "hold", project?, attachments? }` | `MessageResult`: `{ target: "router" }` or `{ target: "task", task }` (below) |
+| `POST /api/threads/:id/messages` | `{ text, ifOffline?: "refuse" \| "hold", project?, attachments?, agent?: "claude" \| "codex" }` | `MessageResult`: `{ target: "router" }` or `{ target: "task", task }` (below). `agent`, only for a message to a machine (else 400): the thread's latest task there on that AI takes it, or a new task on that AI starts; without it, the latest task whatever its AI (GPT tasks, below) |
 | `POST /api/uploads?thread=<id>&name=<name>` | The file, raw, with its `content-type` | `201 UploadInfo`: `{ id, name, mime, size, kind }` (see Attachments) |
 | `GET /api/uploads/:id?download=1` | | The file (see Attachments); `HEAD` answers its headers alone |
 | `GET /api/files/:id?download=1` | | A file a task shared (see Shared files); `HEAD` answers its headers alone |
@@ -650,8 +650,18 @@ A task created with `agent: "codex"` runs on the Codex CLI of its machine, signe
 - **Auto** is Codex's sandbox: the project and the temp folders are writable, there is no network, and anything else asks
   on an approval card. "Always" on a card lasts for the rest of the task (Codex's `acceptForSession`), never longer.
   **Bypass** turns the sandbox and the questions off, as for Claude, and only when the task is in Bypass.
-- No model given: the default model of the account (Codex's `model/list`), not Codex's own config default.
+- No model given: the default model of the account (Codex's `model/list`), not Codex's own config default. The thread's,
+  machine's and Settings' default model and effort are Claude's and do not apply to a GPT task.
 - Missing, older than 0.165.0, or signed out on the machine: the task fails at start with what to run there.
-- Not yet: a picker in the app, images and files sent to Codex (it gets the saved-files note only), usage meters,
-  slash commands, and question and plan cards. The router (`start_task` with `agent: "codex"`) and tasks (their
+- **Which machines can.** `MachineStatus.gpt` is `{ ready, problem }`: `ready` when the machine is connected, its runner
+  can run GPT tasks and its Codex is there, new enough and signed in (as the runner last checked: it looks again every
+  few minutes); `problem` says what to do there when not (or warns of an API-key sign-in when ready).
+- **In the app.** In a thread's Router tab, the model pill's menu has an AI group: Claude (the default) or GPT (Codex).
+  With GPT the pill says "GPT", the Claude model and effort groups go, and a message to a machine starts (or continues)
+  a GPT task there. It is kept per thread until the page reloads. While the target machine cannot run GPT, its `problem`
+  shows under the box and Send sends nothing. A GPT task's pane shows "GPT" in place of the model and effort pill.
+- Not yet: choosing a GPT model or effort in the app (the API takes `model` and `effort`, but there is no list of the
+  account's models to pick from yet), images and files sent to Codex (it gets the saved-files note only; no inline
+  images), GPT usage meters (Codex's rate-limit windows are not read into Usage), slash commands, and question and plan
+  cards. The router (`start_task` with `agent: "codex"`) and tasks (their
   `start_task`, whose card names the AI) can start GPT tasks; a task in Auto can never start one in Bypass.
