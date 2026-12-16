@@ -44,13 +44,30 @@ const get = (port: number, path: string, headers: Record<string, string> = {}) =
   r.end();
 });
 
-function stopTree(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) return Promise.resolve();
-  const exited = new Promise<void>(r => child.once('exit', () => r()));
-  // Windows has no SIGTERM: end the whole tree (setup, the coordinator and the runner).
-  if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill('SIGTERM');
-  return exited;
+// Ends `npm start` and everything under it: setup, the coordinator and the runner. On Linux the shell npm runs the
+// script through does not pass a SIGTERM on, so signalling npm alone left the three running, holding this script's
+// pipes open: it never exited. So npm start runs in its own process group (detached) and the whole group is signalled.
+async function stopTree(child: ChildProcess): Promise<void> {
+  if (child.exitCode === null && child.signalCode === null) {
+    const exited = new Promise<void>(r => child.once('exit', () => r()));
+    const group = (signal: NodeJS.Signals): void => { try { process.kill(-child.pid!, signal); } catch { /* already gone */ } };
+    // Windows has no SIGTERM: end the whole tree.
+    if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    else group('SIGTERM');
+    const force = setTimeout(() => { if (!windows) group('SIGKILL'); }, 15_000);
+    await exited;
+    clearTimeout(force);
+  }
+  if (!windows) {
+    // Whatever in the group is still shutting down gets a few seconds, then SIGKILL.
+    for (let i = 0; i < 50; i++) {
+      try { process.kill(-child.pid!, 0); } catch { break; }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* all gone */ }
+  }
+  child.stdout?.destroy();
+  child.stderr?.destroy();
 }
 
 const hashes = (dir: string): string => readdirSync(dir).filter(f => statSync(join(dir, f)).isFile()).sort()
@@ -88,7 +105,7 @@ async function testArchive(archive: string, sums: Map<string, string>): Promise<
     check(existsSync(join(app, 'node_modules', '@switchboard', 'protocol', 'package.json')), 'setup linked the packages');
     check(existsSync(join(home, 'coordinator.json')) && existsSync(join(home, 'runner.json')), 'setup wrote the configs in the test folder');
 
-    child = spawn('npm', ['start', '--', '--dir', home], { cwd: app, shell: windows, stdio: ['ignore', 'pipe', 'pipe'] });
+    child = spawn('npm', ['start', '--', '--dir', home], { cwd: app, shell: windows, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout!.on('data', d => { out += String(d); });
     child.stderr!.on('data', d => { out += String(d); });

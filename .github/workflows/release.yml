@@ -51,6 +51,8 @@ jobs:
     name: Install and start (${{ matrix.os }})
     needs: package
     runs-on: ${{ matrix.os }}
+    # A start that never stops must not hold a runner for the default six hours.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
