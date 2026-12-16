@@ -1,12 +1,13 @@
-import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFile, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { Effort, ExitEvent, ProcInfo, ProcState, SessionEvent, SpawnResult, TitleResult } from '@switchboard/protocol';
+import type { ExitEvent, ProcInfo, ProcState, SessionEvent, SpawnResult, TitleResult } from '@switchboard/protocol';
+import type { AgentDriver, AgentRun, SpawnInput } from './agents/agent.ts';
+import { ClaudeDriver } from './agents/claude.ts';
 import type { ClaudeInstall } from './claudeLocator.ts';
-import { buildClaudeArgs, buildClaudeEnv, type RouterSpec, type TaskSpec } from './commandLine.ts';
 import { RunnerError } from './errors.ts';
 import { OutputLog } from './outputLog.ts';
 import { suggestTitle } from './titles.ts';
@@ -14,9 +15,7 @@ import { suggestTitle } from './titles.ts';
 const execFileAsync = promisify(execFile);
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 
-export type SpawnInput =
-  | { kind: 'task'; project: string; mode: 'auto' | 'bypass'; resumeSessionId?: string; fork?: boolean; model?: string; effort?: Effort; mcp?: { url: string; token: string } }
-  | { kind: 'router'; routerId: string; systemPrompt: string; mcp: { url: string; token: string }; resumeSessionId?: string; model?: string; effort?: Effort };
+export type { SpawnInput };
 
 export interface ProcManagerDeps {
   dataDir: string;
@@ -27,6 +26,8 @@ export interface ProcManagerDeps {
   platform: NodeJS.Platform;
   isClaudeProcess?: (pid: number) => Promise<boolean>;
   killTree?: (pid: number) => void;
+  /** Other agents than Claude Code (the codex driver), by name; a task asking for one that is absent is refused. */
+  drivers?: { codex?: AgentDriver };
 }
 
 export interface Attachment {
@@ -44,6 +45,7 @@ interface Proc {
   stderrTail: string;
   sessionSeen: boolean;
   tempFiles: string[];
+  run: AgentRun | null;
   exited: Promise<void>;
   resolveExited: () => void;
 }
@@ -52,7 +54,7 @@ function newProc(info: ProcInfo, child: ChildProcess | null, log: OutputLog | nu
   let resolveExited = () => {};
   const exited = new Promise<void>(r => { resolveExited = r; });
   if (info.state !== 'running') resolveExited();
-  return { info, log, child, stderrTail: '', sessionSeen: false, tempFiles, exited, resolveExited };
+  return { info, log, child, stderrTail: '', sessionSeen: false, tempFiles, run: null, exited, resolveExited };
 }
 
 export function defaultKillTree(platform: NodeJS.Platform): (pid: number) => void {
@@ -86,12 +88,14 @@ export class ProcManager extends EventEmitter<{ exit: [ExitEvent]; session: [Ses
   readonly #procs = new Map<string, Proc>();
   readonly #stateFile: string;
   readonly #logDir: string;
+  readonly #claude: ClaudeDriver;
 
   constructor(deps: ProcManagerDeps) {
     super();
     this.#deps = deps;
     this.#stateFile = join(deps.dataDir, 'runner-state.json');
     this.#logDir = join(deps.dataDir, 'logs');
+    this.#claude = new ClaudeDriver(deps.locator);
     mkdirSync(this.#logDir, { recursive: true });
   }
 
@@ -129,12 +133,11 @@ export class ProcManager extends EventEmitter<{ exit: [ExitEvent]; session: [Ses
     } else {
       if (!this.#deps.routerDir) throw new RunnerError('router_not_enabled', 'this runner does not host router sessions');
       cwd = join(this.#deps.routerDir, input.routerId);
+      mkdirSync(cwd, { recursive: true });
     }
-    const claude = await this.#deps.locator.get();
-    if (!claude) throw new RunnerError('claude_not_found', 'no Claude Code install found on this machine');
+    const driver = this.#driver(input);
 
     const procId = randomUUID();
-    const sessionId = input.resumeSessionId && !forking ? input.resumeSessionId : randomUUID();
     const tempFiles: string[] = [];
     const tmpFile = (name: string) => {
       const tmp = join(this.#deps.dataDir, 'tmp');
@@ -143,63 +146,58 @@ export class ProcManager extends EventEmitter<{ exit: [ExitEvent]; session: [Ses
       tempFiles.push(file);
       return file;
     };
-    // The Switchboard MCP server, with the process's own token (the file is only readable by this user).
-    const writeMcpConfig = (mcp: { url: string; token: string }) => {
-      const file = tmpFile('mcp.json');
-      writeFileSync(file, JSON.stringify({
-        mcpServers: { switchboard: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } } },
-      }), { mode: 0o600 });
-      return file;
-    };
-    let spec: TaskSpec | RouterSpec;
-    if (input.kind === 'task') {
-      spec = { kind: 'task', mode: input.mode, sessionId, resumeSessionId: input.resumeSessionId, fork: input.fork, model: input.model, effort: input.effort };
-      if (input.mcp) spec.mcpConfigFile = writeMcpConfig(input.mcp);
-    } else {
-      mkdirSync(cwd, { recursive: true });
-      const mcpConfigFile = writeMcpConfig(input.mcp);
-      const systemPromptFile = tmpFile('prompt.md');
-      writeFileSync(systemPromptFile, input.systemPrompt, { mode: 0o600 });
-      spec = { kind: 'router', sessionId, resumeSessionId: input.resumeSessionId, model: input.model, effort: input.effort, mcpConfigFile, systemPromptFile };
+    let run: AgentRun;
+    try {
+      run = await driver.start({ input, cwd, procId, env: this.#deps.env, platform: this.#deps.platform, tmpFile });
+    } catch (e) {
+      for (const f of tempFiles) rmSync(f, { force: true });
+      throw e;
     }
-
+    const { child } = run;
     const info: ProcInfo = {
       procId, kind: input.kind,
       project: input.kind === 'task' ? input.project : null,
       routerId: input.kind === 'router' ? input.routerId : null,
       mode: input.kind === 'router' ? 'dontAsk' : input.mode,
-      sessionId, pid: null, startedAt: new Date().toISOString(), endedAt: null, state: 'running', exitCode: null, lastSeq: 0,
+      sessionId: input.resumeSessionId && !forking ? input.resumeSessionId : '',
+      pid: child.pid ?? null, startedAt: new Date().toISOString(), endedAt: null, state: 'running', exitCode: null, lastSeq: 0,
     };
-    const child = spawn(claude.path, [...(claude.prefixArgs ?? []), ...buildClaudeArgs(spec)], {
-      cwd, env: buildClaudeEnv(this.#deps.env), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
-      detached: this.#deps.platform !== 'win32',
-    });
-    info.pid = child.pid ?? null;
     const proc = newProc(info, child, new OutputLog(this.#logFile(procId)), tempFiles);
+    proc.run = run;
     this.#procs.set(procId, proc);
+    run.onLog(line => this.#onLine(proc, line));
     this.#wire(proc, child);
     this.#saveState();
     this.emit('busy', this.#running());
+    let sessionId: string;
+    try {
+      sessionId = await run.ready;
+    } catch (e) {
+      // The CLI started but would not take the session (signed out, too old, an unknown thread): it is ended here.
+      if (proc.info.state === 'running' && proc.info.pid !== null) this.#killTree(proc.info.pid);
+      await Promise.race([proc.exited, new Promise(r => setTimeout(r, 5000).unref())]);
+      throw e;
+    }
+    if (!proc.sessionSeen && proc.info.sessionId !== sessionId) {
+      proc.info.sessionId = sessionId;
+      this.#saveState();
+    }
     return { procId, sessionId };
   }
 
-  /** Writes one stream-json line to Claude's stdin. Only user messages and control messages are allowed. */
+  /** Writes one line from the coordinator to the process; its driver decides which lines are allowed. */
   send(procId: string, line: string): void {
     const proc = this.#get(procId);
-    if (proc.info.state !== 'running' || !proc.child) throw new RunnerError('proc_exited', 'the process has ended');
-    let type: unknown;
-    try { type = (JSON.parse(line) as { type?: unknown }).type; } catch { throw new RunnerError('bad_line', 'line is not a JSON object'); }
-    if (type !== 'user' && type !== 'control_request' && type !== 'control_response') {
-      throw new RunnerError('bad_line', `line type ${String(type)} is not allowed`);
-    }
-    proc.child.stdin!.write(line.replace(/[\r\n]/g, '') + '\n');
+    if (proc.info.state !== 'running' || !proc.child || !proc.run) throw new RunnerError('proc_exited', 'the process has ended');
+    proc.run.toChild(line);
   }
 
   /** Ends a process: closes stdin (Claude exits when no turn is running), then kills it after graceMs. */
   async kill(procId: string, graceMs = 10_000): Promise<void> {
     const proc = this.#get(procId);
     if (proc.info.state !== 'running' || !proc.child) return;
-    proc.child.stdin!.end();
+    if (proc.run) proc.run.end();
+    else proc.child.stdin!.end();
     const force = setTimeout(() => {
       if (proc.info.state === 'running' && proc.info.pid !== null) this.#killTree(proc.info.pid);
     }, graceMs);
@@ -249,13 +247,13 @@ export class ProcManager extends EventEmitter<{ exit: [ExitEvent]; session: [Ses
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).replace(/\r$/, '');
         buf = buf.slice(i + 1);
-        if (line.length > 0) this.#onLine(proc, line);
+        if (line.length > 0) this.#fromChild(proc, line);
       }
     });
     child.stdout!.on('end', () => {
       const rest = buf.trim();
       buf = '';
-      if (rest) this.#onLine(proc, rest);
+      if (rest) this.#fromChild(proc, rest);
     });
     child.stderr!.setEncoding('utf8');
     child.stderr!.on('data', (chunk: string) => { proc.stderrTail = (proc.stderrTail + chunk).slice(-4000); });
@@ -265,6 +263,21 @@ export class ProcManager extends EventEmitter<{ exit: [ExitEvent]; session: [Ses
       if (child.pid === undefined) this.#finish(proc, null, null);
     });
     child.on('close', (code, signal) => this.#finish(proc, code, signal));
+  }
+
+  #fromChild(proc: Proc, line: string): void {
+    if (!proc.run) { this.#onLine(proc, line); return; }
+    let out: string[];
+    try { out = proc.run.fromChild(line); } catch { out = []; }
+    for (const l of out) this.#onLine(proc, l);
+  }
+
+  #driver(input: SpawnInput): AgentDriver {
+    const agent = input.kind === 'task' ? (input.agent ?? 'claude') : 'claude';
+    if (agent === 'claude') return this.#claude;
+    const d = this.#deps.drivers?.[agent];
+    if (!d) throw new RunnerError('bad_request', `this runner cannot run ${agent} tasks`);
+    return d;
   }
 
   #onLine(proc: Proc, line: string): void {
@@ -290,6 +303,7 @@ export class ProcManager extends EventEmitter<{ exit: [ExitEvent]; session: [Ses
     proc.info.exitCode = code;
     proc.info.endedAt = new Date().toISOString();
     proc.child = null;
+    proc.run = null;
     for (const f of proc.tempFiles) rmSync(f, { force: true });
     this.#saveState();
     proc.resolveExited();
