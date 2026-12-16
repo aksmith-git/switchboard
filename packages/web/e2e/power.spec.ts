@@ -522,3 +522,43 @@ test.describe('desktop', () => {
     await expect.poll(async () => (await getJson<{ thread: { archivedAt: string | null } }>(page, `/api/threads/${threadId}`)).thread.archivedAt).not.toBeNull();
   });
 });
+
+test.describe('the project picker in a short window', () => {
+  test.use({ viewport: { width: 1000, height: 260 } });
+
+  test('shows only whole rows, and a hover never scrolls the list; the arrow keys do', async ({ page }) => {
+    const threadId = await newThread(page, 'Picker short');
+    await page.goto(`/thread/${threadId}/router`);
+    await machinesOnline(page);
+    await page.locator('section.pane-router').getByRole('button', { name: '@mac' }).click();
+    const picker = page.getByRole('dialog', { name: 'Project on the mac' });
+    const list = picker.getByRole('listbox');
+    const options = picker.getByRole('option');
+    await expect(options).toHaveCount(3);
+    // It overflows here, and the list ends at a row's bottom: no row is cut off.
+    const fit = await list.evaluate(el => {
+      const top = el.getBoundingClientRect().top;
+      const bottoms = [...el.querySelectorAll('[role="option"]')].map(r => r.getBoundingClientRect().bottom - top);
+      return { overflows: el.scrollHeight > el.clientHeight, height: el.getBoundingClientRect().height, bottoms };
+    });
+    expect(fit.overflows).toBe(true);
+    expect(fit.bottoms.some(b => Math.abs(b - fit.height) < 1)).toBe(true);
+
+    // Scrolled to the end, so the second row is half shown at the top: hovering it highlights it and leaves the list
+    // where it is (it used to scroll it into view, moving the list under the pointer).
+    const end = await list.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; });
+    const half = await options.nth(1).evaluate((r, l) => l!.getBoundingClientRect().top - r.getBoundingClientRect().top, await list.elementHandle());
+    expect(half).toBeGreaterThan(0);
+    const second = (await options.nth(1).boundingBox())!;
+    await page.mouse.move(second.x + 40, second.y + second.height - 4);
+    await page.mouse.move(second.x + 60, second.y + second.height - 3);
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.waitForTimeout(100);
+    expect(await list.evaluate(el => el.scrollTop)).toBe(end);
+
+    // The keyboard does scroll its row into view.
+    await page.keyboard.press('ArrowUp');
+    await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(0);
+  });
+});
