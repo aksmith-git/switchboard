@@ -55,6 +55,8 @@ export type TaskMcpUrl = (machine: string) => string | null;
 
 export interface CreateTask {
   threadId: string;
+  /** Absent: Claude Code. 'codex': GPT through the Codex CLI (a runner with the 'agents' feature). */
+  agent?: 'claude' | 'codex';
   machine: string;
   project: string;
   /** Absent: the task waits as asleep and the first message starts it (continuing a session without a prompt). */
@@ -203,6 +205,9 @@ export class TaskService {
       throw new ApiError(400, 'unknown_project', `the ${c.machine} has no project called "${c.project}"`);
     }
     const online = machines.isOnline(c.machine);
+    if (c.agent === 'codex' && online && !machines.link(c.machine).features().includes('agents')) {
+      throw new ApiError(400, 'bad_request', `the ${c.machine} runs an older Switchboard that cannot run GPT tasks: update it there first`);
+    }
     const uploads = c.uploadIds?.length ? this.#o.attachments.resolve(c.threadId, c.uploadIds) : [];
     // Files without a prompt still make a message, so the task starts with them.
     const prompt = c.prompt ?? (uploads.length ? '' : undefined);
@@ -226,6 +231,7 @@ export class TaskService {
         source: c.source, resumeSessionId: c.resumeSessionId, fork: c.fork, pendingPrompt: prompt,
         pendingAttachments: records.length ? records : null, parentTaskId: c.parentTaskId,
         importedFrom: c.imported?.from ?? null, importContext: c.imported?.context ?? null,
+        ...(c.agent === 'codex' ? { agent: 'codex' as const } : {}),
         heldUntil: resting || online ? undefined : new Date(this.#now() + this.#o.heldTaskMs).toISOString(),
       });
       if (c.imported) {
@@ -624,6 +630,9 @@ export class TaskService {
     const fork = task.sessionId === null && task.fork;
     // Each process gets its own token for the task MCP server (only its hash is kept); a runner without the task-mcp
     // feature would refuse the field, so it gets none and the task runs without the rename tools.
+    if (task.agent === 'codex' && !link.features().includes('agents')) {
+      throw new Error(`the ${task.machine} runs an older Switchboard that cannot run GPT tasks: update it there first`);
+    }
     const mcpUrl = link.features().includes('task-mcp') ? (this.mcpUrl?.(task.machine) ?? null) : null;
     const token = mcpUrl ? randomBytes(32).toString('hex') : null;
     this.#o.store.updateTask(taskId, { tokenHash: token ? hashToken(token) : null });
@@ -631,6 +640,7 @@ export class TaskService {
       op: 'spawn', kind: 'task', project: task.project, mode: task.mode,
       ...(resumeSessionId ? { resumeSessionId } : {}), ...(fork ? { fork: true } : {}), ...(task.model ? { model: task.model } : {}),
       ...(task.effort ? { effort: task.effort } : {}), ...(mcpUrl && token ? { mcp: { url: mcpUrl, token } } : {}),
+      ...(task.agent === 'codex' ? { agent: 'codex' as const } : {}),
     });
     if (!this.#o.store.getTask(taskId)) {
       // Its thread was deleted while the runner started Claude: nothing follows this process, so it is ended now.
@@ -673,7 +683,7 @@ export class TaskService {
     try {
       const task = this.#o.store.getTask(taskId);
       if (!task || task.state !== 'starting') return;
-      const detail = `Claude did not start: ${e instanceof Error ? e.message : String(e)}`;
+      const detail = `${task.agent === 'codex' ? 'GPT (Codex)' : 'Claude'} did not start: ${e instanceof Error ? e.message : String(e)}`;
       const ch = this.#channels.get(taskId);
       if (ch && !ch.exited) {
         this.#ending.set(taskId, { why: 'fail', detail });

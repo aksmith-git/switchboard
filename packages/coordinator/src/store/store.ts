@@ -49,6 +49,8 @@ export interface TaskRow {
   importedFrom: ImportedFrom | null;
   /** Text Claude gets before the next message it is sent, once (a Codex session's history), or null. */
   importContext: string | null;
+  /** Which CLI runs it: claude, or codex (GPT). */
+  agent: 'claude' | 'codex';
   lastActivity: string;
   createdAt: string;
   updatedAt: string;
@@ -56,7 +58,7 @@ export interface TaskRow {
 
 export type NewTask =
   Pick<TaskRow, 'threadId' | 'machine' | 'project' | 'title' | 'mode' | 'model' | 'state' | 'source'>
-  & Partial<Pick<TaskRow, 'effort' | 'resumeSessionId' | 'fork' | 'pendingPrompt' | 'pendingAttachments' | 'parentTaskId' | 'heldUntil' | 'detail' | 'importedFrom' | 'importContext'>>;
+  & Partial<Pick<TaskRow, 'effort' | 'resumeSessionId' | 'fork' | 'pendingPrompt' | 'pendingAttachments' | 'parentTaskId' | 'heldUntil' | 'detail' | 'importedFrom' | 'importContext' | 'agent'>>;
 
 /**
  * The thread fields the user changes (undefined: unchanged; null clears group, archivedAt and the defaults), and
@@ -160,7 +162,7 @@ function toDb(v: unknown): SQLInputValue {
 const TASK_COLUMNS = new Set([
   'machine', 'project', 'title', 'mode', 'model', 'effort', 'state', 'detail', 'sessionId', 'procId', 'procMode', 'procLastSeq',
   'procCost', 'resumeSessionId', 'fork', 'pendingPrompt', 'pendingAttachments', 'pausedUntil', 'heldUntil', 'lastAction', 'costUsd', 'source',
-  'parentTaskId', 'commandsVersion', 'tokenHash', 'lastActivity', 'updatedAt', 'importedFrom', 'importContext',
+  'parentTaskId', 'commandsVersion', 'tokenHash', 'lastActivity', 'updatedAt', 'importedFrom', 'importContext', 'agent',
 ]);
 /** The task columns kept as JSON. */
 const TASK_JSON = ['pendingAttachments', 'importedFrom'];
@@ -527,7 +529,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       procLastSeq: 0, procCost: 0, resumeSessionId: t.resumeSessionId ?? null, fork: t.fork ?? false,
       pendingPrompt: t.pendingPrompt ?? null, pendingAttachments: t.pendingAttachments ?? null, pausedUntil: null, heldUntil: t.heldUntil ?? null, lastAction: null,
       costUsd: 0, source: t.source, parentTaskId: t.parentTaskId ?? null, commandsVersion: 0, tokenHash: null, lastActivity: at, createdAt: at, updatedAt: at,
-      importedFrom: t.importedFrom ?? null, importContext: t.importContext ?? null,
+      importedFrom: t.importedFrom ?? null, importContext: t.importContext ?? null, agent: t.agent ?? 'claude',
     };
     const keys = Object.keys(row) as Array<keyof TaskRow>;
     this.db.prepare(`insert into tasks (${keys.map(snake).join(', ')}) values (${keys.map(() => '?').join(', ')})`)
@@ -579,6 +581,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       parentTaskId: row.parentTaskId, createdAt: row.createdAt, updatedAt: row.updatedAt,
       lastSeq: this.lastSeq(taskStream(row.id)), commandsVersion: row.commandsVersion,
       ...(row.importedFrom ? { importedFrom: row.importedFrom } : {}),
+      ...(row.agent === 'codex' ? { agent: 'codex' as const } : {}),
     };
   }
 

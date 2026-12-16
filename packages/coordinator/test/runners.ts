@@ -10,6 +10,10 @@ import { createRunnerServer, type RunnerServer } from '../../runner/src/server.t
 import { createSessionStore, encodeProjectDir } from '../../runner/src/sessions.ts';
 import { AccountService } from '../../runner/src/account.ts';
 import { FAKE_CLAUDE, fakeLocator } from '../../runner/test/fake.ts';
+import { CodexDriver } from '../../runner/src/agents/codex.ts';
+
+/** The stand-in Codex CLI (GPT tasks). */
+export const FAKE_CODEX = join(import.meta.dirname, '../../../testing/fake-codex.cjs');
 
 export { userLine, waitUntil } from '../../runner/test/fake.ts';
 
@@ -112,11 +116,12 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
         dataDir, locator: fakeLocator(), resolveProject: n => resolveProject(projectDirs, n), routerDir,
         env: process.env, platform: process.platform, isClaudeProcess: async () => false,
         killTree: pid => { try { process.kill(pid); } catch { /* already gone */ } },
+        drivers: { codex: new CodexDriver({ get: async () => ({ path: process.execPath, version: '0.170.0', prefixArgs: [FAKE_CODEX] }) }) },
       });
       await procs.recover();
       runner.procs = procs;
       const s = createRunnerServer({
-        machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features, account: accountService, openUrl: opts.openUrl,
+        machine: opts.machineName ?? name, token: RUNNER_TOKEN, runnerVersion: '0.0.0-test', procs, features: opts.features, account: accountService, openUrl: opts.openUrl, agents: true,
         callers: { isAllowed: async () => true },
         resolveProject: n => resolveProject(projectDirs, n),
         shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: tmpDir, extraRoots: [downloadsDir] }),

@@ -42,6 +42,8 @@ export const SpawnTaskRequest = z.strictObject({
   effort: EffortSchema.optional(),
   /** The task's own Switchboard MCP server (rename_task, rename_thread); only to a runner with the task-mcp feature. */
   mcp: McpAccess.optional(),
+  /** Which CLI runs the task: absent is Claude Code; 'codex' (GPT) only to a runner whose hello lists the 'agents' feature. */
+  agent: z.enum(['claude', 'codex']).optional(),
 });
 
 export const SpawnRouterRequest = z.strictObject({
@@ -268,4 +270,19 @@ export interface HealthInfo {
   busy: number;
   routerCapable: boolean;
   stats: RunnerStats;
+  /** The Codex CLI on this machine, for GPT tasks (a runner with the 'agents' feature); absent from older runners. */
+  codex?: CodexHealth;
+}
+
+/**
+ * The Codex CLI a machine has: null path when none was found. versionOk: at least the version Switchboard was probed
+ * with. signedIn: `codex login status` by its exit code (null: could not tell); method: ChatGPT (the plan) or an API key.
+ */
+export interface CodexHealth {
+  path: string | null;
+  version: string | null;
+  versionOk: boolean;
+  minVersion: string;
+  signedIn: boolean | null;
+  method: 'chatgpt' | 'apikey' | null;
 }

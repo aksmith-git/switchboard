@@ -22,6 +22,8 @@ const RunnerConfigSchema = z.strictObject({
   })).default([]).refine(roots => new Set(roots.map(r => r.tag)).size === roots.length, 'each project root needs its own tag'),
   routerDir: z.string().min(1).nullable().default(null),
   claudePath: z.string().min(1).nullable().default(null),
+  /** The Codex CLI for GPT tasks; null: search for it (codexLocator.ts). */
+  codexPath: z.string().min(1).nullable().default(null),
   tailscalePath: z.string().min(1).nullable().default(null),
   dataDir: z.string().min(1).nullable().default(null),
   /** macOS: the Keychain generic password holding a `claude setup-token` token for unattended Claude (claudeToken.ts). */

@@ -30,6 +30,8 @@ export interface RunnerServerDeps {
   account?: AccountService;
   /** Opens an address in this machine's default browser (the openUrl op, urlOpener); absent: the runner does not list the open-url feature. */
   openUrl?: (url: string) => Promise<unknown>;
+  /** The runner can start GPT tasks (the codex driver): it lists the 'agents' feature, so spawns may carry agent. */
+  agents?: boolean;
 }
 
 export interface RunnerServer {
@@ -39,7 +41,7 @@ export interface RunnerServer {
 
 /** GET /health, PUT /uploads and WebSocket /v1, all behind the bearer token and the Tailscale caller check. */
 export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
-  const features = deps.features ?? ['uploads', 'title', 'task-mcp', 'import-sessions', ...(deps.shares ? ['share-files'] : []), ...(deps.account ? ['account'] : []), ...(deps.openUrl ? ['open-url'] : [])];
+  const features = deps.features ?? ['uploads', 'title', 'task-mcp', 'import-sessions', ...(deps.shares ? ['share-files'] : []), ...(deps.account ? ['account'] : []), ...(deps.openUrl ? ['open-url'] : []), ...(deps.agents ? ['agents'] : [])];
   // Room for a message's inline attachments (base64 in a send's line): see LINK_MAX_PAYLOAD in the protocol.
   const wss = new WebSocketServer({ noServer: true, maxPayload: LINK_MAX_PAYLOAD });
 

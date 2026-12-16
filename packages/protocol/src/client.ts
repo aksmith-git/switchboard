@@ -51,6 +51,8 @@ export interface StartTaskRequest {
   title?: string;
   model?: string;
   effort?: Effort;
+  /** Absent: Claude; 'codex': GPT through the Codex CLI. The card says which. */
+  agent?: 'claude' | 'codex';
   /** The asking task: its title, machine, project and mode. */
   parent: { id: string; title: string; machine: string; project: string; mode: TaskMode };
   /** How deep the new task would be (1: started by a task the user or the router started). */
@@ -168,6 +170,8 @@ export interface TaskInfo {
   costUsd: number;
   source: Source;
   parentTaskId: string | null;
+  /** 'codex' when GPT runs the task through the Codex CLI; absent for Claude Code. */
+  agent?: 'codex';
   /**
    * The session the task was imported from (the Import screen), absent when it was not. A Claude session continues as
    * a fork; a Codex one became a new Claude session given its history (Switchboard cannot run Codex itself yet).
@@ -488,7 +492,13 @@ export interface BulkThreadsResult {
   skipped: Array<{ id: string; reason: BulkSkipReason }>;
 }
 
+/** Which CLI runs a task: Claude Code, or the Codex CLI for GPT. */
+export const AgentSchema = z.enum(['claude', 'codex']);
+export type Agent = z.infer<typeof AgentSchema>;
+
 export const CreateTaskBody = z.strictObject({
+  /** Absent: Claude. 'codex' runs it with GPT through the Codex CLI on that machine. */
+  agent: AgentSchema.optional(),
   machine: MachineName,
   project: ProjectName,
   prompt: MessageText,

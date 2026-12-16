@@ -7,7 +7,9 @@ import { openDb, SCHEMA_VERSION } from '../src/store/db.ts';
 import { Store, taskStream, threadStream, type RouterRow } from '../src/store/store.ts';
 
 /** Undoes migration 12 (who made a thread), back to the imported sessions schema. */
-const TO_V11 = 'alter table threads drop column started_by;';
+/** Undoes migration 13 (the agent that runs a task). */
+const TO_V12 = 'alter table tasks drop column agent;';
+const TO_V11 = `${TO_V12} alter table threads drop column started_by;`;
 /** Undoes migration 11 (imported sessions), back to the shared files schema. */
 const TO_V10 = `${TO_V11} alter table tasks drop column imported_from; alter table tasks drop column import_context;`;
 /** Undoes migration 7 (the task MCP token), back to the plan 9 schema. */
@@ -188,7 +190,7 @@ describe('Store', () => {
     old.db.exec(`${TO_V4} pragma user_version = 4`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(12);
+    expect(SCHEMA_VERSION).toBe(13);
     expect((upgraded.db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(SCHEMA_VERSION);
     expect(upgraded.taskInfo(upgraded.getTask(task.id)!)).toMatchObject({ id: task.id, commandsVersion: 0 });
     expect([upgraded.taskCommands(task.id), upgraded.projectCommands('pc', 'demo')]).toEqual([null, null]);
@@ -300,6 +302,18 @@ describe('uploads', () => {
     expect(upgraded.getSharedFile('sf_x')).toEqual(row);
   });
 
+  it('upgrades a version 12 database: every task is a Claude task', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'sb-db-')), 'c.db');
+    const old = new Store(openDb(file));
+    const task = addTask(old, old.createThread('A').id);
+    old.db.exec(`${TO_V12} pragma user_version = 12`);
+    old.db.close();
+    const upgraded = new Store(openDb(file));
+    expect(upgraded.getTask(task.id)!.agent).toBe('claude');
+    expect('agent' in upgraded.taskInfo(upgraded.getTask(task.id)!)).toBe(false);
+    upgraded.db.close();
+  });
+
   it('upgrades a plan 9 database: tasks with no MCP token, found by the hash of a new one', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'sb-db-')), 'c.db');
     const old = new Store(openDb(file));
@@ -333,7 +347,7 @@ describe('uploads', () => {
     old.db.exec(`${TO_V8} pragma user_version = 7`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(12);
+    expect(SCHEMA_VERSION).toBe(13);
     expect([upgraded.getTask(task.id)!.source, upgraded.getTask(byRouter.id)!.source]).toEqual(['user', 'router']);
     expect(upgraded.db.prepare('select source from audit order by id').all()).toEqual([{ source: 'user' }, { source: 'router' }]);
     const events = upgraded.readEvents<TaskEventBody>(taskStream(task.id), 0, 10).map(e => e.body);

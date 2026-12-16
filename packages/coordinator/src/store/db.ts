@@ -221,6 +221,10 @@ const MIGRATIONS: string[] = [
   `
   alter table threads add column started_by text;
   `,
+  // Which CLI runs a task: claude (every task before), or codex (GPT through the Codex CLI).
+  `
+  alter table tasks add column agent text not null default 'claude';
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

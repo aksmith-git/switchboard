@@ -92,7 +92,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `POST /api/thread-groups/order` | `{ names: string[] }` (1–500) | `GroupInfo[]`. The named groups go first in this order (names that are not groups are skipped); the others follow in their order. Live `groups` |
 | `POST /api/threads/order` | `{ ids: string[] }` (1–500) | `ThreadInfo[]`: the threads it set. Each gets `position` 1, 2, 3… in this order (ids that are not threads are skipped); `updatedAt` is unchanged. Send the whole list you reordered (pinned, one group, or the ungrouped threads) |
 | `GET /api/threads/:id/events?after=0&limit=500` | | `{ events: ThreadEvent[], lastSeq }` |
-| `POST /api/threads/:id/tasks` | `{ machine, project, prompt, title?, mode?: "auto" \| "bypass", model?, effort?, ifOffline?: "refuse" \| "hold", attachments? }` | `201 TaskInfo`. Without `model` or `effort`, the defaults apply (below). `attachments`: see Attachments |
+| `POST /api/threads/:id/tasks` | `{ agent?: "claude" \| "codex", machine, project, prompt, title?, mode?: "auto" \| "bypass", model?, effort?, ifOffline?: "refuse" \| "hold", attachments? }` | `201 TaskInfo`. Without `model` or `effort`, the defaults apply (below). `attachments`: see Attachments. `agent: "codex"` runs it with GPT through the Codex CLI on that machine (GPT tasks, below); `TaskInfo.agent` is then `"codex"` (absent for Claude). A machine whose runner is too old for it is refused with 400 |
 | `POST /api/threads/:id/messages` | `{ text, ifOffline?: "refuse" \| "hold", project?, attachments? }` | `MessageResult`: `{ target: "router" }` or `{ target: "task", task }` (below) |
 | `POST /api/uploads?thread=<id>&name=<name>` | The file, raw, with its `content-type` | `201 UploadInfo`: `{ id, name, mime, size, kind }` (see Attachments) |
 | `GET /api/uploads/:id?download=1` | | The file (see Attachments); `HEAD` answers its headers alone |
@@ -641,3 +641,16 @@ server pings every 30 s and drops a client that does not answer.
 
 **Catching up:** keep the last `seq` seen per open thread and task. After connecting (and after every reconnect),
 fetch `GET …/events?after=<seq>` for each, then apply live messages, skipping any `seq` already applied.
+
+## GPT tasks
+
+A task created with `agent: "codex"` runs on the Codex CLI of its machine, signed in with the user's ChatGPT plan
+(docs/notes/codex-cli.md). It is followed, stopped, resumed and approved like any task. Differences:
+
+- **Auto** is Codex's sandbox: the project and the temp folders are writable, there is no network, and anything else asks
+  on an approval card. "Always" on a card lasts for the rest of the task (Codex's `acceptForSession`), never longer.
+  **Bypass** turns the sandbox and the questions off, as for Claude, and only when the task is in Bypass.
+- No model given: the default model of the account (Codex's `model/list`), not Codex's own config default.
+- Missing, older than 0.165.0, or signed out on the machine: the task fails at start with what to run there.
+- Not yet: a picker in the app, images and files sent to Codex (it gets the saved-files note only), usage meters,
+  slash commands, question and plan cards, and an `agent` for the router's and tasks' `start_task`.

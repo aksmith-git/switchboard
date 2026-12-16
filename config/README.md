@@ -39,7 +39,7 @@ Keep the real files private (`chmod 600`). They hold the runner tokens and the V
 | `projects` | Named project folders: `"name": "folder"`. Claude only ever starts in a listed project. |
 | `projectRoots` | Folders whose subfolders are all projects, each with a short `tag`. Keep them narrow. |
 | `routerDir` | Hub only: where router sessions run (`~/.switchboard/routers`). |
-| `claudePath`, `tailscalePath` | Where Claude Code and the Tailscale CLI are. Left out, they are found automatically. |
+| `claudePath`, `codexPath`, `tailscalePath` | Where Claude Code, the Codex CLI (GPT tasks) and the Tailscale CLI are. Left out, they are found automatically. |
 | `claudeTokenKeychainItem` | macOS only: a login-Keychain item holding a `claude setup-token` token, for when the runner starts before you sign in. |
 | `logFile` | Also write the runner's log to this file. Windows starts the runner with no console. |
 | `shareRoots` | Folders besides a task's project, the temp folder and the always-allowed share folder (`<dataDir>/share`, `~/.switchboard/share`, created at start) that a task may share files from with the `share_file` tool, each share asked of you first. Default (`null`): your Downloads folder; `[]`: none. |
