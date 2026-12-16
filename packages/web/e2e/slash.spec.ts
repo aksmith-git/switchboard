@@ -3,8 +3,8 @@ import { directTask, machinesOnline, newThread, taskState, expandInTree } from '
 
 // Plan 8, S2 to S4: the slash command menu in both composers, Switchboard's own commands, and Claude's commands sent as
 // typed. The list comes from the coordinator (GET /api/tasks/:id/commands), which has it from the fake Claude's init and
-// commands_changed: superpowers:brainstorming, review-pr <pr-number>, compact, context, usage and config (interactive
-// only, so hidden). The fake Claude answers /context (markdown), /cost and /compact (with the coordinator's
+// commands_changed: superpowers:brainstorming, review-pr <pr-number>, compact, context, usage, config, and color,
+// __remote-workflow and agents (hidden). The fake Claude answers /context (markdown), /cost, /usage and /compact (with the coordinator's
 // "Compacting…" and "Compacted" notices); anything else it echoes.
 
 const PHONE = { name: 'phone', width: 375, height: 812, touch: true } as const;
@@ -60,9 +60,9 @@ for (const size of [PHONE, DESKTOP]) {
       await expect(menu(page).locator('.qp-group-label')).toHaveText(['Switchboard', 'Claude', 'Skills and commands']);
       const names = await optionNames(page);
       expect(names.slice(0, 8)).toEqual(['model', 'effort', 'mode', 'stop', 'new', 'rename', 'archive', 'help']);
-      expect(names.slice(8)).toEqual(['compact', 'context', 'usage', 'review-pr', 'superpowers:brainstorming']);
-      // Interactive-only built-ins are hidden.
-      expect(names).not.toContain('config');
+      expect(names.slice(8)).toEqual(['compact', 'config', 'context', 'usage', 'review-pr', 'superpowers:brainstorming']);
+      // Terminal-only, internal and removed built-ins are hidden.
+      for (const hidden of ['color', '__remote-workflow', 'agents']) expect(names).not.toContain(hidden);
       // The box is the menu's combobox while it is open, the first row highlighted.
       await expect(input).toHaveAttribute('role', 'combobox');
       await expect(input).toHaveAttribute('aria-expanded', 'true');
@@ -207,7 +207,7 @@ for (const size of [PHONE, DESKTOP]) {
       const names = await optionNames(page);
       expect(names.slice(0, 5)).toEqual(['model', 'effort', 'new', 'rename', 'archive']);
       expect(names.slice(5, 7).sort()).toEqual(['mac', 'pc']);
-      expect(names.slice(7)).toEqual(['help', 'compact', 'context', 'cost']);
+      expect(names.slice(7)).toEqual(['help', 'compact', 'context', 'usage']);
       await expect(menu(page).locator('.qp-group-label')).toHaveText(['Switchboard', 'Claude']);
 
       const title = `Renamed by slash ${size.name} ${Date.now()}`;
@@ -273,6 +273,6 @@ test.describe('desktop only', () => {
     await expect(menu(page).locator('.qp-group-label')).toHaveText(['Switchboard', 'Claude', 'Skills and commands']);
     const names = await optionNames(page);
     for (const want of ['compact', 'context', 'review-pr', 'superpowers:brainstorming']) expect(names).toContain(want);
-    expect(names).not.toContain('config');
+    for (const hidden of ['color', '__remote-workflow']) expect(names).not.toContain(hidden);
   });
 });

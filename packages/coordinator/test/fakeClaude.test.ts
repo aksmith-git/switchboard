@@ -127,7 +127,7 @@ describe('fake claude slash commands', () => {
 
   it('lists slash_commands in every init, and the full commands once per process, after the first init', async () => {
     const [first, second] = await turns(['hello', 'again']);
-    const names = ['superpowers:brainstorming', 'review-pr', 'compact', 'context', 'usage', 'config'];
+    const names = ['superpowers:brainstorming', 'review-pr', 'compact', 'context', 'usage', 'config', 'color', '__remote-workflow', 'agents'];
     expect(kinds(first).slice(0, 2)).toEqual(['system/init', 'system/commands_changed']);
     expect(first[0].slash_commands).toEqual(names);
     const commands = first[1].commands as Array<Record<string, unknown>>;

@@ -10,7 +10,14 @@ const cmd = (name: string, description = '', argumentHint = ''): SlashCommand =>
 const claude = [
   cmd('superpowers:brainstorming', 'Explore intent and design before building'),
   cmd('compact', 'Clear the conversation history but keep a summary in context', '[instructions]'),
-  cmd('config', 'Open the config panel'),
+  cmd('config', 'Set a setting by key'),
+  cmd('color', 'Set the prompt bar color for this session'),
+  cmd('__remote-workflow', 'Run the workflow script'),
+  cmd('workflow-launch-exec', 'Execute a server-launched workflow handoff'),
+  cmd('agents', '(removed) Ask Claude to create/manage subagents'),
+  cmd('extra-usage', 'Renamed to /usage-credits'),
+  cmd('simplify', 'Review the changed code'),
+  cmd('reverse-engineer-anything', 'A skill of the user\'s own'),
   cmd('context', 'Show how the context window is used'),
   cmd('model', 'Set the AI model'),
   cmd('write-changelog', 'Draft the changelog for a release'),
@@ -27,8 +34,8 @@ describe('slashItems', () => {
   it("task tab: Switchboard's, then Claude's built-ins, then skills and commands, each by name; interactive ones hidden", () => {
     const items = slashItems('task', claude);
     expect(names(items.filter(i => i.group === 'switchboard'))).toEqual(['model', 'effort', 'mode', 'stop', 'new', 'rename', 'archive', 'help']);
-    expect(names(items.filter(i => i.group === 'claude'))).toEqual(['compact', 'context', 'init', 'security-review']);
-    expect(names(items.filter(i => i.group === 'skills'))).toEqual(['fix-issue', 'superpowers:brainstorming', 'write-changelog']);
+    expect(names(items.filter(i => i.group === 'claude'))).toEqual(['compact', 'config', 'context', 'init', 'mcp', 'security-review', 'simplify']);
+    expect(names(items.filter(i => i.group === 'skills'))).toEqual(['fix-issue', 'reverse-engineer-anything', 'superpowers:brainstorming', 'write-changelog']);
     const order = ['switchboard', 'claude', 'skills'];
     const groups = items.map(i => order.indexOf(i.group));
     expect(groups).toEqual(items.map(i => order.indexOf(i.group)).sort((a, b) => a - b));
@@ -46,10 +53,10 @@ describe('slashItems', () => {
     expect(items.filter(i => i.name === 'fix-issue')).toEqual([{ name: 'fix-issue', description: 'Fix a GitHub issue by number', argumentHint: '<number>', group: 'skills' }]);
   });
 
-  it('Router tab: Switchboard (with a command per machine, no /mode or /stop) and only compact, context and cost', () => {
+  it('Router tab: Switchboard (with a command per machine, no /mode or /stop) and only compact, context and usage', () => {
     const items = slashItems('router', claude, ['mac', 'pc']);
-    expect(names(items)).toEqual(['model', 'effort', 'new', 'rename', 'archive', 'mac', 'pc', 'help', 'compact', 'context', 'cost']);
-    expect(items.filter(i => i.group === 'claude').map(i => i.name)).toEqual(['compact', 'context', 'cost']);
+    expect(names(items)).toEqual(['model', 'effort', 'new', 'rename', 'archive', 'mac', 'pc', 'help', 'compact', 'context', 'usage']);
+    expect(items.filter(i => i.group === 'claude').map(i => i.name)).toEqual(['compact', 'context', 'usage']);
     expect(items.find(i => i.name === 'pc')!.description).toBe('Send straight to the pc: pick a project');
   });
 

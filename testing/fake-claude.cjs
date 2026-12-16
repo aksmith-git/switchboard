@@ -82,7 +82,7 @@ if (mode === 'replay') {
 //   blocked <Tool>             a tool call auto mode denied: an error tool_result and the result's permission_denials
 //   config                     replies "model: <model>, effort: <effort>" (the current model, set_model included, and the
 //                              --effort it started with, or "default"; an --effort it does not know exits 1 at once)
-//   /context, /cost            a local command: assistant text (markdown for /context) and a result costing nothing
+//   /context, /cost, /usage    a local command: assistant text (markdown for /context) and a result costing nothing
 //   /compact                   system/status "compacting", then status null, then the same as a local command
 //   nocommands                 as a first message: this process never sends system/commands_changed (init's names only)
 //   got: ...                   (made by the intake) a message with image or document blocks is echoed as "got: <types>; <text>"
@@ -100,14 +100,18 @@ if (mode === 'replay') {
 // words inside <message> tags, as '"Title: <words>."' (quotes and a full stop the coordinator strips). There, a message whose
 // first word is 'title-crash' exits 3, 'title-login' is an error result, and 'title-slow <ms>' waits that long first.
 // Slash commands, in the shape of the real system/commands_changed (probed with 2.1.339): a skill with a plugin prefix,
-// a custom command with an argument hint, and built-ins (usage answers to /cost too; config is interactive only).
+// a custom command with an argument hint, and built-ins (usage answers to /cost too; color is for the terminal only,
+// __remote-workflow is internal and agents is listed only as removed, so the app hides those three).
 const COMMANDS = [
   { name: 'superpowers:brainstorming', description: '(superpowers) You MUST use this before any creative work.', argumentHint: '', aliases: ['brainstorming'] },
   { name: 'review-pr', description: 'Review a pull request (project)', argumentHint: '<pr-number>', descriptionEnding: ' (project)' },
   { name: 'compact', description: 'Clear conversation history but keep a summary in context', argumentHint: '<optional custom summarization instructions>', builtin: true },
   { name: 'context', description: 'Visualize current context usage as a colored grid', argumentHint: '', builtin: true },
   { name: 'usage', description: 'Show plan usage limits and the cost of this session', argumentHint: '', aliases: ['cost', 'stats'], builtin: true },
-  { name: 'config', description: 'Open config panel', argumentHint: 'key=value', aliases: ['settings'], builtin: true },
+  { name: 'config', description: 'Set a setting by key', argumentHint: 'key=value', aliases: ['settings'], builtin: true },
+  { name: 'color', description: 'Set the prompt bar color for this session', argumentHint: '<color>', builtin: true },
+  { name: '__remote-workflow', description: 'Run the workflow script delivered in this session environment', argumentHint: '', builtin: true },
+  { name: 'agents', description: '(removed) Ask Claude to create/manage subagents, or edit .claude/agents/', argumentHint: '', builtin: true },
 ];
 
 function session(args) {
@@ -329,7 +333,7 @@ function session(args) {
     if (text === '/context' || text.startsWith('/context ')) {
       return local('## Context Usage\n\n**Model:** ' + model + '  \n**Tokens:** 12.3k / 200k (6%)\n\n| Category | Tokens |\n|---|---|\n| System prompt | 3.1k |\n| Messages | 9.2k |');
     }
-    if (text === '/cost' || text.startsWith('/cost ')) return local('Total cost: $' + totalCost.toFixed(4));
+    if (['/cost', '/usage'].includes(text.split(' ')[0])) return local('Total cost: $' + totalCost.toFixed(4));
     if (text === '/compact' || text.startsWith('/compact ')) {
       out({ type: 'system', subtype: 'status', status: 'compacting', permissionMode, ...base() });
       await sleep(30);

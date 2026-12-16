@@ -11,7 +11,7 @@ import { startTestRunner, waitUntil, type TestRunner } from './runners.ts';
 const LOGIN = 'user@example.com';
 const NO_SUCH_ID = '00000000-0000-4000-8000-000000000000';
 /** What the fake Claude's commands_changed lists (testing/fake-claude.cjs). */
-const NAMES = ['superpowers:brainstorming', 'review-pr', 'compact', 'context', 'usage', 'config'];
+const NAMES = ['superpowers:brainstorming', 'review-pr', 'compact', 'context', 'usage', 'config', 'color', '__remote-workflow', 'agents'];
 
 const cmd = (name: string, description = '', argumentHint = ''): SlashCommand => ({ name, description, argumentHint });
 

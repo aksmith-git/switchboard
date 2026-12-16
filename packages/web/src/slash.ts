@@ -17,28 +17,35 @@ export interface SlashItem extends SlashCommand { group: SlashGroup }
 export type SlashTab = 'task' | 'router';
 
 /**
- * Claude Code's built-in commands (as of 2.1.339, with older and newer names), so they show under Claude; everything else
- * in a session's list is a skill, a plugin command or a custom command.
+ * What ships with Claude Code (as its sessions list them in 2.1.339 to 2.1.346, probed): its commands and bundled skills,
+ * shown under Claude. Everything else in a session's list is the user's: their skills, plugin commands and custom
+ * commands, under Skills and commands.
  */
 export const CLAUDE_BUILTINS: ReadonlySet<string> = new Set([
-  'add-dir', 'agents', 'bug', 'clear', 'compact', 'config', 'context', 'cost', 'doctor', 'exit', 'export', 'extra-usage',
-  'feedback', 'help', 'hooks', 'ide', 'init', 'insights', 'install-github-app', 'keybindings', 'login', 'logout', 'mcp',
-  'memory', 'migrate-installer', 'model', 'output-style', 'permissions', 'plugin', 'pr-comments', 'privacy-settings',
-  'release-notes', 'rename', 'resume', 'review', 'rewind', 'sandbox', 'security-review', 'stats', 'status', 'statusline',
-  'tasks', 'terminal-setup', 'theme', 'todos', 'upgrade', 'usage', 'vim',
+  'advisor', 'auto-mode-setup', 'autocompact', 'batch', 'claude-api', 'claude-approvals', 'clear', 'code-review', 'color',
+  'compact', 'config', 'context', 'dataviz', 'debug', 'design', 'design-consent', 'design-revoke', 'design-sync', 'doctor',
+  'effort', 'eval-builder', 'fast', 'fewer-permission-prompts', 'focus', 'goal', 'heapdump', 'import', 'init', 'insights',
+  'list-agents', 'loop', 'mcp', 'model', 'output-style', 'plugin-authoring', 'recap', 'reload-plugins', 'reload-skills',
+  'rename', 'run', 'run-skill-generator', 'schedule', 'security-review', 'send-to-project', 'simplify', 'skill-doctor',
+  'team-onboarding', 'ultrareview', 'update-config', 'usage', 'usage-credits', 'verify', 'workflow-authoring',
 ]);
 
-/** Built-ins that only work in Claude Code's own terminal: hidden from the task menu (S4). */
-export const INTERACTIVE_ONLY: ReadonlySet<string> = new Set([
-  'config', 'login', 'logout', 'ide', 'terminal-setup', 'theme', 'vim', 'doctor', 'exit', 'resume', 'rewind', 'agents', 'mcp',
-  'permissions', 'hooks', 'bug', 'upgrade',
-]);
+/**
+ * Built-ins that do nothing useful outside Claude Code's own terminal, hidden from the task menu (S4): /focus is not
+ * available there, /color colours a prompt bar Switchboard does not have, /heapdump writes a file on the machine.
+ */
+export const INTERACTIVE_ONLY: ReadonlySet<string> = new Set(['color', 'focus', 'heapdump']);
+
+/** Not for people: Claude Code's internal commands, and the names it keeps only to say they were removed or renamed. */
+export function hiddenCommand(name: string, description: string): boolean {
+  return name.startsWith('__') || name === 'workflow-launch-exec' || /^\(removed\)|^Renamed to \//.test(description);
+}
 
 /** The only Claude commands the Router tab offers: the router has no tools, so it can't run skills (S4). */
 export const ROUTER_CLAUDE: readonly SlashCommand[] = [
-  { name: 'compact', description: 'Clear the conversation history but keep a summary in context', argumentHint: '[instructions]' },
-  { name: 'context', description: 'Show how the context window is used', argumentHint: '' },
-  { name: 'cost', description: 'Show the cost and duration of this session', argumentHint: '' },
+  { name: 'compact', description: 'Free up context by summarizing the conversation so far', argumentHint: '[instructions]' },
+  { name: 'context', description: 'Show current context usage', argumentHint: '' },
+  { name: 'usage', description: 'Show session cost and plan usage', argumentHint: '' },
 ];
 
 interface SwitchboardSpec { name: string; argumentHint: string; task: string | null; router: string | null }
@@ -77,7 +84,7 @@ const byName = (a: SlashCommand, b: SlashCommand) => a.name.localeCompare(b.name
 /**
  * The menu's list for a tab, in group order. Task: Switchboard's, then the task's Claude commands without the
  * interactive-only built-ins, built-ins under Claude and the rest under Skills and commands (each by name). Router:
- * Switchboard's and only compact, context and cost. Switchboard's commands win over Claude's of the same name (S3).
+ * Switchboard's and only compact, context and usage. Switchboard's commands win over Claude's of the same name (S3).
  */
 export function slashItems(tab: SlashTab, claude: readonly SlashCommand[], machines: readonly string[] = []): SlashItem[] {
   const own = switchboardItems(tab, machines);
@@ -88,7 +95,7 @@ export function slashItems(tab: SlashTab, claude: readonly SlashCommand[], machi
   const skills: SlashItem[] = [];
   for (const c of claude) {
     const name = c.name.replace(/^\//, '');
-    if (!name || taken.has(name) || seen.has(name) || INTERACTIVE_ONLY.has(name)) continue;
+    if (!name || taken.has(name) || seen.has(name) || INTERACTIVE_ONLY.has(name) || hiddenCommand(name, c.description ?? '')) continue;
     seen.add(name);
     const item: SlashItem = { name, description: c.description ?? '', argumentHint: c.argumentHint ?? '', group: CLAUDE_BUILTINS.has(name) ? 'claude' : 'skills' };
     (item.group === 'claude' ? builtins : skills).push(item);
