@@ -53,6 +53,8 @@ describe('the start_task card', () => {
     expect(startTaskOf(input)).toEqual({ ...input });
     expect(startTaskOf({ ...input, title: 7, model: null, effort: '' }))
       .toEqual({ machine: 'pc', project: 'demo', mode: 'bypass', prompt: 'Run the full test suite\nand report', parent, depth: 1 });
+    expect(startTaskOf({ ...input, agent: 'codex' })).toEqual({ ...input, agent: 'codex' });
+    expect(startTaskOf({ ...input, agent: 'gemini' })).toEqual({ ...input });
     expect(startTaskOf({ ...input, mode: 'plan' })).toBeNull();
     expect(startTaskOf({ prompt: 'x' })).toBeNull();
     expect(startTaskOf(null)).toBeNull();

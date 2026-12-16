@@ -189,6 +189,7 @@ function StartTaskCard({ approval, request: r, only }: { approval: ApprovalInfo;
       <div className="card-reason">{startTaskAsker(r)}</div>
       <dl className="start-task-facts">
         {r.title && <><dt>Title</dt><dd>{r.title}</dd></>}
+        <dt>AI</dt><dd>{r.agent === 'codex' ? 'GPT (Codex)' : 'Claude'}</dd>
         <dt>Machine</dt><dd className="mono">{r.machine}</dd>
         <dt>Project</dt><dd className="mono">{r.project}</dd>
         <dt>Mode</dt><dd>{r.mode === 'bypass' ? 'Bypass' : 'Auto'}</dd>

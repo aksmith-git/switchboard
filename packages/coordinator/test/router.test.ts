@@ -109,6 +109,16 @@ describe('router sessions', { timeout: 2 * SPAWN_WAIT }, () => {
     expect(routerTexts(c, thread.id)[0]).toContain(`start_task: {\n  "id": "${task.id}"`);
   });
 
+  it('starts a GPT task when asked for agent codex', async () => {
+    const { c, thread } = await setup();
+    await c.threads.post(thread.id, mcpLine('start_task', { machine: 'pc', project: 'demo', prompt: 'build it', title: 'Build', agent: 'codex' }), 'refuse');
+    await waitUntil(() => tasksOf(c, thread.id).length === 1);
+    const task = tasksOf(c, thread.id)[0];
+    expect(task).toMatchObject({ agent: 'codex', source: 'router', mode: 'auto' });
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.startsWith('noted:')));
+    expect(routerTexts(c, thread.id).find(t => t.startsWith('noted:'))).toContain('echo: build it');
+  });
+
   it('list_tasks shows each task with a snippet of its last result, so the router can pick the task that knows', async () => {
     const { c, thread } = await setup();
     await c.threads.post(thread.id, mcpLine('start_task', { machine: 'pc', project: 'demo', prompt: `report ${'x'.repeat(400)}`, title: 'Report' }), 'refuse');

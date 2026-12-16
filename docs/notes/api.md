@@ -653,4 +653,5 @@ A task created with `agent: "codex"` runs on the Codex CLI of its machine, signe
 - No model given: the default model of the account (Codex's `model/list`), not Codex's own config default.
 - Missing, older than 0.165.0, or signed out on the machine: the task fails at start with what to run there.
 - Not yet: a picker in the app, images and files sent to Codex (it gets the saved-files note only), usage meters,
-  slash commands, question and plan cards, and an `agent` for the router's and tasks' `start_task`.
+  slash commands, and question and plan cards. The router (`start_task` with `agent: "codex"`) and tasks (their
+  `start_task`, whose card names the AI) can start GPT tasks; a task in Auto can never start one in Bypass.

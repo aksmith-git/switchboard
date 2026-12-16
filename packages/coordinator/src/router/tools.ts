@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Attachments, CatEmoteSchema, EffortSchema, MachineName, ModelAlias, ProjectName, TaskModeSchema, Title, type TaskInfo } from '@switchboard/protocol';
+import { AgentSchema, Attachments, CatEmoteSchema, EffortSchema, MachineName, ModelAlias, ProjectName, TaskModeSchema, Title, type TaskInfo } from '@switchboard/protocol';
 import { oneLine } from '../claude/events.ts';
 import { ApiError } from '../errors.ts';
 import type { Bus } from '../bus.ts';
@@ -97,16 +97,18 @@ export function buildRouterTools(d: RouterToolDeps): McpTool[] {
         + 'instructions. mode "bypass" only when the [Switchboard] message says Bypass is allowed. model (an alias such as '
         + '"haiku", "sonnet", "opus" or "fable", or a full model name) and effort ("low", "medium", "high", "xhigh" or "max") '
         + `only when ${name} asks for them; left out, their defaults apply. attachments: ids of files ${name} attached in this `
-        + 'thread; they are saved in the project and the task is told where.',
+        + 'thread; they are saved in the project and the task is told where. agent "codex" runs it with GPT (OpenAI, through the '
+        + `Codex CLI on that machine) instead of Claude: only when ${name} asks for GPT or Codex; its model is then a GPT model `
+        + 'name, or left out for the account\'s default.',
       input: z.strictObject({
         machine: MachineName, project: ProjectName, prompt: MessageText, title: z.string().min(1).max(200).optional(), mode: TaskModeSchema.default('auto'),
-        model: ModelAlias.optional(), effort: EffortSchema.optional(), attachments: Attachments.optional(),
+        model: ModelAlias.optional(), effort: EffortSchema.optional(), attachments: Attachments.optional(), agent: AgentSchema.optional(),
       }).refine(a => hasContent(a.prompt, a.attachments), NEEDS_CONTENT),
       run: async (a, ctx) => {
         d.routers.checkStart(ctx.threadId, a.machine, a.mode);
         const task = await d.tasks.create({
           threadId: ctx.threadId, machine: a.machine, project: a.project, prompt: a.prompt, title: a.title, mode: a.mode,
-          model: a.model, effort: a.effort, ifOffline: 'refuse', source: 'router', uploadIds: a.attachments,
+          model: a.model, effort: a.effort, ifOffline: 'refuse', source: 'router', uploadIds: a.attachments, ...(a.agent === 'codex' ? { agent: 'codex' as const } : {}),
         });
         d.routers.countStart(ctx.threadId);
         return summary(task);

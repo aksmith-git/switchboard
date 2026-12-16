@@ -77,6 +77,7 @@ export function startTaskOf(input: unknown): StartTaskRequest | null {
   if (!machine || !project || prompt === null || !mode) return null;
   const parentMode = MODES.find(m => m === p.mode) ?? 'auto';
   return {
+    ...(o.agent === 'codex' ? { agent: 'codex' as const } : {}),
     machine, project, mode, prompt,
     ...(str(o.title) ? { title: o.title as string } : {}),
     ...(str(o.model) ? { model: o.model as string } : {}),

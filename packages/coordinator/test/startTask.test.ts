@@ -165,3 +165,28 @@ describe('start_task', { timeout: 3 * SPAWN_WAIT }, () => {
     expect(init.result.instructions).toMatch(/Never start work, threads or tasks through Switchboard's REST API/);
   });
 });
+
+describe('start_task with GPT', { timeout: 3 * SPAWN_WAIT }, () => {
+  it('the card says GPT, and the new task runs on Codex in Auto', async () => {
+    const { c, thread } = await setup();
+    const parent = await newTask(c, thread.id, mcpLine('start_task', { machine: 'pc', project: 'other', prompt: 'hello', agent: 'codex' }));
+    await waitUntil(() => pendingCard(c, parent.id) !== undefined);
+    const card = pendingCard(c, parent.id);
+    expect(card.input).toMatchObject({ agent: 'codex', mode: 'auto' });
+    expect(card.reason).toContain('start a new GPT (Codex) task');
+    await c.tasks.decide(card.id, { decision: 'allow' }, 'user');
+    await waitUntil(() => childrenOf(c, thread.id, parent.id).length === 1);
+    const [child] = childrenOf(c, thread.id, parent.id);
+    expect(child).toMatchObject({ agent: 'codex', mode: 'auto', source: 'task' });
+    await waitUntil(() => stateOf(c, child.id) === 'idle');
+    expect(c.store.lastTurnResult(child.id)).toBe('echo: hello');
+  });
+
+  it('an Auto task cannot start a GPT task in Bypass: no card, nothing starts', async () => {
+    const { c, thread } = await setup();
+    const parent = await newTask(c, thread.id, mcpLine('start_task', { machine: 'pc', project: 'other', prompt: 'x', agent: 'codex', mode: 'bypass' }));
+    await waitUntil(() => lastReply(c, parent.id).includes('cannot run in Bypass'));
+    expect(c.store.listApprovals({ taskId: parent.id })).toEqual([]);
+    expect(childrenOf(c, thread.id, parent.id)).toEqual([]);
+  });
+});

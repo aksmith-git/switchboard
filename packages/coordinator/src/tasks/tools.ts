@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  EffortSchema, MachineName, ModelAlias, ProjectName, START_TASK_TOOL, TaskModeSchema, Title, type StartTaskRequest, type TaskInfo, type TaskState,
+  AgentSchema, EffortSchema, MachineName, ModelAlias, ProjectName, START_TASK_TOOL, TaskModeSchema, Title, type StartTaskRequest, type TaskInfo, type TaskState,
 } from '@switchboard/protocol';
 import { oneLine } from '../claude/events.ts';
 import { ApiError } from '../errors.ts';
@@ -133,7 +133,8 @@ export function buildTaskTools(d: TaskToolDeps): McpTool[] {
         + 'project, mode and prompt, and this call waits for their answer (up to 30 minutes). The answer is the new task (its id) '
         + 'or why it did not start. The prompt must be complete instructions: the new task knows nothing of this conversation. '
         + 'mode "bypass" only when this task runs in Bypass itself; a task can never give a new task more permission than it has. '
-        + `model and effort only when ${name} asks for them. A task may start a few tasks, and tasks it starts cannot nest deeply. `
+        + `model and effort only when ${name} asks for them. agent "codex" runs it with GPT through the Codex CLI on that machine, only when ${name} asks for GPT; `
+        + 'the card says which. A task may start a few tasks, and tasks it starts cannot nest deeply. '
         + 'Use child_task_result to wait for and read its result. Never use the REST API to start work instead.',
       input: z.strictObject({
         machine: MachineName.describe('The machine to run it on'),
@@ -143,6 +144,7 @@ export function buildTaskTools(d: TaskToolDeps): McpTool[] {
         mode: TaskModeSchema.default('auto'),
         model: ModelAlias.optional(),
         effort: EffortSchema.optional(),
+        agent: AgentSchema.optional().describe('claude (default) or codex: GPT through the Codex CLI'),
       }),
       run: async (a, ctx) => {
         const store = need(d.store);
@@ -167,13 +169,15 @@ export function buildTaskTools(d: TaskToolDeps): McpTool[] {
           throw new ApiError(400, 'unknown_project', `the ${a.machine} has no project called "${a.project}"`);
         }
         if (!machines.isOnline(a.machine)) throw new ApiError(409, 'offline', `the ${a.machine} is offline`);
+        const gpt = a.agent === 'codex';
         const request: StartTaskRequest = {
+          ...(gpt ? { agent: 'codex' as const } : {}),
           machine: a.machine, project: a.project, mode: a.mode, prompt: a.prompt,
           ...(a.title ? { title: a.title } : {}), ...(a.model ? { model: a.model } : {}), ...(a.effort ? { effort: a.effort } : {}),
           parent: { id: parent.id, title: parent.title, machine: parent.machine, project: parent.project, mode: parent.mode },
           depth,
         };
-        const reason = `This task wants to start a new task on the ${a.machine}, in ${a.project}, `
+        const reason = `This task wants to start a new ${gpt ? 'GPT (Codex)' : 'Claude'} task on the ${a.machine}, in ${a.project}, `
           + (a.mode === 'bypass' ? 'in Bypass mode: it would run every command without asking you.' : 'in Auto mode.');
         asking.set(parent.id, (asking.get(parent.id) ?? 0) + 1);
         let answer: { allowed: boolean; note: string | null };
@@ -198,7 +202,7 @@ export function buildTaskTools(d: TaskToolDeps): McpTool[] {
         }
         const child = await d.tasks.create({
           threadId: now.threadId, machine: a.machine, project: a.project, prompt: a.prompt, title: a.title, mode: a.mode,
-          model: a.model, effort: a.effort, ifOffline: 'refuse', source: 'task', parentTaskId: now.id,
+          model: a.model, effort: a.effort, ifOffline: 'refuse', source: 'task', parentTaskId: now.id, ...(gpt ? { agent: 'codex' as const } : {}),
         });
         return { started: true, ...childSummary(child, null), note: 'call child_task_result with its id (and waitSeconds) for its result' };
       },
