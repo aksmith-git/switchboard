@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checksumsText, packageName, packagePathProblem, releaseNotes, versionProblems } from '../src/releasePackage.ts';
+import { checksumsText, packageName, packagePathProblem, portableName, releaseNotes, versionProblems } from '../src/releasePackage.ts';
 
 describe('versionProblems', () => {
   const packages = { '@switchboard/runner': '0.1.0', '@switchboard/coordinator': '0.1.0' };
@@ -28,9 +28,16 @@ describe('packagePathProblem', () => {
     for (const p of ['packages/web/dist/companion/cat.glb', 'private/overlay/companion/x.png', '.switchboard/runner.json',
       'coordinator.json', 'config/runner.json', 'join-laptop.json', 'coordinator.db', 'x/.env', '.env.local', 'CLAUDE.local.md',
       '.private/plans/a.md', 'logs/runner.log', 'key.pem', 'node_modules/@switchboard/protocol/package.json', 'node_modules/.bin/vite',
-      'packages\\web\\dist\\companion\\cat.gltf']) {
+      'packages\\web\\dist\\companion\\cat.gltf', 'node_modules/@fastify/send/test/fixtures/snow ☃/index.html', 'docs/café.md']) {
       expect(packagePathProblem(p), p).not.toBeNull();
     }
+  });
+});
+
+describe('portableName', () => {
+  it('is true for plain printable ASCII only', () => {
+    for (const n of ['index.html', 'some thing.txt', '.hidden', 'a-b_c~d(1)']) expect(portableName(n), n).toBe(true);
+    for (const n of ['snow ☃', 'café', 'tab\there', 'nul\u0000']) expect(portableName(n), n).toBe(false);
   });
 });
 

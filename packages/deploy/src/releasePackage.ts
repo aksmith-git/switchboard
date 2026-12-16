@@ -31,12 +31,22 @@ const PRIVATE = [
 ];
 
 /**
+ * Whether a file or folder name is plain printable ASCII. Windows' own tar (bsdtar) stops with "Archive entry has empty
+ * or unreadable filename" on a zip entry such as a dependency's `test/fixtures/snow ☃/`, even with the zip's UTF-8 flag
+ * set, so the package holds only these (scripts/package.ts drops the others from node_modules).
+ */
+export function portableName(name: string): boolean {
+  return /^[\x20-\x7e]*$/.test(name);
+}
+
+/**
  * Why a path must not be in the package: private assets (releaseCheck.ts blockedPaths), someone's configs, data or
- * secrets, or this repo's own package links (made at setup by scripts/setup.mjs, so that a zip needs no symbolic links).
- * null: fine.
+ * secrets, this repo's own package links (made at setup by scripts/setup.mjs, so that a zip needs no symbolic links), or
+ * a name that is not plain ASCII. null: fine.
  */
 export function packagePathProblem(path: string): string | null {
   const p = path.replace(/\\/g, '/');
+  if (!portableName(p)) return "a name that is not plain ASCII (Windows' tar cannot unpack it from the zip)";
   if (blockedPaths([p]).length) return 'a private asset';
   if (p.startsWith('config/') && p.endsWith('.example.json')) return null;
   if (PRIVATE.some(r => r.test(p))) return 'private (a config, data, a log or a secret)';

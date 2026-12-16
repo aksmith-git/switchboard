@@ -18,7 +18,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { formatHits, parseDenylist, scanBytes, scanValue, type DenyRule, type Hit } from '../packages/deploy/src/releaseCheck.ts';
-import { checksumsText, packageName, packagePathProblem, releaseNotes, versionProblems } from '../packages/deploy/src/releasePackage.ts';
+import { checksumsText, packageName, packagePathProblem, portableName, releaseNotes, versionProblems } from '../packages/deploy/src/releasePackage.ts';
 
 const repo = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: { out: { type: 'string' }, tag: { type: 'string' }, 'allow-dirty': { type: 'boolean', default: false } } });
@@ -72,6 +72,16 @@ try {
   rmSync(join(dir, 'node_modules', '@switchboard'), { recursive: true, force: true });
   rmSync(join(dir, 'node_modules', '.bin'), { recursive: true, force: true });
   for (const p of readdirSync(join(dir, 'packages'))) rmSync(join(dir, 'packages', p, 'node_modules'), { recursive: true, force: true });
+  // Names that are not plain ASCII (a dependency's test fixture, `@fastify/send/test/fixtures/snow ☃/`): Windows' tar
+  // cannot unpack them from the zip (releasePackage.ts portableName). Nothing runs them; our own files stay checked below.
+  const dropUnportable = (d: string): void => {
+    for (const e of readdirSync(d)) {
+      const p = join(d, e);
+      if (!portableName(e)) { console.log(`leaving out ${relative(dir, p).replace(/\\/g, '/')} (not a plain ASCII name)`); rmSync(p, { recursive: true, force: true }); }
+      else if (lstatSync(p).isDirectory()) dropUnportable(p);
+    }
+  };
+  dropUnportable(join(dir, 'node_modules'));
   writeFileSync(join(dir, 'RELEASE.json'), JSON.stringify({ version, commit }, null, 2) + '\n');
 
   // ---- the leak check ----
