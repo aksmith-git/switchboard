@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyMode, isPage, parseRoute, resolveRoute, routePath, type Route } from '../src/route.ts';
+import { historyMode, isPage, pageBackSteps, parseRoute, resolveRoute, routePath, workExit, type Route } from '../src/route.ts';
 
 const T = '0b6f3f9e-2a4c-4f1e-9b7d-3c2a1e0f9d8c';
 const K = '7a1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -58,5 +58,24 @@ describe('history (D1)', () => {
     expect(historyMode(tab(T, K), tab(K2, 'router'))).toBe('push');
     expect(historyMode(tab(T, K), { name: 'needs' })).toBe('push');
     expect(historyMode({ name: 'usage' }, { name: 'threads' })).toBe('push');
+  });
+});
+
+describe('back to work from a page', () => {
+  const work: Route = { name: 'thread', threadId: T, tab: K };
+  it('returns to the thread and tab last shown, by a step back when that is the entry before', () => {
+    expect(workExit(`/thread/${T}/${K}`, work)).toEqual({ route: work, back: true });
+    expect(workExit('/usage', work)).toEqual({ route: work, back: false });
+    expect(workExit(undefined, work)).toEqual({ route: work, back: false });
+  });
+  it('goes to the tree when no thread was open', () => {
+    expect(workExit('/', null)).toEqual({ route: { name: 'threads' }, back: true });
+    expect(workExit('/usage', { name: 'usage' })).toEqual({ route: { name: 'threads' }, back: false });
+  });
+  it("a page's Back steps back to a thread or the tree, never through another page", () => {
+    expect(pageBackSteps(`/thread/${T}/router`)).toBe(true);
+    expect(pageBackSteps('/')).toBe(true);
+    expect(pageBackSteps('/usage')).toBe(false);
+    expect(pageBackSteps(undefined)).toBe(false);
   });
 });

@@ -47,3 +47,6 @@ export function installPaneFocus(root: Document = document): () => void {
 export function useActivePane(): PaneState {
   return useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l); }, () => state);
 }
+
+/** App, back to work from a page: the pane the user was in before (the route change cleared it). */
+export const restoreFocusedPane = (pane: FocusedPane): void => set({ focused: pane });

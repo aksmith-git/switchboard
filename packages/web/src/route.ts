@@ -64,3 +64,18 @@ export function historyMode(from: Route, to: Route): 'push' | 'replace' {
 export const sameRoute = (a: Route, b: Route): boolean => routePath(a) === routePath(b);
 
 export const isPage = (r: Route): r is { name: Page } => (PAGES as readonly string[]).includes(r.name);
+
+/**
+ * Back to work from a page (Usage, Settings, Import chats, Recent sessions): the thread route last shown, with its
+ * tabs, or the tree when no thread was open. `back` when that route is the history entry before this one, so the
+ * way out is a step back rather than a new entry. Home is not work: it has its own button.
+ */
+export function workExit(prev: string | undefined, work: Route | null): { route: Route; back: boolean } {
+  const route = work?.name === 'thread' ? work : { name: 'threads' } as Route;
+  return { route, back: prev !== undefined && prev === routePath(route) };
+}
+
+/** A page's Back (phone and tablet): a step back when the entry before is a thread or the tree, else the tree. */
+export function pageBackSteps(prev: string | undefined): boolean {
+  return prev !== undefined && (prev === '/' || THREAD.test(prev));
+}

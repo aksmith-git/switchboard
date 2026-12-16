@@ -5,7 +5,7 @@ import { trackKeyboardInset } from './keyboardInset.ts';
 import type { Api } from './api.ts';
 import { chooseLayout, sameLayout, type Layout, type Segment } from './layout.ts';
 import type { NavDirection } from './navAnim.ts';
-import { historyMode, parseRoute, routePath, type Route } from './route.ts';
+import { historyMode, pageBackSteps, parseRoute, routePath, workExit, type Route } from './route.ts';
 import type { AppState, Store } from './store.ts';
 import type { Monitor, MonitorState } from './monitor.ts';
 import type { Sync } from './sync.ts';
@@ -92,6 +92,20 @@ export class RouteStore {
   up(o: { still?: boolean } = {}): void {
     if (o.still) this.#still = true;
     if ((history.state as EntryState | null)?.prev === '/') this.#back();
+    else this.go({ name: 'threads' }, 'push');
+  }
+
+  /** Back to work from a page (route.ts workExit): the thread last shown, by a step back when it is the entry before. */
+  toWork(work: Route | null): void {
+    const exit = workExit((history.state as EntryState | null)?.prev, work);
+    if (exit.back) this.#back();
+    else this.go(exit.route, 'push');
+  }
+
+  /** A page's Back: a step back to the thread or tree it was opened from (route.ts pageBackSteps), else the tree. */
+  pageBack(o: { still?: boolean } = {}): void {
+    if (o.still) this.#still = true;
+    if (pageBackSteps((history.state as EntryState | null)?.prev)) this.#back();
     else this.go({ name: 'threads' }, 'push');
   }
 

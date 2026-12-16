@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { clearFocusedPane, setWorkspacePanes } from './activePane.ts';
+import { clearFocusedPane, restoreFocusedPane, setWorkspacePanes, useActivePane } from './activePane.ts';
 import { useApp, useKeyboardInset, useLayout, useRoute, useServices } from './app.ts';
 import { errorText } from './api.ts';
 import { companionPlace } from './layout.ts';
 import { HAS_CAT_MODEL } from './companion/model.ts';
 import { navDirection } from './navAnim.ts';
 import { frameFor, viewFor, type PaneId } from './panes.ts';
+import type { FocusedPane } from './usageBars.ts';
 import { withEntry } from './prefs.ts';
-import { isPage, resolveRoute, ROUTER_TAB, type Page, type Route } from './route.ts';
+import { isPage, resolveRoute, ROUTER_TAB, routePath, type Page, type Route } from './route.ts';
 import { isEdgeSwipe } from './scroll.ts';
 import { withThread } from './store.ts';
 import { tabForNumber } from './tabs.ts';
@@ -74,13 +75,36 @@ export function App() {
   useEffect(() => setWorkspacePanes(split, ws.taskId), [split, ws.taskId]);
   const routeKey = JSON.stringify(shown);
   useEffect(() => clearFocusedPane(), [routeKey]);
+
+  // Back to work (route.ts workExit): the thread route last shown and the pane last worked in there. Leaving a page
+  // for it restores both: the route brings back the Router and task tabs, the pane goes back into activePane and, on
+  // Desktop, focus goes back into it (its composer).
+  const focused = useActivePane().focused;
+  const work = useRef<{ route: Route; pane: FocusedPane } | null>(null);
+  if (shown.name === 'thread') work.current = { route: shown, pane: focused ?? (work.current && routePath(work.current.route) === routePath(shown) ? work.current.pane : null) };
+  const restore = useRef<FocusedPane>(null);
+  useEffect(() => {
+    const pane = restore.current;
+    restore.current = null;
+    if (!pane || shown.name !== 'thread') return;
+    restoreFocusedPane(pane);
+    if (!desktop) return;
+    requestAnimationFrame(() => {
+      const section = document.querySelector<HTMLElement>(`section.pane-${pane}`);
+      section?.querySelector<HTMLElement>('.composer-input:not(:disabled)')?.focus();
+    });
+  }, [routeKey]);
+  const toWork = () => {
+    restore.current = work.current?.pane ?? null;
+    router.toWork(work.current?.route ?? null);
+  };
   const frame = frameFor(layout, view, ws.tab === ROUTER_TAB ? 'router' : 'task');
 
   // The phone slides between the tree and a thread or page (navAnim.ts), and a swipe from the left edge drags the
   // screen back with the finger, with the tree drawn underneath meanwhile (the same keyed 'side' pane it becomes).
   useEffect(() => { router.slide = (from, to) => navDirection(from, to, layout.kind); }, [router, layout.kind]);
   const swipeBack = layout.kind === 'compact' && frame.back;
-  const peek = useSwipeBack(shellRef, swipeBack, () => router.up({ still: true }));
+  const peek = useSwipeBack(shellRef, swipeBack, () => (isPage(shown) ? router.pageBack({ still: true }) : router.up({ still: true })));
   const panes: PaneId[] = peek && !frame.panes.includes('side') ? ['side', ...frame.panes] : frame.panes;
 
   // The breadcrumb filtered the tree: bring it on screen (P7). Compact: back to the tree. Wide: the drawer, or the tree
@@ -112,6 +136,7 @@ export function App() {
   }, [drawer]);
 
   const up = () => router.up();
+  const pageBack = () => { restore.current = work.current?.pane ?? null; router.pageBack(); };
   const goHome = () => router.go({ name: 'threads' });
   const goPage = (page: Page) => router.go({ name: page });
   // + opens the newest untitled thread with nothing in it, when there is one, instead of making another (P3).
@@ -184,7 +209,7 @@ export function App() {
     else if (item === 'usage' || item === 'settings' || item === 'import') goPage(item);
     else {
       setSideMode(item);
-      if (isPage(shown)) router.go({ name: 'threads' });
+      if (isPage(shown)) toWork();
     }
   };
 
@@ -201,7 +226,7 @@ export function App() {
       case 'head': return <WorkspaceHead ws={ws} onBack={frame.back ? up : null} short={layout.short} />;
       case 'router': return <RouterGroup ws={ws} kind={split ? layout.kind as 'wide' | 'desktop' : 'single'} onDrawer={() => setDrawer(true)} />;
       case 'task': return <TaskGroup ws={ws} kind={split ? layout.kind as 'wide' | 'desktop' : 'single'} cat={HAS_CAT_MODEL && companionPlace(layout) === 'group'} />;
-      case 'page': return isPage(shown) && shown.name !== 'needs' ? <PageScreen page={shown.name} onBack={frame.back ? up : null} /> : null;
+      case 'page': return isPage(shown) && shown.name !== 'needs' ? <PageScreen page={shown.name} onBack={frame.back ? pageBack : null} /> : null;
       case 'empty':
         if (sideMode === 'sessions' && desktop) return <div className="main-empty"><p>Pick a session to continue it.</p></div>;
         // Home (`/`) on Wide and Desktop: the dashboard (P7).
@@ -231,6 +256,7 @@ export function App() {
         const t = e.changedTouches[0];
         if (!start || !isEdgeSwipe(start, { x: t.clientX, y: t.clientY })) return;
         if (frame.drawer) setDrawer(true);
+        else if (frame.back && isPage(shown)) pageBack();
         else if (frame.back) up();
       }}>
       {panes.map(p => {
