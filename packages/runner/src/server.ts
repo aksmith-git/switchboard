@@ -39,7 +39,7 @@ export interface RunnerServer {
 
 /** GET /health, PUT /uploads and WebSocket /v1, all behind the bearer token and the Tailscale caller check. */
 export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
-  const features = deps.features ?? ['uploads', 'title', 'task-mcp', ...(deps.shares ? ['share-files'] : []), ...(deps.account ? ['account'] : []), ...(deps.openUrl ? ['open-url'] : [])];
+  const features = deps.features ?? ['uploads', 'title', 'task-mcp', 'import-sessions', ...(deps.shares ? ['share-files'] : []), ...(deps.account ? ['account'] : []), ...(deps.openUrl ? ['open-url'] : [])];
   // Room for a message's inline attachments (base64 in a send's line): see LINK_MAX_PAYLOAD in the protocol.
   const wss = new WebSocketServer({ noServer: true, maxPayload: LINK_MAX_PAYLOAD });
 
@@ -188,9 +188,9 @@ export function createRunnerServer(deps: RunnerServerDeps): RunnerServer {
         case 'list':
           return deps.procs.list();
         case 'listSessions':
-          return deps.sessions.list(r.project);
+          return deps.sessions.list(r.project, { ...(r.agents ? { agents: r.agents } : {}), ...(r.limit ? { limit: r.limit } : {}) });
         case 'readSession':
-          return deps.sessions.read(r.project, r.sessionId, r.limit ?? 50);
+          return deps.sessions.read(r.project, r.sessionId, r.limit ?? 50, r.agent);
         case 'title':
           return deps.procs.title(r.text, r.model);
         case 'openUrl':

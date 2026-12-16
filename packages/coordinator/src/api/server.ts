@@ -6,7 +6,7 @@ import websocket from '@fastify/websocket';
 import type { LiveMessage } from '@switchboard/protocol';
 import {
   BulkThreadsBody, ClientPresence, CommandsQuery, ContinueSessionBody, CreateTaskBody, CreateThreadBody, DecisionBody, DeleteTaskQuery, DeleteThreadQuery, EventsQuery, ModeBody, PatchTaskBody,
-  AccountCodeBody, AccountLoginBody, OpenUrlBody, GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody,
+  AccountCodeBody, AccountLoginBody, OpenUrlBody, GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody, ImportSessionsQuery, ImportSessionsBody,
   SessionsQuery, SettingsBody, TaskEffortBody, TaskMessageBody, TaskModelBody, ThreadMessageBody, UploadId,
 } from '@switchboard/protocol';
 import type { Coordinator } from '../coordinator.ts';
@@ -227,7 +227,16 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   app.get('/api/sessions/:id', async req => {
     const sessionId = idParam(req);
     const q = SessionPreviewQuery.parse(req.query);
-    return c.sessions.preview(q.machine, q.project, sessionId, q.limit);
+    return c.sessions.preview(q.machine, q.project, sessionId, q.limit, q.agent);
+  });
+  // The Import screen: Claude Code and Codex sessions, then import some as resting tasks (nothing runs until a message).
+  app.get('/api/import/sessions', async req => {
+    const q = ImportSessionsQuery.parse(req.query);
+    return c.sessions.list(q.machine, q.project, { agents: ['claude', 'codex'], limit: q.limit });
+  });
+  app.post('/api/import', async (req, reply) => {
+    const body = ImportSessionsBody.parse(req.body);
+    return reply.code(201).send(await c.sessions.import({ ...body, source: 'user' }));
   });
   app.post('/api/sessions/:id/continue', async (req, reply) => {
     const sessionId = idParam(req);

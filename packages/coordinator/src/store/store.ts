@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type {
   ApprovalInfo, AttachmentRecord, ApprovalState, CoordinatorStats, Effort, PermissionUpdate, RouterState, SlashCommand, Source, StoredEvent, TaskInfo, TaskMode,
-  TaskState, ThreadInfo, GroupInfo,
+  TaskState, ThreadInfo, GroupInfo, ImportedFrom,
 } from '@switchboard/protocol';
 
 const THREAD_PREFIX = 'thread:';
@@ -45,6 +45,10 @@ export interface TaskRow {
   commandsVersion: number;
   /** sha256 of the current process's token for the task MCP server (/mcp/task), or null. */
   tokenHash: string | null;
+  /** The session it was imported from, or null. */
+  importedFrom: ImportedFrom | null;
+  /** Text Claude gets before the next message it is sent, once (a Codex session's history), or null. */
+  importContext: string | null;
   lastActivity: string;
   createdAt: string;
   updatedAt: string;
@@ -52,7 +56,7 @@ export interface TaskRow {
 
 export type NewTask =
   Pick<TaskRow, 'threadId' | 'machine' | 'project' | 'title' | 'mode' | 'model' | 'state' | 'source'>
-  & Partial<Pick<TaskRow, 'effort' | 'resumeSessionId' | 'fork' | 'pendingPrompt' | 'pendingAttachments' | 'parentTaskId' | 'heldUntil' | 'detail'>>;
+  & Partial<Pick<TaskRow, 'effort' | 'resumeSessionId' | 'fork' | 'pendingPrompt' | 'pendingAttachments' | 'parentTaskId' | 'heldUntil' | 'detail' | 'importedFrom' | 'importContext'>>;
 
 /**
  * The thread fields the user changes (undefined: unchanged; null clears group, archivedAt and the defaults), and
@@ -150,8 +154,10 @@ function toDb(v: unknown): SQLInputValue {
 const TASK_COLUMNS = new Set([
   'machine', 'project', 'title', 'mode', 'model', 'effort', 'state', 'detail', 'sessionId', 'procId', 'procMode', 'procLastSeq',
   'procCost', 'resumeSessionId', 'fork', 'pendingPrompt', 'pendingAttachments', 'pausedUntil', 'heldUntil', 'lastAction', 'costUsd', 'source',
-  'parentTaskId', 'commandsVersion', 'tokenHash', 'lastActivity', 'updatedAt',
+  'parentTaskId', 'commandsVersion', 'tokenHash', 'lastActivity', 'updatedAt', 'importedFrom', 'importContext',
 ]);
+/** The task columns kept as JSON. */
+const TASK_JSON = ['pendingAttachments', 'importedFrom'];
 /** ThreadPatch field → its column. */
 const THREAD_COLUMNS: Record<keyof ThreadPatch, string> = {
   title: 'title', pinned: 'pinned', group: '"group"', position: 'position', archivedAt: 'archived_at', taskModel: 'task_model', taskEffort: 'task_effort',
@@ -513,6 +519,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       procLastSeq: 0, procCost: 0, resumeSessionId: t.resumeSessionId ?? null, fork: t.fork ?? false,
       pendingPrompt: t.pendingPrompt ?? null, pendingAttachments: t.pendingAttachments ?? null, pausedUntil: null, heldUntil: t.heldUntil ?? null, lastAction: null,
       costUsd: 0, source: t.source, parentTaskId: t.parentTaskId ?? null, commandsVersion: 0, tokenHash: null, lastActivity: at, createdAt: at, updatedAt: at,
+      importedFrom: t.importedFrom ?? null, importContext: t.importContext ?? null,
     };
     const keys = Object.keys(row) as Array<keyof TaskRow>;
     this.db.prepare(`insert into tasks (${keys.map(snake).join(', ')}) values (${keys.map(() => '?').join(', ')})`)
@@ -522,12 +529,12 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
 
   getTask(id: string): TaskRow | null {
     const row = this.db.prepare('select * from tasks where id = ?').get(id) as Row | undefined;
-    return row ? (fromDb(row, ['fork'], ['pendingAttachments']) as unknown as TaskRow) : null;
+    return row ? (fromDb(row, ['fork'], TASK_JSON) as unknown as TaskRow) : null;
   }
 
   taskByTokenHash(hash: string): TaskRow | null {
     const row = this.db.prepare('select * from tasks where token_hash = ?').get(hash) as Row | undefined;
-    return row ? (fromDb(row, ['fork'], ['pendingAttachments']) as unknown as TaskRow) : null;
+    return row ? (fromDb(row, ['fork'], TASK_JSON) as unknown as TaskRow) : null;
   }
 
   updateTask(id: string, patch: TaskPatch): TaskRow {
@@ -547,13 +554,13 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
     if (filter.machine) { where.push('machine = ?'); args.push(filter.machine); }
     if (filter.states) { where.push(`state in (${filter.states.map(() => '?').join(', ')})`); args.push(...filter.states); }
     const sql = `select * from tasks${where.length ? ` where ${where.join(' and ')}` : ''} order by created_at, rowid`;
-    return (this.db.prepare(sql).all(...args) as Row[]).map(r => fromDb(r, ['fork'], ['pendingAttachments']) as unknown as TaskRow);
+    return (this.db.prepare(sql).all(...args) as Row[]).map(r => fromDb(r, ['fork'], TASK_JSON) as unknown as TaskRow);
   }
 
   /** Every task, newest first, at most `limit`. */
   recentTasks(limit: number): TaskRow[] {
     return (this.db.prepare('select * from tasks order by created_at desc, rowid desc limit ?').all(limit) as Row[])
-      .map(r => fromDb(r, ['fork'], ['pendingAttachments']) as unknown as TaskRow);
+      .map(r => fromDb(r, ['fork'], TASK_JSON) as unknown as TaskRow);
   }
 
   taskInfo(row: TaskRow): TaskInfo {
@@ -563,6 +570,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       pausedUntil: row.pausedUntil, lastAction: row.lastAction, costUsd: row.costUsd, source: row.source,
       parentTaskId: row.parentTaskId, createdAt: row.createdAt, updatedAt: row.updatedAt,
       lastSeq: this.lastSeq(taskStream(row.id)), commandsVersion: row.commandsVersion,
+      ...(row.importedFrom ? { importedFrom: row.importedFrom } : {}),
     };
   }
 

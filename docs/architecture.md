@@ -49,7 +49,10 @@ coordinator.
   coordinator can `attach` from any seq after a disconnect. Processes keep running when the coordinator goes away;
   after a runner restart, processes from the previous run are reported as lost.
 - **Sessions.** It lists and previews the existing Claude Code sessions of a project (`~/.claude/projects/…`), so they
-  can be continued (forked by default, since a live session belongs to whoever has it open).
+  can be continued (forked by default, since a live session belongs to whoever has it open). For the Import screen it
+  also reads Codex's sessions (`$CODEX_HOME`, default `~/.codex/sessions/…`; [notes/codex-sessions.md](notes/codex-sessions.md))
+  whose folder is the project's. Session files are only ever read, streamed with bounded lines, so a huge or damaged
+  file is safe.
 - `GET /health` reports the OS, versions, whether Claude is signed in, the projects and how busy it is.
 
 ## Coordinator
@@ -85,6 +88,15 @@ coordinator.
   it mentions. Files are not copied: code moves through repositories both machines already pull.
 - Tasks run with the machine's normal Claude Code setup (CLAUDE.md, memory, MCP servers, hooks), so their sessions
   also show up in Claude Code's own history there.
+
+## Importing chats
+
+The Import screen picks earlier chats of a project (Claude Code's from the CLI or VS Code, and Codex's) and imports them
+into a new or existing thread. Each becomes a task at rest whose tab shows the earlier conversation, stored as its first
+events, so nothing runs until the user sends a message. A Claude Code chat then continues as a fork. A Codex chat starts a
+new Claude session that is given the conversation with that first message, because Switchboard runs only Claude; the task
+keeps the Codex session id (`importedFrom`) so running Codex itself can be added later. Details: [notes/api.md](notes/api.md),
+"Importing chats".
 
 ## Permissions
 

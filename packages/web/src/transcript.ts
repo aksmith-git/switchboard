@@ -9,8 +9,9 @@ export type Tone = 'muted' | 'warn' | 'danger';
 const PREFIX = /^@[a-z0-9-]{1,32}!?(?=\s|$)\s*/i;
 
 export type TaskEntry =
-  | { kind: 'user'; seq: number; at: string; text: string; source: Source; attachments: AttachmentRecord[] }
-  | { kind: 'assistant'; seq: number; at: string; text: string }
+  /** imported: from the session the task was imported from; at is then when it was sent there, if known. */
+  | { kind: 'user'; seq: number; at: string; text: string; source: Source; attachments: AttachmentRecord[]; imported?: true }
+  | { kind: 'assistant'; seq: number; at: string; text: string; imported?: true }
   | { kind: 'tool'; seq: number; toolUseId: string; name: string; summary: string; input: unknown; result: { isError: boolean; text: string } | null; waiting: boolean }
   | { kind: 'approval'; seq: number; approval: ApprovalInfo }
   | { kind: 'blocked'; seq: number; toolName: string; summary: string }
@@ -48,8 +49,10 @@ export function taskEntries(events: readonly StoredEvent<TaskEventBody>[], appro
   for (const { body: b } of events) if (b.type === 'approval_decided') decided.set(b.approvalId, { state: b.state, note: b.note });
   for (const { seq, at, body: b } of events) {
     switch (b.type) {
-      case 'user_message': out.push({ kind: 'user', seq, at, text: b.text, source: b.source, attachments: b.attachments ?? [] }); break;
-      case 'assistant_text': out.push({ kind: 'assistant', seq, at, text: b.text }); break;
+      case 'user_message':
+        out.push({ kind: 'user', seq, at: b.sentAt ?? at, text: b.text, source: b.source, attachments: b.attachments ?? [], ...(b.imported ? { imported: true as const } : {}) });
+        break;
+      case 'assistant_text': out.push({ kind: 'assistant', seq, at: b.sentAt ?? at, text: b.text, ...(b.imported ? { imported: true as const } : {}) }); break;
       case 'tool_use': {
         const entry = { kind: 'tool' as const, seq, toolUseId: b.toolUseId, name: b.name, summary: b.summary, input: b.input, result: null, waiting: false };
         tools.set(b.toolUseId, entry);

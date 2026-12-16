@@ -80,10 +80,10 @@ describe('commandItems', () => {
   it('offers the thread commands only with a thread open, and Model / Effort for the open tab', () => {
     const bulk = ['Archive all finished threads', 'Archive all threads…', 'Unarchive all threads', 'Delete all archived threads…', 'Delete all threads…'];
     const home = commandItems({ thread: false, tab: null }).map(c => c.label);
-    expect(home).toEqual(['New thread', 'Go home', 'Open settings', 'Toggle theme', 'Open usage', 'Open sessions', ...bulk]);
+    expect(home).toEqual(['New thread', 'Go home', 'Open settings', 'Toggle theme', 'Open usage', 'Open sessions', 'Import chats', ...bulk]);
     const inThread = commandItems({ thread: true, tab: 'task' });
     expect(inThread.map(c => c.label)).toEqual(['New thread', 'Go home', 'Open settings', 'Toggle theme', 'Archive this thread',
-      'Rename this thread', 'Export this thread as markdown', 'Model ▸', 'Effort ▸', 'Open usage', 'Open sessions', ...bulk]);
+      'Rename this thread', 'Export this thread as markdown', 'Model ▸', 'Effort ▸', 'Open usage', 'Open sessions', 'Import chats', ...bulk]);
     expect(inThread.find(c => c.label === 'Model ▸')!.detail).toBe('this task');
     expect(commands.find(c => c.label === 'Effort ▸')!.detail).toBe('new tasks in this thread');
   });

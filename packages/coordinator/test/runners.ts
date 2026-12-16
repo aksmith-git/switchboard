@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,24 @@ import { FAKE_CLAUDE, fakeLocator } from '../../runner/test/fake.ts';
 export { userLine, waitUntil } from '../../runner/test/fake.ts';
 
 export const RUNNER_TOKEN = 'r'.repeat(40);
+
+/**
+ * A made-up Codex rollout file (the shape codexSessions.ts reads): the session_meta line, Codex's own context as a user
+ * message (skipped on import), then the messages, alternating user and assistant.
+ */
+export function codexRollout(cwd: string, sessionId: string, messages: string[], at = new Date('2026-12-01T00:00:00Z'), originator = 'codex_cli_rs'): string {
+  const ts = at.toISOString();
+  const line = (type: string, payload: object) => JSON.stringify({ timestamp: ts, type, payload });
+  return [
+    line('session_meta', { id: sessionId, timestamp: ts, cwd, originator, cli_version: '0.0.0-test', source: 'cli', base_instructions: { text: 'You are a coding agent.' } }),
+    line('response_item', { type: 'message', role: 'developer', content: [{ type: 'input_text', text: '<permissions>made up</permissions>' }] }),
+    line('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: `<environment_context><cwd>${cwd}</cwd></environment_context>` }] }),
+    ...messages.map((text, i) => i % 2 === 0
+      ? line('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] })
+      : line('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }], phase: 'final_answer' })),
+    line('event_msg', { type: 'token_count', info: null }),
+  ].join('\n') + '\n';
+}
 
 /** Short timings so reconnects take milliseconds; refused links do not retry during a test. */
 export const FAST_LINK = { heartbeatMs: 500, requestTimeoutMs: 15_000, backoff: { minMs: 50, maxMs: 300 }, refusedRetryMs: 60_000, incompatibleRetryMs: 60_000 };
@@ -41,12 +59,17 @@ export interface TestRunner {
   crash(): Promise<void>;
   /** Writes an existing Claude Code session file for a project, last changed minutesAgo minutes ago. */
   writeSession(project: string, sessionId: string, prompts: string[], minutesAgo?: number): void;
+  /** Codex's folder for this runner (CODEX_HOME): tests write made-up rollout files under its sessions/. */
+  codexHome: string;
+  /** Writes a made-up Codex rollout file for a project: alternating user and assistant messages, last changed minutesAgo. */
+  writeCodexSession(project: string, sessionId: string, messages: string[], minutesAgo?: number, title?: string): void;
 }
 
 export async function startTestRunner(name: string, opts: { projects?: string[]; machineName?: string; router?: boolean; features?: string[]; openUrl?: (url: string) => Promise<unknown>; account?: { signedInAs: string | null; token?: boolean } } = {}): Promise<TestRunner> {
   const root = mkdtempSync(join(tmpdir(), `sb-${name}-`));
   const dataDir = join(root, 'data');
   const claudeProjects = join(root, 'claude-projects');
+  const codexHome = join(root, 'codex');
   mkdirSync(claudeProjects, { recursive: true });
   const projectDirs: Record<string, string> = {};
   for (const p of opts.projects ?? ['demo']) {
@@ -81,6 +104,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
     signedIn: true,
     stats: { cpu: 12.5, memUsed: 8e9, memTotal: 16e9, uptime: 3600 },
     projectDir: n => projectDirs[n],
+    codexHome,
     downloadsDir,
     tmpDir,
     async start() {
@@ -96,7 +120,7 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
         callers: { isAllowed: async () => true },
         resolveProject: n => resolveProject(projectDirs, n),
         shares: new ShareRegistry({ resolveProject: n => resolveProject(projectDirs, n), file: join(dataDir, 'shares.json'), tmp: tmpDir, extraRoots: [downloadsDir] }),
-        sessions: createSessionStore({ projectsDir: claudeProjects, projects: projectDirs, platform: process.platform }),
+        sessions: createSessionStore({ projectsDir: claudeProjects, projects: projectDirs, platform: process.platform, codexHome }),
         health: async (): Promise<HealthInfo> => {
           const account = accountService ? await accountService.status() : undefined;
           return {
@@ -134,6 +158,15 @@ export async function startTestRunner(name: string, opts: { projects?: string[];
       writeFileSync(file, prompts.map(p => JSON.stringify({ type: 'user', message: { role: 'user', content: p }, timestamp: new Date().toISOString() })).join('\n') + '\n');
       const at = new Date(Date.now() - minutesAgo * 60_000);
       utimesSync(file, at, at);
+    },
+    writeCodexSession(project, sessionId, messages, minutesAgo = 60, title) {
+      const at = new Date(Date.now() - minutesAgo * 60_000);
+      const dir = join(codexHome, 'sessions', String(at.getUTCFullYear()), String(at.getUTCMonth() + 1).padStart(2, '0'), String(at.getUTCDate()).padStart(2, '0'));
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `rollout-${at.toISOString().slice(0, 19).replace(/:/g, '-')}-${sessionId}.jsonl`);
+      writeFileSync(file, codexRollout(projectDirs[project], sessionId, messages, at));
+      utimesSync(file, at, at);
+      if (title) appendFileSync(join(codexHome, 'session_index.jsonl'), JSON.stringify({ id: sessionId, thread_name: title, updated_at: at.toISOString() }) + '\n');
     },
   };
   await runner.start();

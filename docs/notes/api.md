@@ -72,8 +72,10 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `GET /api/files/:id?download=1` | | A file a task shared (see Shared files); `HEAD` answers its headers alone |
 | `POST /api/threads/:id/router/stop` | | `ThreadInfo`. Interrupts the router's turn and drops its queued messages |
 | `GET /api/sessions?machine&project` | | `SessionInfo[]`, newest first; `openElsewhere` when the file changed in the last 2 minutes |
-| `GET /api/sessions/:id?machine&project&limit=50` | | `SessionMessage[]`: the last messages, for a preview |
+| `GET /api/sessions/:id?machine&project&limit=50&agent=claude` | | `SessionMessage[]`: the last messages, for a preview. `agent=codex` reads a Codex session (see Importing chats) |
 | `POST /api/sessions/:id/continue` | `{ machine, project, fork?: true, prompt?, threadId?, mode?, model?, effort? }` | `201 TaskInfo`. Without `threadId`, a new thread named after the session. Without `prompt`, the task waits `asleep` and the first message starts it |
+| `GET /api/import/sessions?machine&project&limit=300` | | `SessionInfo[]`: Claude Code and Codex sessions, newest first, each with `agent` and `origin` (see Importing chats) |
+| `POST /api/import` | `{ machine, project, sessions: [{ sessionId, agent?: "claude" \| "codex" }] (1–20), threadId?, mode?, model?, effort? }` | `201 ImportResult`: `{ threadId, tasks: TaskInfo[] }`, one resting task per session, in order (see Importing chats) |
 | `GET /api/tasks` | | `TaskInfo[]`: every task in every thread, newest first (by `createdAt`), at most 1000 |
 | `GET /api/tasks/:id` | | `TaskInfo` |
 | `GET /api/tasks/:id/events?after=0&limit=500` | | `{ events: TaskEvent[], lastSeq }` |
@@ -206,6 +208,36 @@ already taken (` (2)`, ` (3)` …). It answers `{ path, size, lines }`. In a git
 `.git/info/exclude`. The name is cut to a safe base name; a name with nothing safe left is `400`, an unknown project
 `404`. The runner link's WebSocket limit was raised for the content blocks: `LINK_MAX_PAYLOAD` in
 packages/protocol/src/runner.ts (docs/notes/claude-cli.md).
+
+## Importing chats
+
+The Import screen (`/import`) brings earlier chats into Switchboard: Claude Code sessions (the CLI, VS Code, or
+Switchboard's own) and Codex sessions (OpenAI's Codex CLI, VS Code extension or desktop app) of a project on a machine.
+
+- **The list.** `GET /api/import/sessions` gives the project's sessions of both kinds, newest first (at most `limit`,
+  default 300). `SessionInfo.agent` is `"claude"` or `"codex"`; `origin` is where it was made: `"cli"`, `"vscode"`,
+  `"app"` (a desktop app) or `"sdk"` (Claude's `-p`/SDK, as Switchboard's tasks run; Codex `exec`), or null when the
+  file does not say. Claude Code's comes from the `entrypoint` its lines carry; Codex's from its session's
+  `originator` and `source`. A Codex session belongs to a project when its working folder is the project's folder or
+  inside it. `GET /api/sessions` (Recent sessions) and the router's `list_sessions` stay Claude Code only.
+- **Importing** (`POST /api/import`) reads every session first (its last `IMPORT_MESSAGES` = 500 messages: what the user
+  typed and the replies' text, not tool calls), so one that cannot be read makes nothing. Then each becomes a task in
+  `threadId`, or in a new thread named after the session ("Imported chats" for several), in state `asleep`: no process
+  runs, so no usage is spent, until the user sends a message. Its event log starts with a `notice` ("Imported from Codex
+  in VS Code: 12 messages."), the messages as `user_message` and `assistant_text` events with `imported: true` and
+  `sentAt` (when they were sent in the original session), and a closing `notice`. `TaskInfo.importedFrom` is
+  `{ agent, sessionId, origin, messages }`.
+- **A Claude Code session** continues as a fork (`--resume <id> --fork-session` on the first message), so the original
+  is never changed. There is no in-place import; Recent sessions keeps Resume for that.
+- **A Codex session** becomes a new Claude session: the first message the user sends goes to Claude after the
+  conversation (newest messages first, at most 200,000 characters, in an `<imported_codex_conversation>` block with a
+  short note that Codex's tool calls are not included). Later messages go alone. Switchboard cannot run Codex itself;
+  `importedFrom` keeps the Codex session id for when it can.
+- The session files are only read, never written, moved or deleted. Each message is cut at 20,000 characters, a line
+  over 16 MB or one that is not JSON is skipped, and files are streamed, so a very large session is safe to import.
+- **Errors:** an unknown session `404`; more than 20 sessions, an empty list or an unknown field `400`; a runner from
+  before this feature (it lacks the `import-sessions` feature) lists its Claude Code sessions only and answers a Codex
+  import or preview with `409 conflict` ("the runner is too old …").
 
 ## Threads: pin, group, archive, delete (plan 7)
 
@@ -499,7 +531,8 @@ Each thread and each task has its own event log with `seq` from 1 and no gaps. T
 `state`, `mode`, `notice`. Thread events: `user_message` (with `target`: the machine of an `@` message, or null for
 the router, and `bypass`), `router_text`, `router_state` (when the router fails), `task_created`, `task_state`,
 `task_deleted` (`taskId`, `title`), `notice`. Shapes: `TaskEventBody` and `ThreadEventBody` in `client.ts`. A `user_message` with files (task or thread)
-also has `attachments` (see Attachments).
+also has `attachments` (see Attachments). A `user_message` or `assistant_text` with `imported: true` came from an
+imported session (see Importing chats); `sentAt` is when it was sent there.
 
 ## Push and presence
 

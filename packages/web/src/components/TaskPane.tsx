@@ -112,10 +112,10 @@ function TaskRow({ entry, paneKey, live, project, only, onRetry }: RowProps) {
     case 'user':
       return (
         <UserMessage paneKey={paneKey} seq={entry.seq} at={entry.at} text={entry.text} attachments={entry.attachments}
-          chip={entry.source === 'router' ? <span className="msg-target">from the router</span> : undefined} />
+          chip={entry.imported ? <span className="msg-target">earlier</span> : entry.source === 'router' ? <span className="msg-target">from the router</span> : undefined} />
       );
     case 'assistant':
-      return <div className="msg msg-assistant" data-key={entry.seq}><Markdown text={entry.text} /><MessageTime at={entry.at} /></div>;
+      return <div className={`msg msg-assistant${entry.imported ? ' msg-imported' : ''}`} data-key={entry.seq}><Markdown text={entry.text} /><MessageTime at={entry.at} /></div>;
     case 'tool':
       return (
         <div data-key={entry.seq}>

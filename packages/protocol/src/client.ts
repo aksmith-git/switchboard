@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { PermissionUpdate } from './permissions.ts';
-import { EffortSchema, ModelAlias, OpenableUrl, ProjectName, type AccountInfo, type ClaudeDefaults, type Effort, type ProjectDetail, type SessionSummary } from './runner.ts';
+import {
+  EffortSchema, ModelAlias, OpenableUrl, ProjectName, SESSIONS_LIST_MAX, SessionAgentSchema, type AccountInfo, type ClaudeDefaults, type Effort,
+  type ProjectDetail, type SessionAgent, type SessionOrigin, type SessionSummary,
+} from './runner.ts';
 
 // ---- Shared names ----
 
@@ -97,7 +100,7 @@ export interface ThreadInfo {
 /** A group of threads the user made: its name and place among the groups (0 first). Empty groups are kept. */
 export interface GroupInfo { name: string; position: number }
 
-/** An existing Claude Code session on a machine (CLI, VS Code or Switchboard). */
+/** An existing session on a machine: Claude Code's (CLI, VS Code or Switchboard) or, for importing, Codex's (agent). */
 export interface SessionInfo extends SessionSummary {
   machine: string;
   project: string;
@@ -128,6 +131,11 @@ export interface TaskInfo {
   costUsd: number;
   source: Source;
   parentTaskId: string | null;
+  /**
+   * The session the task was imported from (the Import screen), absent when it was not. A Claude session continues as
+   * a fork; a Codex one became a new Claude session given its history (Switchboard cannot run Codex itself yet).
+   */
+  importedFrom?: ImportedFrom;
   createdAt: string;
   updatedAt: string;
   lastSeq: number;
@@ -277,8 +285,9 @@ export interface CoordinatorStats {
 export interface StoredEvent<T> { seq: number; at: string; body: T }
 
 export type TaskEventBody =
-  | { type: 'user_message'; text: string; source: Source; attachments?: AttachmentRecord[] }
-  | { type: 'assistant_text'; text: string }
+  /** imported: a message of the session the task was imported from (sentAt: when it was sent there, if known). */
+  | { type: 'user_message'; text: string; source: Source; attachments?: AttachmentRecord[]; imported?: true; sentAt?: string }
+  | { type: 'assistant_text'; text: string; imported?: true; sentAt?: string }
   | { type: 'tool_use'; toolUseId: string; name: string; summary: string; input: unknown }
   | { type: 'tool_result'; toolUseId: string; isError: boolean; text: string }
   | { type: 'approval_requested'; approval: ApprovalInfo }
@@ -507,6 +516,7 @@ export const SessionsQuery = z.strictObject({ machine: MachineName, project: Pro
 export const CommandsQuery = z.strictObject({ machine: MachineName, project: ProjectName });
 export const SessionPreviewQuery = z.strictObject({
   machine: MachineName, project: ProjectName, limit: z.coerce.number().int().min(1).max(500).default(50),
+  agent: SessionAgentSchema.default('claude'),
 });
 export const ContinueSessionBody = z.strictObject({
   machine: MachineName,
@@ -519,6 +529,29 @@ export const ContinueSessionBody = z.strictObject({
   model: ModelAlias.optional(),
   effort: EffortSchema.optional(),
 });
+
+/** The Import screen's list: Claude Code and Codex sessions, newest first. */
+export const ImportSessionsQuery = z.strictObject({
+  machine: MachineName, project: ProjectName, limit: z.coerce.number().int().min(1).max(SESSIONS_LIST_MAX).default(300),
+});
+/** The most sessions one import takes. */
+export const IMPORT_MAX = 20;
+/** How many of a session's last messages an import shows in the task (and gives Claude, for a Codex session). */
+export const IMPORT_MESSAGES = 500;
+export const ImportSessionsBody = z.strictObject({
+  machine: MachineName,
+  project: ProjectName,
+  sessions: z.array(z.strictObject({ sessionId: z.uuid(), agent: SessionAgentSchema.default('claude') })).min(1).max(IMPORT_MAX),
+  /** The thread to import into; a new one when absent (named after the session, or "Imported chats" for several). */
+  threadId: z.uuid().optional(),
+  mode: TaskModeSchema.default('auto'),
+  model: ModelAlias.optional(),
+  effort: EffortSchema.optional(),
+});
+export type ImportSessionsBody = z.infer<typeof ImportSessionsBody>;
+export interface ImportedFrom { agent: SessionAgent; sessionId: string; origin: SessionOrigin | null; messages: number }
+/** POST /api/import's answer: the thread and one resting task per session, in the order asked. */
+export interface ImportResult { threadId: string; tasks: TaskInfo[] }
 
 export type CreateTaskBody = z.infer<typeof CreateTaskBody>;
 export type ContinueSessionBody = z.infer<typeof ContinueSessionBody>;

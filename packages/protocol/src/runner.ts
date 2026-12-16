@@ -64,10 +64,25 @@ export const KillRequest = z.strictObject({
   id: RequestId, op: z.literal('kill'), procId: Uuid, graceMs: z.number().int().min(0).max(60_000).optional(),
 });
 export const ListRequest = z.strictObject({ id: RequestId, op: z.literal('list') });
-export const ListSessionsRequest = z.strictObject({ id: RequestId, op: z.literal('listSessions'), project: ProjectName });
+/** Whose session file it is: Claude Code's (~/.claude/projects) or Codex's (~/.codex/sessions). */
+export const SessionAgentSchema = z.enum(['claude', 'codex']);
+export type SessionAgent = z.infer<typeof SessionAgentSchema>;
+/** The most sessions one list asks for. */
+export const SESSIONS_LIST_MAX = 500;
+/**
+ * agents and limit need the runner's 'import-sessions' feature (an older runner refuses them): without them, the newest
+ * 50 Claude Code sessions.
+ */
+export const ListSessionsRequest = z.strictObject({
+  id: RequestId, op: z.literal('listSessions'), project: ProjectName,
+  agents: z.array(SessionAgentSchema).min(1).max(2).optional(),
+  limit: z.number().int().min(1).max(SESSIONS_LIST_MAX).optional(),
+});
+/** agent 'codex' needs the 'import-sessions' feature; absent means Claude Code. */
 export const ReadSessionRequest = z.strictObject({
   id: RequestId, op: z.literal('readSession'), project: ProjectName, sessionId: Uuid,
   limit: z.number().int().min(1).max(500).optional(),
+  agent: SessionAgentSchema.optional(),
 });
 
 /** The most of a thread's first message a title request carries. */
@@ -168,12 +183,22 @@ export interface SpawnResult { procId: string; sessionId: string }
 export interface TitleResult { title: string }
 export interface AttachResult { lastSeq: number; state: ProcState }
 
+/**
+ * Where a session was made: Claude Code's terminal CLI, its VS Code extension, the Codex desktop app, or a program
+ * driving it (Claude's -p / SDK, as Switchboard's own tasks do; Codex exec).
+ */
+export type SessionOrigin = 'cli' | 'vscode' | 'app' | 'sdk';
+
 export interface SessionSummary {
   sessionId: string;
   title: string;
   lastPrompt: string | null;
   lastActivity: string;
   sizeBytes: number;
+  /** Absent from runners before 'import-sessions': Claude Code. */
+  agent?: SessionAgent;
+  /** Where it was made, when the file says; absent or null when it does not (or from an older runner). */
+  origin?: SessionOrigin | null;
 }
 export interface SessionMessage { role: 'user' | 'assistant'; text: string; timestamp: string | null }
 

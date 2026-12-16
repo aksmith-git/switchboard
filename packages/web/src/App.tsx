@@ -177,11 +177,11 @@ export function App() {
     onUsage: () => goPage('usage'),
   };
   const selection = { threadId: ws.threadId, taskId: view === 'workspace' ? ws.taskId : null };
-  const railActive: RailItem = shown.name === 'usage' || shown.name === 'settings' ? shown.name : sideMode;
+  const railActive: RailItem = shown.name === 'usage' || shown.name === 'settings' || shown.name === 'import' ? shown.name : sideMode;
   const pickRail = (item: RailItem) => {
     if (item === 'home') goHome();
     else if (item === 'search') setSwitcher(true);
-    else if (item === 'usage' || item === 'settings') goPage(item);
+    else if (item === 'usage' || item === 'settings' || item === 'import') goPage(item);
     else {
       setSideMode(item);
       if (isPage(shown)) router.go({ name: 'threads' });

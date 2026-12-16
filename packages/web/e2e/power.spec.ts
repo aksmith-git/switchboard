@@ -418,7 +418,7 @@ test.describe('desktop', () => {
     await input.fill('>');
     await expect(palette.getByRole('group')).toHaveCount(1);
     await expect(palette.getByRole('group', { name: 'Commands' }).getByRole('option')).toHaveText(
-      ['New thread', 'Go home', 'Open settings', 'Toggle theme', 'Open usage', 'Open sessions',
+      ['New thread', 'Go home', 'Open settings', 'Toggle theme', 'Open usage', 'Open sessions', 'Import chats',
         'Archive all finished threads', 'Archive all threads…', 'Unarchive all threads', 'Delete all archived threads…', 'Delete all threads…']);
     await input.fill('quokka');
     await expect(palette.getByRole('group', { name: 'Tasks' }).getByRole('option')).toHaveText([/quokka task.*Palette wombat · pc/]);

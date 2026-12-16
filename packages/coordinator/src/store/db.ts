@@ -211,6 +211,12 @@ const MIGRATIONS: string[] = [
   create index shared_files_task on shared_files(task_id);
   create index shared_files_thread on shared_files(thread_id);
   `,
+  // Imported sessions (the Import screen): where the task came from (JSON ImportedFrom), and the history a Codex session
+  // gives Claude with the first message (then cleared).
+  `
+  alter table tasks add column imported_from text;
+  alter table tasks add column import_context text;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

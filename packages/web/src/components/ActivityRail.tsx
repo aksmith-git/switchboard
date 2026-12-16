@@ -1,15 +1,16 @@
 import { BrandMark, Icon, type IconName } from './Icons.tsx';
 
-// The Desktop activity rail (48 px, 22 px icons, HANDOFF-B §5): Home (plan 7, P7), Threads, Recent sessions, Usage and
+// The Desktop activity rail (48 px, 22 px icons, HANDOFF-B §5): Home (plan 7, P7), Threads, Recent sessions, Import chats, Usage and
 // Search at the top, Settings at the bottom. The view in the sidebar has a 2 px orange bar on its left; Home, which is
 // the main area rather than a sidebar view, is only drawn brighter while it shows. The brand mark goes Home too.
 
-export type RailItem = 'home' | 'threads' | 'sessions' | 'usage' | 'search' | 'settings';
+export type RailItem = 'home' | 'threads' | 'sessions' | 'import' | 'usage' | 'search' | 'settings';
 
 const TOP: [RailItem, IconName, string][] = [
   ['home', 'home', 'Home'],
   ['threads', 'threads', 'Threads'],
   ['sessions', 'history', 'Recent sessions'],
+  ['import', 'download', 'Import chats'],
   ['usage', 'gauge', 'Usage'],
   ['search', 'search', 'Switch thread'],
 ];

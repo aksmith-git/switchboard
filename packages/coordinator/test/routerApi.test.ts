@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { MessageResult, SessionInfo, TaskInfo, ThreadInfo } from '@switchboard/protocol';
+import type { ImportResult, MessageResult, SessionInfo, TaskInfo, ThreadInfo } from '@switchboard/protocol';
 import { startCoordinator, stateOf, TEST_LOGIN, type TestCoordinator } from './coordinator.ts';
 import { startTestRunner, waitUntil, type TestRunner } from './runners.ts';
 
@@ -67,5 +67,25 @@ describe('API: thread messages, the router and sessions', () => {
     expect(c.store.getTask(cont.json.id)).toMatchObject({ resumeSessionId: id, fork: true });
     expect((await call('GET', '/api/sessions?machine=pc')).status).toBe(400);
     expect((await call('GET', `/api/sessions/${randomUUID()}?machine=pc&project=demo`)).status).toBe(404);
+  });
+
+  it('lists Claude Code and Codex sessions for the Import screen and imports them as resting tasks', async () => {
+    const { pc, c, call } = await setup();
+    const claude = randomUUID();
+    const codex = randomUUID();
+    pc.writeSession('demo', claude, ['fix the order total'], 20);
+    pc.writeCodexSession('demo', codex, ['add a dark mode', 'Done.'], 10);
+    const list = await call<SessionInfo[]>('GET', '/api/import/sessions?machine=pc&project=demo');
+    expect(list.json.map(s => [s.sessionId, s.agent])).toEqual([[codex, 'codex'], [claude, 'claude']]);
+    const preview = await call<Array<{ text: string }>>('GET', `/api/sessions/${codex}?machine=pc&project=demo&agent=codex`);
+    expect(preview.json.map(m => m.text)).toEqual(['add a dark mode', 'Done.']);
+    const res = await call<ImportResult>('POST', '/api/import', { machine: 'pc', project: 'demo', sessions: [{ sessionId: claude }, { sessionId: codex, agent: 'codex' }] });
+    expect(res.status).toBe(201);
+    expect(res.json.tasks.map(t => [t.state, t.importedFrom?.agent])).toEqual([['asleep', 'claude'], ['asleep', 'codex']]);
+    expect(c.store.getThread(res.json.threadId)!.title).toBe('Imported chats');
+    expect((await call('POST', '/api/import', { machine: 'pc', project: 'demo', sessions: [] })).status).toBe(400);
+    expect((await call('POST', '/api/import', { machine: 'pc', project: 'demo', sessions: [{ sessionId: 'x' }] })).status).toBe(400);
+    expect((await call('POST', '/api/import', { machine: 'pc', project: 'demo', sessions: [{ sessionId: claude }], fork: false })).status).toBe(400);
+    expect((await call('GET', '/api/import/sessions?machine=pc&project=nope')).status).toBe(400);
   });
 });

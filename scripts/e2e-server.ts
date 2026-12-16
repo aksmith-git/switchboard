@@ -22,6 +22,8 @@ const mac = await startTestRunner('mac', { projects: ['ios', 'website'], router:
 // probably open elsewhere and only Continue works), and none on the mac's "ios".
 pc.writeSession('demo', '0b9c3f8e-6a1d-4c2b-9e7f-1a2b3c4d5e01', ['Tidy the README', 'Also fix the typo in the intro'], 90);
 pc.writeSession('demo', '0b9c3f8e-6a1d-4c2b-9e7f-1a2b3c4d5e02', ['Look at the failing test'], 0);
+// A made-up Codex session on the pc's "demo" for Import chats, half an hour old, with its title in Codex's index.
+pc.writeCodexSession('demo', '0199a000-0000-7000-8000-0000000000c1', ['Add a dark mode toggle', 'Added a toggle under Settings, Appearance.'], 30, 'Dark mode toggle');
 // It stays "open elsewhere" (changed in the last 2 minutes) however long the run takes, as a session open in VS Code
 // would: written again every 30 s.
 const openElsewhere = setInterval(() => pc.writeSession('demo', '0b9c3f8e-6a1d-4c2b-9e7f-1a2b3c4d5e02', ['Look at the failing test'], 0), 30_000);

@@ -28,6 +28,9 @@ Switchboard just connects them and puts them in your pocket.
   each task. The app catches up after a dropped connection without losing anything.
 - **Existing sessions.** Browse the Claude Code sessions already on each machine (including ones started in an IDE)
   and continue or fork them.
+- **Import chats.** Bring earlier chats from Claude Code (CLI or VS Code) or Codex into a thread, newest first and
+  searchable. The earlier conversation shows in the task, and nothing runs until you reply: Claude chats continue as a
+  fork, Codex chats continue as a Claude task given the conversation. The original files are never changed.
 - **Attachments.** Send files and photos to the router or a task; photos are shrunk on the phone before upload.
 - **Files from Claude.** A task can hand you a file it made (a report, an image, an export) with its `share_file` tool: a
   card with Open and Download appears in the chat. The file stays on its machine and is streamed when you tap it, behind
@@ -168,7 +171,7 @@ and [config/README.md](config/README.md).
   for Bypass mode.
 - Approve, deny or "always allow" from the cards (or the notification). Stop, resume, or change a task's mode, model
   and effort from its menu.
-- Pick up an existing Claude Code session from **Recent sessions**.
+- Pick up an existing Claude Code session from **Recent sessions**, or bring in several (Codex's too) with **Import chats**.
 
 ## Security
 

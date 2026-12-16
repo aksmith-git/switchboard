@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type {
-  ApprovalInfo, AttachmentRecord, BackgroundJobInfo, Effort, Source, SpawnResult, SubagentInfo, TaskEventBody, TaskInfo, TaskMode, TaskState, ThreadEventBody,
+  ApprovalInfo, AttachmentRecord, BackgroundJobInfo, Effort, ImportedFrom, SessionMessage, Source, SpawnResult, SubagentInfo, TaskEventBody, TaskInfo, TaskMode, TaskState, ThreadEventBody,
 } from '@switchboard/protocol';
 import { ApprovalService, type Decision } from '../approvals.ts';
 import type { Bus, TaskOutcomeKind } from '../bus.ts';
@@ -72,6 +72,11 @@ export interface CreateTask {
   parentTaskId?: string;
   /** Uploads of this thread to save in the project and send with the prompt. */
   uploadIds?: string[];
+  /**
+   * An imported session (SessionService.import): its messages go in the task's transcript first, marked imported, with
+   * notices before and after; context (a Codex session's history) goes to Claude with the first message. Needs no prompt.
+   */
+  imported?: { from: ImportedFrom; messages: SessionMessage[]; before: string; after: string; context?: string };
 }
 
 /** Why the coordinator ended a process; decides the state when its exit arrives. */
@@ -219,8 +224,20 @@ export class TaskService {
         detail: resting ? 'send a message to continue this session' : online ? null : `waiting for the ${c.machine} to come online`,
         source: c.source, resumeSessionId: c.resumeSessionId, fork: c.fork, pendingPrompt: prompt,
         pendingAttachments: records.length ? records : null, parentTaskId: c.parentTaskId,
+        importedFrom: c.imported?.from ?? null, importContext: c.imported?.context ?? null,
         heldUntil: resting || online ? undefined : new Date(this.#now() + this.#o.heldTaskMs).toISOString(),
       });
+      if (c.imported) {
+        const stream = taskStream(t.id);
+        store.appendEvent<TaskEventBody>(stream, { type: 'notice', text: c.imported.before });
+        for (const m of c.imported.messages) {
+          const sentAt = m.timestamp ? { sentAt: m.timestamp } : {};
+          store.appendEvent<TaskEventBody>(stream, m.role === 'user'
+            ? { type: 'user_message', text: m.text, source: 'user', imported: true, ...sentAt }
+            : { type: 'assistant_text', text: m.text, imported: true, ...sentAt });
+        }
+        store.appendEvent<TaskEventBody>(stream, { type: 'notice', text: c.imported.after });
+      }
       if (prompt !== undefined) {
         store.appendEvent<TaskEventBody>(taskStream(t.id), {
           type: 'user_message', text: prompt, source: c.source, ...(records.length ? { attachments: records } : {}),
@@ -663,7 +680,10 @@ export class TaskService {
     const ch = this.#channels.get(taskId);
     if (!ch) throw new ApiError(409, 'offline', 'the task has no running process');
     const { attachments } = this.#o;
-    const line = userLine(withNote(text, taskNote(records)), attachments.blocks(records));
+    // An imported Codex session's history goes before the first message only (it is cleared once that is sent).
+    const context = this.#o.store.getTask(taskId)?.importContext ?? null;
+    const body = withNote(text, taskNote(records));
+    const line = userLine(context ? `${context}\n\n${body}` : body, attachments.blocks(records));
     // This message gets a turn (and a result) of its own; the settle timer would wrongly end it.
     this.#clearSettle(taskId);
     this.#outstanding.set(taskId, (this.#outstanding.get(taskId) ?? 0) + 1);
@@ -681,6 +701,7 @@ export class TaskService {
       throw apiError(e);
     }
     if (records.length) attachments.markSent(records);
+    if (context) this.#o.store.updateTask(taskId, { importContext: null });
   }
 
   async #endProcess(task: TaskRow, why: 'idle' | 'restart'): Promise<void> {

@@ -37,6 +37,7 @@ export function ThreadsScreen({ selection, onSearch, onNew, onPage, onHome, over
       </div>
       <nav className="threads-foot" aria-label="Pages">
         <ViewLink title="Recent sessions" onOpen={() => onPage('sessions')} />
+        <ViewLink title="Import chats" onOpen={() => onPage('import')} />
         <ViewLink title="Usage" meta={weekly ? `${weekly.percent}%` : undefined} onOpen={() => onPage('usage')} />
         <ViewLink title="Settings" onOpen={() => onPage('settings')} />
       </nav>

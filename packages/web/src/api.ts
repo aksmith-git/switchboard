@@ -1,5 +1,5 @@
 import type {
-  ApprovalInfo, CoordinatorStats, Effort, MachineStatus, MessageResult, ProjectInfo, SessionInfo, SessionMessage, Settings, StoredEvent,
+  ApprovalInfo, CoordinatorStats, ImportResult, ImportSessionsBody, Effort, MachineStatus, MessageResult, ProjectInfo, SessionInfo, SessionMessage, Settings, StoredEvent,
   TaskEventBody, TaskInfo, TaskMode, ThreadEventBody, ThreadInfo, UploadInfo, UsageInfo,
 } from '@switchboard/protocol';
 import type { BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo } from '@switchboard/protocol';
@@ -147,6 +147,10 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
     sessions: (machine: string, project: string) => call<SessionInfo[]>('GET', `/api/sessions?${q({ machine, project })}`),
     sessionPreview: (id: string, machine: string, project: string) =>
       call<SessionMessage[]>('GET', `/api/sessions/${id}?${q({ machine, project, limit: 20 })}`),
+    /** The Import screen's list: Claude Code and Codex sessions of a project, newest first. */
+    importSessions: (machine: string, project: string) => call<SessionInfo[]>('GET', `/api/import/sessions?${q({ machine, project })}`),
+    /** Imports sessions as resting tasks (nothing runs until a message): into a thread, or a new one. */
+    importChats: (body: ImportSessionsBody) => call<ImportResult>('POST', '/api/import', body),
     continueSession: (id: string, body: { machine: string; project: string; fork: boolean }) =>
       call<TaskInfo>('POST', `/api/sessions/${id}/continue`, body),
     /** Fork into a new task (the task ⋯ menu): the session forked as a task in the given thread. */

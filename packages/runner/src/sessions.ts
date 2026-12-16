@@ -1,8 +1,14 @@
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { SessionMessage, SessionSummary } from '@switchboard/protocol';
+import type { SessionAgent, SessionMessage, SessionOrigin, SessionSummary } from '@switchboard/protocol';
+import { CodexSessions } from './codexSessions.ts';
 import { RunnerError } from './errors.ts';
+import { clipText, forEachLine, Last, parseObject, readHeadTail } from './jsonLines.ts';
 import { resolveProject } from './projects.ts';
+
+// Existing sessions of a project, read only: Claude Code's (~/.claude/projects/<encoded folder>/<id>.jsonl) and, for
+// importing, Codex's (codexSessions.ts). Session files are never written, moved or deleted here.
 
 interface SessionLine {
   type?: string;
@@ -11,10 +17,15 @@ interface SessionLine {
   aiTitle?: unknown;
   lastPrompt?: unknown;
   timestamp?: unknown;
+  entrypoint?: unknown;
   message?: { content?: unknown };
 }
 
 const CHUNK = 256 * 1024;
+/** The longest message text a read gives back (the rest is cut, with a note). */
+const MESSAGE_MAX = 20_000;
+/** The sessions a list gives when it is not asked for a number (the router's list_sessions). */
+export const DEFAULT_LIST = 50;
 
 /** Claude Code's folder name for a working directory under ~/.claude/projects. */
 export function encodeProjectDir(folder: string): string {
@@ -28,9 +39,7 @@ export function findSessionDirs(projectsDir: string, folders: string[], platform
   return readdirSync(projectsDir).filter(name => wanted.has(norm(name))).map(name => join(projectsDir, name));
 }
 
-function parse(line: string): SessionLine | null {
-  try { return JSON.parse(line) as SessionLine; } catch { return null; }
-}
+const parse = (line: string) => parseObject(line) as SessionLine | null;
 
 function oneLine(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim();
@@ -48,10 +57,22 @@ export function userText(o: SessionLine): string | null {
   return t && !t.startsWith('<') ? t : null;
 }
 
-export function summarizeSession(text: { head: string; tail: string }): { title: string; lastPrompt: string | null } {
+/** Claude Code's entrypoint (on every line it writes) as where the session was made. */
+export function claudeOrigin(entrypoint: string): SessionOrigin | null {
+  if (entrypoint === 'cli') return 'cli';
+  if (entrypoint.includes('vscode')) return 'vscode';
+  if (entrypoint.includes('desktop')) return 'app';
+  if (entrypoint.startsWith('sdk')) return 'sdk';
+  return null;
+}
+
+const ENTRYPOINT = /"entrypoint":"([a-z0-9_-]{1,40})"/;
+
+export function summarizeSession(text: { head: string; tail: string }): { title: string; lastPrompt: string | null; origin: SessionOrigin | null } {
   let aiTitle: string | null = null;
   let lastPrompt: string | null = null;
   let firstPrompt: string | null = null;
+  const entry = ENTRYPOINT.exec(text.head)?.[1] ?? ENTRYPOINT.exec(text.tail)?.[1] ?? null;
   for (const part of [text.head, text.tail]) {
     for (const line of part.split('\n')) {
       if (line.includes('"type":"ai-title"')) {
@@ -67,83 +88,107 @@ export function summarizeSession(text: { head: string; tail: string }): { title:
     }
   }
   const title = aiTitle ?? (firstPrompt ? oneLine(firstPrompt, 80) : null) ?? (lastPrompt ? oneLine(lastPrompt, 80) : null) ?? '(untitled)';
-  return { title, lastPrompt: lastPrompt ? oneLine(lastPrompt, 200) : null };
+  return { title, lastPrompt: lastPrompt ? oneLine(lastPrompt, 200) : null, origin: entry ? claudeOrigin(entry) : null };
 }
 
-/** The first and last 256 KB of a file (the whole file in head when it is small). */
-function readHeadTail(file: string, size: number): { head: string; tail: string } {
-  if (size <= 2 * CHUNK) return { head: readFileSync(file, 'utf8'), tail: '' };
-  const fd = openSync(file, 'r');
-  try {
-    const head = Buffer.alloc(CHUNK);
-    const tail = Buffer.alloc(CHUNK);
-    readSync(fd, head, 0, CHUNK, 0);
-    readSync(fd, tail, 0, CHUNK, size - CHUNK);
-    return { head: head.toString('utf8'), tail: tail.toString('utf8') };
-  } finally {
-    closeSync(fd);
-  }
-}
-
-export function listSessions(dirs: string[], max = 50): SessionSummary[] {
-  const files: Array<{ file: string; sessionId: string; mtime: Date; size: number }> = [];
-  for (const dir of dirs) {
-    for (const name of readdirSync(dir)) {
-      if (!name.endsWith('.jsonl')) continue;
-      const file = join(dir, name);
-      const st = statSync(file);
-      if (st.isFile()) files.push({ file, sessionId: name.slice(0, -'.jsonl'.length), mtime: st.mtime, size: st.size });
-    }
-  }
-  files.sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
-  return files.slice(0, max).map(f => {
-    const s = summarizeSession(readHeadTail(f.file, f.size));
-    return { sessionId: f.sessionId, title: s.title, lastPrompt: s.lastPrompt, lastActivity: f.mtime.toISOString(), sizeBytes: f.size };
-  });
-}
-
-export function readSessionMessages(text: string, limit: number): SessionMessage[] {
-  const out: SessionMessage[] = [];
-  for (const line of text.split('\n')) {
-    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue;
+/** Reads a Claude Code session's lines into its conversation: the last `limit` messages, each clipped for the app. */
+export class ClaudeReader {
+  readonly #out: Last<SessionMessage>;
+  constructor(limit: number) { this.#out = new Last(limit); }
+  line(line: string): void {
+    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
     const o = parse(line);
-    if (!o || o.isSidechain) continue;
+    if (!o || o.isSidechain) return;
     const timestamp = typeof o.timestamp === 'string' ? o.timestamp : null;
     if (o.type === 'user') {
       const t = userText(o);
-      if (t) out.push({ role: 'user', text: t, timestamp });
+      if (t) this.#out.push({ role: 'user', text: clipText(t, MESSAGE_MAX), timestamp });
     } else if (o.type === 'assistant' && Array.isArray(o.message?.content)) {
       const t = (o.message.content as Array<{ type?: string; text?: unknown }>)
         .filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text as string).join('\n').trim();
-      if (t) out.push({ role: 'assistant', text: t, timestamp });
+      if (t) this.#out.push({ role: 'assistant', text: clipText(t, MESSAGE_MAX), timestamp });
     }
   }
-  return out.slice(-limit);
+  get messages(): SessionMessage[] { return this.#out.items; }
 }
 
+export function readSessionMessages(text: string, limit: number): SessionMessage[] {
+  const r = new ClaudeReader(limit);
+  for (const line of text.split('\n')) r.line(line);
+  return r.messages;
+}
+
+type Summary = Pick<SessionSummary, 'title' | 'lastPrompt' | 'origin'>;
+
+/** Claude Code sessions in these folders, newest first; summaries are cached by file, mtime and size. */
+export async function listSessions(dirs: string[], max = DEFAULT_LIST, cache = new Map<string, { mtimeMs: number; size: number; s: Summary }>()): Promise<SessionSummary[]> {
+  const files: Array<{ file: string; sessionId: string; mtimeMs: number; size: number }> = [];
+  for (const dir of dirs) {
+    for (const name of await readdir(dir).catch(() => [] as string[])) {
+      if (!name.endsWith('.jsonl')) continue;
+      const file = join(dir, name);
+      const st = await stat(file).catch(() => null);
+      if (st?.isFile()) files.push({ file, sessionId: name.slice(0, -'.jsonl'.length), mtimeMs: st.mtimeMs, size: st.size });
+    }
+  }
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const out: SessionSummary[] = [];
+  for (const f of files.slice(0, max)) {
+    let s = cache.get(f.file);
+    if (!s || s.mtimeMs !== f.mtimeMs || s.size !== f.size) {
+      const text = await readHeadTail(f.file, f.size, CHUNK).catch(() => ({ head: '', tail: '' }));
+      s = { mtimeMs: f.mtimeMs, size: f.size, s: summarizeSession(text) };
+      cache.set(f.file, s);
+    }
+    out.push({ sessionId: f.sessionId, ...s.s, lastActivity: new Date(f.mtimeMs).toISOString(), sizeBytes: f.size, agent: 'claude' });
+  }
+  return out;
+}
+
+export interface ListOptions { agents?: readonly SessionAgent[]; limit?: number }
+
 export interface SessionStore {
-  list(project: string): SessionSummary[];
-  read(project: string, sessionId: string, limit: number): SessionMessage[];
+  /** Newest first. Without options: Claude Code's newest 50, as before importing existed. */
+  list(project: string, opts?: ListOptions): Promise<SessionSummary[]>;
+  read(project: string, sessionId: string, limit: number, agent?: SessionAgent): Promise<SessionMessage[]>;
 }
 
 /**
  * Sessions of allowed projects only; the project's configured folder and its real path are both looked up.
  * projects: the allowlist, or a function giving the current one (the project catalog, which rescans its roots).
+ * codexHome: Codex's folder ($CODEX_HOME or ~/.codex); without it, no Codex sessions.
  */
 export function createSessionStore(opts: {
-  projectsDir: string; projects: Record<string, string> | (() => Record<string, string>); platform: NodeJS.Platform;
+  projectsDir: string; projects: Record<string, string> | (() => Record<string, string>); platform: NodeJS.Platform; codexHome?: string;
 }): SessionStore {
-  const dirsFor = (project: string) => {
+  const folders = (project: string) => {
     const projects = typeof opts.projects === 'function' ? opts.projects() : opts.projects;
     const real = resolveProject(projects, project);
-    return findSessionDirs(opts.projectsDir, [...new Set([projects[project], real])], opts.platform);
+    return [...new Set([projects[project], real])];
   };
+  const dirsFor = (project: string) => findSessionDirs(opts.projectsDir, folders(project), opts.platform);
+  const cache = new Map<string, { mtimeMs: number; size: number; s: Summary }>();
+  const codex = opts.codexHome ? new CodexSessions({ home: opts.codexHome, platform: opts.platform }) : null;
   return {
-    list: project => listSessions(dirsFor(project)),
-    read: (project, sessionId, limit) => {
+    list: async (project, o = {}) => {
+      const agents = o.agents ?? ['claude'];
+      const limit = o.limit ?? DEFAULT_LIST;
+      const fs = folders(project);
+      const claude = agents.includes('claude') ? await listSessions(findSessionDirs(opts.projectsDir, fs, opts.platform), limit, cache) : [];
+      const other = agents.includes('codex') && codex ? await codex.list(fs, limit) : [];
+      return [...claude, ...other].sort((a, b) => Date.parse(b.lastActivity) - Date.parse(a.lastActivity)).slice(0, limit);
+    },
+    read: async (project, sessionId, limit, agent = 'claude') => {
+      if (agent === 'codex') {
+        const messages = codex ? await codex.read(folders(project), sessionId, limit) : null;
+        if (!messages) throw new RunnerError('unknown_session', `no Codex session ${sessionId} in project ${project}`);
+        return messages;
+      }
       const file = dirsFor(project).map(d => join(d, `${sessionId}.jsonl`)).find(f => existsSync(f));
       if (!file) throw new RunnerError('unknown_session', `no session ${sessionId} in project ${project}`);
-      return readSessionMessages(readFileSync(file, 'utf8'), limit);
+      const r = new ClaudeReader(limit);
+      await forEachLine(file, line => r.line(line));
+      return r.messages;
     },
   };
 }

@@ -98,6 +98,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'effort', label: 'Effort ▸', keywords: 'low medium high xhigh max thinking', when: c => c.tab !== null },
   { id: 'open-usage', label: 'Open usage', keywords: 'limits quota spend' },
   { id: 'open-sessions', label: 'Open sessions', keywords: 'recent history resume continue' },
+  { id: 'open-import', label: 'Import chats', keywords: 'import codex vscode vs code cli claude sessions history' },
   // Plan 8, B2: the bulk actions (BulkActions.tsx asks first where B3 says so).
   { id: 'archive-finished', label: 'Archive all finished threads', keywords: 'bulk clean up tidy' },
   { id: 'archive-all', label: 'Archive all threads…', keywords: 'bulk clean up' },

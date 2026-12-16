@@ -74,7 +74,9 @@ await procs.recover();
 setInterval(() => procs.cleanup(), 60 * 60_000).unref();
 
 const projectsDir = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
-const sessions = createSessionStore({ projectsDir, projects: () => catalog.paths(), platform: process.platform });
+// Codex's sessions, listed and read (never changed) so they can be imported: its own CODEX_HOME, else ~/.codex.
+const codexHome = process.env.CODEX_HOME || join(homedir(), '.codex');
+const sessions = createSessionStore({ projectsDir, projects: () => catalog.paths(), platform: process.platform, codexHome });
 const callers = new TailscaleCallerCheck({
   allowedCaller: config.allowedCaller,
   allowLocalhost: config.allowLocalhost,

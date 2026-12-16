@@ -48,7 +48,7 @@ type Payload =
 
 const COMMAND_ICONS: Record<string, IconName> = {
   'new-thread': 'plus', 'go-home': 'threads', 'open-settings': 'gear', 'toggle-theme': 'edit', 'archive-thread': 'x',
-  'rename-thread': 'edit', 'export-thread': 'copy', model: 'router', effort: 'gauge', 'open-usage': 'gauge', 'open-sessions': 'history',
+  'rename-thread': 'edit', 'export-thread': 'copy', model: 'router', effort: 'gauge', 'open-usage': 'gauge', 'open-sessions': 'history', 'open-import': 'download',
   'archive-finished': 'x', 'archive-all': 'x', 'unarchive-all': 'history', 'delete-archived': 'x', 'delete-all': 'x',
 };
 
@@ -175,6 +175,7 @@ export function CommandPalette({ context, onClose, onNewThread }: { context: Pal
       case 'open-settings': onClose(); router.go({ name: 'settings' }); return;
       case 'open-usage': onClose(); router.go({ name: 'usage' }); return;
       case 'open-sessions': onClose(); router.go({ name: 'sessions' }); return;
+      case 'open-import': onClose(); router.go({ name: 'import' }); return;
       case 'toggle-theme': setThemeChoice(toggledTheme(document.documentElement.dataset.theme)); onClose(); return;
       case 'rename-thread': setRenaming(true); return;
       case 'archive-thread':

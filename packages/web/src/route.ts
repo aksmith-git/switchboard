@@ -2,11 +2,11 @@
 // (route.test.ts); RouteStore in app.ts applies it to the history.
 // - `/` is the threads tree.
 // - `/thread/<id>/<tab>`: a thread's workspace, where tab is `router` or a task id. `/thread/<id>` is the router tab.
-// - `/sessions`, `/usage`, `/settings`, and `/needs` (the Needs you sheet on Compact, Medium and Wide).
+// - `/sessions`, `/import` (Import chats), `/usage`, `/settings`, and `/needs` (the Needs you sheet on Compact, Medium and Wide).
 // - Old addresses still open: `/threads/<id>` is the router tab, and `/tasks/<id>` (what push notifications open,
 //   D15) is a task route until its thread is known, then `/thread/<its thread>/<id>`. Both are replaced, not pushed.
 
-export type Page = 'sessions' | 'usage' | 'settings' | 'needs';
+export type Page = 'sessions' | 'import' | 'usage' | 'settings' | 'needs';
 
 export type Route =
   | { name: 'threads' }
@@ -18,7 +18,7 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const THREAD = new RegExp(`^/thread/(${UUID})(?:/(router|${UUID}))?/?$`, 'i');
 const OLD_THREAD = new RegExp(`^/threads/(${UUID})/?$`, 'i');
 const TASK = new RegExp(`^/tasks/(${UUID})/?$`, 'i');
-const PAGES: readonly Page[] = ['sessions', 'usage', 'settings', 'needs'];
+const PAGES: readonly Page[] = ['sessions', 'import', 'usage', 'settings', 'needs'];
 
 export const ROUTER_TAB = 'router';
 

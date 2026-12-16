@@ -6,9 +6,11 @@ import type { StoredEvent, TaskEventBody } from '@switchboard/protocol';
 import { openDb, SCHEMA_VERSION } from '../src/store/db.ts';
 import { Store, taskStream, threadStream, type RouterRow } from '../src/store/store.ts';
 
+/** Undoes migration 11 (imported sessions), back to the shared files schema. */
+const TO_V10 = 'alter table tasks drop column imported_from; alter table tasks drop column import_context;';
 /** Undoes migration 7 (the task MCP token), back to the plan 9 schema. */
 /** Undoes migration 10 (shared files), back to the thread groups schema. */
-const TO_V9 = 'drop table shared_files;';
+const TO_V9 = `${TO_V10} drop table shared_files;`;
 const TO_V8 = `${TO_V9} drop table thread_groups; alter table threads drop column position;`;
 const TO_V6 = `${TO_V8} drop index tasks_token; alter table tasks drop column token_hash;`;
 /** Undoes migrations 7 and 6 (plan 9), back to the plan 8 schema. */
@@ -184,7 +186,7 @@ describe('Store', () => {
     old.db.exec(`${TO_V4} pragma user_version = 4`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(10);
+    expect(SCHEMA_VERSION).toBe(11);
     expect((upgraded.db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(SCHEMA_VERSION);
     expect(upgraded.taskInfo(upgraded.getTask(task.id)!)).toMatchObject({ id: task.id, commandsVersion: 0 });
     expect([upgraded.taskCommands(task.id), upgraded.projectCommands('pc', 'demo')]).toEqual([null, null]);
@@ -329,7 +331,7 @@ describe('uploads', () => {
     old.db.exec(`${TO_V8} pragma user_version = 7`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(10);
+    expect(SCHEMA_VERSION).toBe(11);
     expect([upgraded.getTask(task.id)!.source, upgraded.getTask(byRouter.id)!.source]).toEqual(['user', 'router']);
     expect(upgraded.db.prepare('select source from audit order by id').all()).toEqual([{ source: 'user' }, { source: 'router' }]);
     const events = upgraded.readEvents<TaskEventBody>(taskStream(task.id), 0, 10).map(e => e.body);

@@ -91,3 +91,5 @@ export function useOpenThread(): (threadId: string) => void {
   const { router } = useServices();
   return useCallback((threadId: string) => router.go({ name: 'thread', threadId, tab: ROUTER_TAB }), [router]);
 }
+/** The Import screen's last machine and project ({ machine, project }; ImportPage.tsx). */
+export const importFrom = new Pref(storage, 'switchboard.importFrom', parseRecord<string>('string'));

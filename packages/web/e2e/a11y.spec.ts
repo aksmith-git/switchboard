@@ -123,7 +123,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await audit(page);
       });
 
-      for (const path of ['/sessions', '/usage', '/settings']) {
+      for (const path of ['/sessions', '/import', '/usage', '/settings']) {
         test(`the ${path.slice(1)} screen`, async ({ page }) => {
           await page.goto(path);
           await machinesOnline(page);
@@ -300,7 +300,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await audit(page);
       });
 
-      for (const path of ['/sessions', '/usage', '/settings']) {
+      for (const path of ['/sessions', '/import', '/usage', '/settings']) {
         test(`the ${path.slice(1)} page`, async ({ page }) => {
           await page.goto(path);
           await machinesOnline(page);

@@ -15,7 +15,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 - packages/runner: config, project allowlist, Claude locator, command line, output log, process manager, session
   scanner, project roots (src/projects.ts: folders under projectRoots become projects, names saved in
   project-names.json), machine stats, auth, HTTP + WebSocket server, the one-runner lock, caffeinate on macOS, the
-  Keychain token, the Claude account (src/account.ts: which account the runner's Claudes use, `claude auth login` driven from the app), the log file, uploads (src/uploads.ts: PUT /uploads writes into <project>/.switchboard/uploads),
+  Keychain token, the Codex session reader (src/codexSessions.ts, read only, for importing; src/jsonLines.ts: bounded
+  line reading of session files), the Claude account (src/account.ts: which account the runner's Claudes use, `claude auth login` driven from the app), the log file, uploads (src/uploads.ts: PUT /uploads writes into <project>/.switchboard/uploads),
   thread titles (src/titles.ts: the `title` op, one tool-less haiku turn)
   (src/main.ts starts it: `node packages/runner/src/main.ts [config path]`).
 - packages/coordinator: SQLite store, runner links, Claude control-protocol driver, task states, approvals, Web Push,
@@ -31,6 +32,9 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 - packages/web: the React 19 + Vite web app (the only package with a build step). Since plan 6 it is the
   "Workbench" design (direction B): a thread is a workspace whose tabs are the Router and its tasks, with a
   thread/task tree and a status bar (design and build decisions D1–D16: plan 6, in .private/).
+  - **Import chats** (`/import`): importSessions.ts (pure) and components/pages/ImportPage.tsx; the coordinator's
+    SessionService.import (src/sessions.ts) makes resting tasks with the earlier messages as their first events
+    (docs/notes/api.md "Importing chats", docs/notes/codex-sessions.md; e2e/import.spec.ts).
   - **Plan 9**: attachments (the paperclip, chips, attachments.ts;
     Attachments.tsx, shrinkImage.ts; e2e/attachments.spec.ts).
   - **Plan 8** added bulk thread actions (BulkActions.tsx, bulk.ts) and the
@@ -95,7 +99,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   on a release-based Mac hub), pc/install-startup.ts (a Windows runner's start-up).
 - docs/architecture.md: how the parts fit together. docs/notes/deploy.md: what runs where, deploying, checking,
   removing. docs/notes/live-checks.md: the manual checks. docs/notes/api.md: the client API.
-- docs/notes/claude-cli.md: what the real CLI does, as probed.
+- docs/notes/claude-cli.md: what the real CLI does, as probed. docs/notes/codex-sessions.md: Codex's session files, as
+  the Import screen reads them.
 
 ## Commands
 - `npm test` (vitest), `npm run typecheck`, `npm run lint`. One file: `npm test -- packages/runner/test/x.test.ts`.
