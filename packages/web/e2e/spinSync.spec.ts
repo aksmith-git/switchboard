@@ -61,3 +61,46 @@ test('a glyph that becomes a spinner in place, and again after stopping, stays i
   });
   expect(spread).toBeLessThanOrEqual(80);
 });
+
+// A CSS animation starts at the next frame, not when its element is added: after a long task (a big render) that is
+// hundreds of ms later. And it starts again when an ancestor is hidden and shown. Both must still land in step.
+test('spinners that start late (a busy main thread) or restart (a hidden ancestor shown again) stay in step', async ({ page }) => {
+  await page.goto('/');
+  const spread = await page.evaluate(async () => {
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const add = (parent: Element) => {
+      const el = document.createElement('span');
+      el.className = 'spinner';
+      parent.append(el);
+      return el;
+    };
+    const first = add(document.body);
+    await wait(120);
+    const late = add(document.body);
+    const busyUntil = performance.now() + 430;
+    while (performance.now() < busyUntil) { /* a long task: the animation starts only after it */ }
+    await wait(90);
+    const box = document.createElement('div');
+    document.body.append(box);
+    const restarted = add(box);
+    await frame();
+    await wait(170);
+    box.style.display = 'none';
+    await frame();
+    await wait(60);
+    box.style.display = '';
+    await frame();
+    await wait(80);
+    // The angle each one shows now, from its computed transform.
+    const angle = (el: Element) => {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return ((Math.atan2(m.b, m.a) * 180) / Math.PI + 360) % 360;
+    };
+    const angles = [first, late, restarted].map(angle);
+    const s = Math.max(...angles) - Math.min(...angles);
+    return Math.min(s, 360 - s);
+  });
+  // 360° a second: 10° is about 28 ms.
+  expect(spread).toBeLessThanOrEqual(10);
+});

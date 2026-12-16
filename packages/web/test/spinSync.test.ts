@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPIN_MS, spinDelayMs } from '../src/spinSync.ts';
+import { pinnedStartTime, SPIN_MS, spinDelayMs } from '../src/spinSync.ts';
 
 describe('spinner phase', () => {
   it('delays a spinner by minus its position in the turn', () => {
@@ -27,5 +27,14 @@ describe('classIsSpinner', () => {
     expect(classIsSpinner('spinner')).toBe(true);
     expect(classIsSpinner('glyph glyph-run')).toBe(false);
     expect(classIsSpinner(null)).toBe(false);
+  });
+  it('pins a started animation to the clock whatever its delay, at or before time zero', () => {
+    // The effect's time is (now - start) - delay; it must be now, give or take whole turns.
+    const effectTime = (now: number, delay: number) => now - pinnedStartTime(delay) - delay;
+    for (const delay of [0, -1, -250, -999, -12_345, 300]) {
+      for (const now of [0, 16, 5000, 98_765]) expect((((effectTime(now, delay) - now) % SPIN_MS) + SPIN_MS) % SPIN_MS).toBe(0);
+      expect(pinnedStartTime(delay)).toBeLessThanOrEqual(0);
+      expect(pinnedStartTime(delay)).toBeGreaterThan(-SPIN_MS);
+    }
   });
 });
