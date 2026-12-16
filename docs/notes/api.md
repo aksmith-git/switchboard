@@ -134,7 +134,9 @@ the first message, takes one message at a time (others wait in its queue: `route
 `idleStopMinutes` without messages and resumes its session on the next one. `ThreadInfo.routerState` is `none`,
 `starting`, `working`, `idle`, `asleep` or `failed` (`routerDetail` says why); a message to a failed router starts it
 again. When a task the router started finishes a turn, needs the user, fails, is interrupted, pauses or expires, the
-router gets a `[Switchboard] …` message about it, with the result.
+router gets a `[Switchboard] …` message about it, with the result. So it does for a task the user started directly
+with `@machine`; while the router is not running, those notices are held (the newest 10, not counted in
+`routerQueued`, never starting the router) and go with the router's next message, in the same turn.
 
 **Limits the router obeys:** at most `maxAutoHandoffs` task starts, handoffs or resumed sessions per message from
 the user; Bypass only for a message that came with `!`; a task for an `@pc` message only on that machine.

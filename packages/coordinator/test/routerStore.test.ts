@@ -23,6 +23,19 @@ describe('Store: routers', () => {
     expect(store.getThread(t.id)).toMatchObject({ routerState: 'working', routerDetail: 'resting', routerQueued: 0 });
   });
 
+  it('does not count held notices as queued, nor let them keep a thread from auto-archiving', () => {
+    const store = new Store(openDb(':memory:'));
+    const t = store.createThread('A');
+    const held: QueuedMessage = { ...msg('note'), kind: 'notice', hold: true };
+    store.updateRouter(t.id, { state: 'asleep', queue: [held, held] });
+    expect(store.getThread(t.id)).toMatchObject({ routerQueued: 0 });
+    const later = new Date(Date.now() + 60_000).toISOString();
+    expect(store.archivableThreads(later)).toEqual([t.id]);
+    store.updateRouter(t.id, { queue: [held, msg('real')] });
+    expect(store.getThread(t.id)).toMatchObject({ routerQueued: 1 });
+    expect(store.archivableThreads(later)).toEqual([]);
+  });
+
   it('finds a router by its token hash and lists routers by state', () => {
     const store = new Store(openDb(':memory:'));
     const a = store.createThread('A');

@@ -58,6 +58,23 @@ const notice = (owner: Owner): Partial<Record<TaskOutcomeKind, string>> => ({
   expired: 'expired before its machine came back',
 });
 
+/** Held notices kept per thread while its router is not running: the newest. */
+export const MAX_HELD = 10;
+
+/**
+ * The queue with its leading held notices folded into the message after them (sent as one, so the router does not take
+ * a turn for each); with nothing after them, they go as one notice.
+ */
+export function mergeHeld(queue: readonly QueuedMessage[]): QueuedMessage[] {
+  let n = 0;
+  while (n < queue.length && queue[n].hold) n++;
+  if (n === 0) return [...queue];
+  const notes = queue.slice(0, n).map(m => m.text).join('\n\n');
+  const next = queue[n];
+  if (!next) return [{ text: notes, kind: 'notice', allowBypass: false, forcedMachine: null }];
+  return [{ ...next, text: `${notes}\n\n${next.text}` }, ...queue.slice(n + 1)];
+}
+
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 /** Where a router reaches the MCP server: one address for every machine, or one per machine (null: none there). */
@@ -251,7 +268,10 @@ export class RouterService {
 
   // ---- feeding the router ----
 
-  /** Sends the next queued message if the router is free, starting its process first when needed. */
+  /**
+   * Sends the next queued message if the router is free, starting its process first when needed. Held notices alone
+   * never start it: they wait for the next message.
+   */
   #pump(threadId: string): void {
     if (this.#stopped || this.#removed.has(threadId)) return;
     this.#mutex.run(threadId, async () => {
@@ -261,6 +281,7 @@ export class RouterService {
         await this.#sendNext(threadId);
         return;
       }
+      if (r.queue.every(m => m.hold)) return;
       await this.#spawn(threadId);
     }).catch(e => this.#log(`router ${threadId}: ${(e as Error).message}`));
   }
@@ -322,7 +343,7 @@ export class RouterService {
 
   async #sendNext(threadId: string): Promise<void> {
     const r = this.#o.store.getRouter(threadId)!;
-    const [next, ...rest] = r.queue;
+    const [next, ...rest] = mergeHeld(r.queue);
     const ch = this.#channels.get(threadId);
     if (!ch) return;
     // Nothing to send (the queue was dropped while the process started): the idle timer ends the process in time.
@@ -617,24 +638,39 @@ export class RouterService {
   // ---- task outcomes ----
 
   /**
-   * Tells the router about the tasks it started (and their handoffs), or has sent a message to, when they finish, fail or
-   * need the user. A task the user started with @pc that the router later messages counts: the router waits on its reply.
+   * Tells the thread's router about its tasks when they finish a turn, fail or need the user: the ones it started (and
+   * their handoffs), and the ones the user started directly (@pc / @mac), so it can follow up on them too. A notice about
+   * a direct task does not start a router that is not running: it is held, and goes with the router's next message.
    */
   #onOutcome(o: TaskOutcome): void {
     if (this.#stopped || this.#removed.has(o.task.threadId)) return;
-    if (o.task.source !== 'router' && !this.#o.store.routerMessaged(o.task.id)) return;
     const phrase = notice(this.#owner)[o.kind];
     if (!phrase) return;
     const t = o.task;
-    let text = `[Switchboard] Task "${t.title}" (id ${t.id}) on the ${t.machine}, project ${t.project}, ${phrase}.`;
+    const direct = t.source !== 'router' && !this.#o.store.routerMessaged(t.id);
+    let text = `[Switchboard] Task "${t.title}" (id ${t.id}) on the ${t.machine}, project ${t.project}${direct ? `, started by ${this.#owner.name} directly` : ''}, ${phrase}.`;
     if (o.kind === 'turn_done') {
       const result = this.#o.store.lastTurnResult(t.id);
       text += `\nResult:\n${result ? clip(result, 3000) : '(empty)'}`;
     } else if (o.summary) {
       text += `\n${o.summary}`;
     }
-    this.send(t.threadId, { text, kind: 'notice', allowBypass: false, forcedMachine: null })
-      .catch(e => this.#log(`router ${t.threadId}: ${(e as Error).message}`));
+    const message: QueuedMessage = { text, kind: 'notice', allowBypass: false, forcedMachine: null };
+    const done = direct ? this.#noteDirect(t.threadId, message) : this.send(t.threadId, message);
+    done.catch(e => this.#log(`router ${t.threadId}: ${(e as Error).message}`));
+  }
+
+  /** A direct task's notice: sent at once to a router that is running, else held for its next message (the newest kept). */
+  async #noteDirect(threadId: string, message: QueuedMessage): Promise<void> {
+    const r = this.#o.store.getRouter(threadId);
+    if (r && (r.state === 'starting' || r.state === 'working' || r.state === 'idle')) return this.send(threadId, message);
+    await this.#mutex.run(threadId, async () => {
+      const queue = this.#o.store.getRouter(threadId)?.queue ?? [];
+      const held = queue.filter(m => m.hold).length;
+      let drop = Math.max(0, held + 1 - MAX_HELD);
+      const kept = queue.filter(m => !(m.hold && drop-- > 0));
+      this.#o.store.updateRouter(threadId, { queue: [...kept, { ...message, hold: true }] });
+    });
   }
 
   // ---- timers and helpers ----

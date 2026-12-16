@@ -64,6 +64,10 @@ ${p.projectIndex ? indexSection(p.projectIndex, name) : ''}
 - start_task starts work in a project on a machine and returns at once. When the task finishes a turn, needs ${name},
   fails or pauses, you get a message that starts with "[Switchboard]". Then chain the next step or tell ${name} the
   outcome.
+- You also get these messages for tasks ${name} started directly with @pc / @mac (they say "started by ${name}
+  directly"); ones that came while you were not running arrive with ${name}'s next message. ${Name} already sees
+  those tasks: note them so you can follow up or answer questions about them, and reply in one short line at most
+  unless ${name} asked you to act on the outcome.
 - When ${name} attaches files, the message lists them with ids; to give files to a task, pass their ids in start_task's
   or message_task's attachments. Photos and PDFs are also shown to you directly.
 - Write each task's prompt as complete instructions: the task's Claude knows nothing of this conversation.

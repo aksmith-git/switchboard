@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TaskEventBody, ThreadEventBody } from '@switchboard/protocol';
 import { startCoordinator, stateOf, taskEvents, threadEvents, type TestCoordinator, type TestCoordinatorOptions } from './coordinator.ts';
+import { MAX_HELD } from '../src/router/service.ts';
 import { startTestRunner, waitUntil as waitBriefly, type TestRunner } from './runners.ts';
 
 /**
@@ -230,8 +231,60 @@ describe('@pc and @mac messages', { timeout: 2 * SPAWN_WAIT }, () => {
     const second = await c.threads.post(thread.id, '@pc! and test it', 'refuse');
     expect(second).toMatchObject({ target: 'task', task: { id: taskId, mode: 'bypass' } });
     expect(threadEvents(c, thread.id)[0]).toEqual({ type: 'user_message', text: '@pc build it', target: 'pc', bypass: false });
-    expect(routerOf(c, thread.id)).toBeNull();
+    // The router is not started for it: the task's notices wait for the router's next message.
+    await waitUntil(() => (routerOf(c, thread.id)?.queue.length ?? 0) > 0);
+    expect(routerOf(c, thread.id)).toMatchObject({ state: 'none', procId: null });
     expect(c.store.getThread(thread.id)!.title).toBe('build it');
+  });
+
+  it('tell a running router when a direct task finishes a turn', async () => {
+    const { c, thread } = await setup();
+    await c.threads.post(thread.id, 'hello', 'refuse');
+    await waitUntil(() => routerOf(c, thread.id)?.state === 'idle');
+    const res = await c.threads.post(thread.id, '@pc sweep github', 'refuse');
+    const taskId = res.target === 'task' ? res.task.id : '';
+    await waitUntil(() => routerTexts(c, thread.id).some(t => t.startsWith('noted:')));
+    expect(routerTexts(c, thread.id).find(t => t.startsWith('noted:'))).toBe(
+      `noted: [Switchboard] Task "sweep github" (id ${taskId}) on the pc, project demo, started by the user directly, finished its turn.\nResult:\necho: sweep github`);
+  });
+
+  it('hold a direct task\'s notices while the router is not running, and send them with its next message in one turn', async () => {
+    const { c, mac, thread } = await setup({ idleStopMs: 300 });
+    // Asleep: it ran once, then stopped when idle.
+    await c.threads.post(thread.id, 'hello', 'refuse');
+    await waitUntil(() => routerOf(c, thread.id)?.state === 'asleep');
+    const res = await c.threads.post(thread.id, '@pc sweep github', 'refuse');
+    const taskId = res.target === 'task' ? res.task.id : '';
+    await waitUntil(() => (routerOf(c, thread.id)?.queue.length ?? 0) === 1);
+    await waitUntil(() => stateOf(c, taskId) === 'idle');
+    await new Promise(r => setTimeout(r, 300));
+    expect(routerOf(c, thread.id)).toMatchObject({ state: 'asleep', procId: null, queue: [{ kind: 'notice', hold: true }] });
+    expect(c.store.getThread(thread.id)!.routerQueued).toBe(0);
+    expect(mac.procs.list().filter(p => p.kind === 'router' && p.state === 'running')).toEqual([]);
+    expect(routerTexts(c, thread.id)).toEqual(['echo: hello']);
+
+    await c.threads.post(thread.id, 'what did it find', 'refuse');
+    await waitUntil(() => routerTexts(c, thread.id).length === 2);
+    expect(routerTexts(c, thread.id)[1]).toBe(
+      `noted: [Switchboard] Task "sweep github" (id ${taskId}) on the pc, project demo, started by the user directly, finished its turn.\nResult:\necho: sweep github\n\nwhat did it find`);
+    await waitUntil(() => routerOf(c, thread.id)?.state !== 'working');
+    expect(routerOf(c, thread.id)!.queue).toEqual([]);
+  });
+
+  it('keep only the newest held notices, and never start the router for them when a machine comes back', async () => {
+    const { c, thread } = await setup();
+    const res = await c.threads.post(thread.id, '@pc build it', 'refuse');
+    const task = res.target === 'task' ? res.task : null;
+    await waitUntil(() => stateOf(c, task!.id) === 'idle');
+    for (let i = 0; i < MAX_HELD + 5; i++) c.bus.outcome({ kind: 'failed', task: { ...task!, title: `t${i}` }, summary: '' });
+    await waitUntil(() => routerOf(c, thread.id)!.queue.some(m => m.text.includes(`"t${MAX_HELD + 4}"`)));
+    const queue = routerOf(c, thread.id)!.queue;
+    expect(queue).toHaveLength(MAX_HELD);
+    expect(queue.every(m => m.hold)).toBe(true);
+    expect(queue.some(m => m.text.includes('"t0"'))).toBe(false);
+    c.machines.emit('online', 'mac');
+    await new Promise(r => setTimeout(r, 300));
+    expect(routerOf(c, thread.id)!.state).toBe('none');
   });
 
   it('tell the router when a task it did not start finishes a turn after it messaged that task', async () => {

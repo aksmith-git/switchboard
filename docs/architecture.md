@@ -77,7 +77,8 @@ coordinator.
   limits in the tools themselves: a few automatic task starts per user message, and a few running tasks per machine
   (more queue).
 - When a task the router started finishes a turn, fails, needs the user or pauses, the router is told and can chain
-  the next step.
+  the next step. It is told about tasks the user started directly (`@machine …`) too; while the router is not running,
+  those notices wait (without starting it) and go with its next message.
 - **Prefixes skip the router:** `@machine …` goes straight to that machine's current task in the thread (or starts
   one), `@machine/project …` picks the project, and `!` after the prefix asks for Bypass mode (the app confirms first).
 - A **handoff** brief carries the user's instructions, the source task's final result and any branch, commit or file

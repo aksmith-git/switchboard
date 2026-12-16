@@ -84,6 +84,11 @@ export interface QueuedMessage {
   forcedMachine: string | null;
   /** The thread's uploads sent with the message (marked sent once it reaches the router). */
   attachments?: AttachmentRecord[];
+  /**
+   * A notice about a task the user started directly (@pc / @mac) while the router was not running: it does not start
+   * the router, and goes with the router's next message instead.
+   */
+  hold?: boolean;
 }
 
 export interface RouterRow {
@@ -333,14 +338,14 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
   /**
    * Threads auto-archive may archive: not archived, not pinned, no activity since `before` and not unarchived since
    * then, no task that is queued, held, starting, working, waiting or paused, and a router that is not starting or
-   * working and has nothing queued.
+   * working and has nothing queued (held notices about direct tasks do not count).
    */
   archivableThreads(before: string): string[] {
     return (this.db.prepare(`select t.id from threads t left join routers r on r.thread_id = t.id
       where t.archived_at is null and t.pinned = 0 and t.updated_at < ? and (t.unarchived_at is null or t.unarchived_at < ?)
       and not exists (select 1 from tasks k where k.thread_id = t.id
         and k.state in ('queued', 'held', 'starting', 'working', 'waiting', 'paused'))
-      and (r.thread_id is null or (r.state not in ('starting', 'working') and json_array_length(r.queue) = 0))
+      and (r.thread_id is null or (r.state not in ('starting', 'working') and (select count(*) from json_each(r.queue) q where coalesce(json_extract(q.value, '$.hold'), 0) = 0) = 0))
       order by t.updated_at`).all(before, before) as Row[]).map(r => r.id as string);
   }
 
@@ -372,7 +377,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
     return `select t.id, t.title, t.created_at, t.updated_at,
       (select coalesce(max(seq), 0) from events where stream = 'thread:' || t.id) as last_seq,
       coalesce(r.state, 'none') as router_state, r.detail as router_detail,
-      coalesce(json_array_length(r.queue), 0) as router_queued, r.machine as router_machine,
+      coalesce((select count(*) from json_each(r.queue) q where coalesce(json_extract(q.value, '$.hold'), 0) = 0), 0) as router_queued, r.machine as router_machine,
       t.pinned, t."group", t.position, t.archived_at, t.task_model, t.task_effort
       from threads t left join routers r on r.thread_id = t.id`;
   }
