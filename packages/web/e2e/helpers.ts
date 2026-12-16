@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 // Shared by the e2e tests: the fake Claude runs "tool Bash {...}" after asking for permission and replies "done";
 // "hold <file>" keeps a turn running until the file exists; anything else is echoed.
@@ -53,4 +53,14 @@ export async function expandInTree(page: Page, ...threadIds: string[]): Promise<
     for (const id of ids) have[id] = true;
     localStorage.setItem(key, JSON.stringify(have));
   }, threadIds);
+}
+
+/** Whether a scrolling list overflows, and whether its visible height ends at an option's bottom (no row cut off). */
+export async function wholeRows(list: Locator): Promise<{ overflows: boolean; whole: boolean }> {
+  return list.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const top = box.top + el.clientTop - el.scrollTop;
+    const bottoms = [...el.querySelectorAll('[role="option"]')].map(r => r.getBoundingClientRect().bottom - top);
+    return { overflows: el.scrollHeight > el.clientHeight + 1, whole: bottoms.some(b => Math.abs(b - el.clientHeight) < 1) };
+  });
 }

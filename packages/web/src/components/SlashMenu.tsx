@@ -1,12 +1,12 @@
 import { useRef } from 'react';
 import { SLASH_GROUP_LABEL, type SlashItem, type SlashSection } from '../slash.ts';
-import { useActiveRow } from './listHooks.ts';
+import { useActiveRow, useWholeRows } from './listHooks.ts';
 import { highlight } from './ProjectPicker.tsx';
 
 // The slash command menu (plan 8, S2), Claude Code style: typing `/` at the very start of a composer lists the commands
 // just above the message box, grouped Switchboard, Claude, then Skills and commands, each row `/name <hint>` and its
 // description. The composer's text box is the combobox (aria-controls, aria-activedescendant) and keeps the focus; this
-// is its listbox. 44 px rows on touch, 26 px under a fine pointer. A press keeps the focus in the box.
+// is its listbox. 44 px rows on touch, 26 px under a fine pointer; only whole rows show. A press keeps the focus in the box.
 
 export function SlashMenu({ id, sections, active, query, onActive, onPick }: {
   /** The listbox id; option i is `${id}-${i}`. */
@@ -21,6 +21,7 @@ export function SlashMenu({ id, sections, active, query, onActive, onPick }: {
 }) {
   const list = useRef<HTMLDivElement>(null);
   const hover = useActiveRow(list, active, onActive);
+  useWholeRows(list, true, `${query}\n${sections.reduce((n, s) => n + s.items.length, 0)}`);
   let index = 0;
   return (
     <div ref={list} id={id} role="listbox" aria-label="Commands" className="slash-menu" onMouseDown={e => e.preventDefault()}>

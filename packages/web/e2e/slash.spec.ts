@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { directTask, machinesOnline, newThread, taskState, expandInTree } from './helpers.ts';
+import { directTask, machinesOnline, newThread, taskState, expandInTree, wholeRows } from './helpers.ts';
 
 // Plan 8, S2 to S4: the slash command menu in both composers, Switchboard's own commands, and Claude's commands sent as
 // typed. The list comes from the coordinator (GET /api/tasks/:id/commands), which has it from the fake Claude's init and
@@ -274,5 +274,17 @@ test.describe('desktop only', () => {
     const names = await optionNames(page);
     for (const want of ['compact', 'context', 'review-pr', 'superpowers:brainstorming']) expect(names).toContain(want);
     for (const hidden of ['color', '__remote-workflow']) expect(names).not.toContain(hidden);
+  });
+});
+
+test.describe('the slash menu in a short window', () => {
+  test.use({ viewport: { width: 1000, height: 500 } });
+
+  test('shows only whole rows', async ({ page }) => {
+    const { threadId, taskId } = await idleTask(page, `Slash rows ${Date.now()}`);
+    await page.goto(`/thread/${threadId}/${taskId}`);
+    await box(page, 'task').fill('/');
+    await expect(menu(page)).toBeVisible();
+    expect(await wholeRows(menu(page))).toEqual({ overflows: true, whole: true });
   });
 });

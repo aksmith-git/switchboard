@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { directTask, machinesOnline, newThread, taskState, UUID } from './helpers.ts';
+import { directTask, machinesOnline, newThread, taskState, UUID, wholeRows } from './helpers.ts';
 
 // Plan 7 WP3: the model and effort pill in both composers, the project picker (the e2e server's mac has "ios" and
 // "website"; the pc only "demo"), Settings' sections, export and clearing the cache, and the command palette. Global
@@ -536,13 +536,7 @@ test.describe('the project picker in a short window', () => {
     const options = picker.getByRole('option');
     await expect(options).toHaveCount(3);
     // It overflows here, and the list ends at a row's bottom: no row is cut off.
-    const fit = await list.evaluate(el => {
-      const top = el.getBoundingClientRect().top;
-      const bottoms = [...el.querySelectorAll('[role="option"]')].map(r => r.getBoundingClientRect().bottom - top);
-      return { overflows: el.scrollHeight > el.clientHeight, height: el.getBoundingClientRect().height, bottoms };
-    });
-    expect(fit.overflows).toBe(true);
-    expect(fit.bottoms.some(b => Math.abs(b - fit.height) < 1)).toBe(true);
+    expect(await wholeRows(list)).toEqual({ overflows: true, whole: true });
 
     // Scrolled to the end, so the second row is half shown at the top: hovering it highlights it and leaves the list
     // where it is (it used to scroll it into view, moving the list under the pointer).
@@ -560,5 +554,15 @@ test.describe('the project picker in a short window', () => {
     await page.keyboard.press('ArrowUp');
     await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(0);
+  });
+  test('the command palette shows only whole rows too', async ({ page }) => {
+    await page.goto('/');
+    await machinesOnline(page);
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    await palette.getByRole('combobox').fill('>');
+    const list = palette.getByRole('listbox');
+    await expect(list.getByRole('option').first()).toBeVisible();
+    expect(await wholeRows(list)).toEqual({ overflows: true, whole: true });
   });
 });

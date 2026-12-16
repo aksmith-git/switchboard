@@ -39,7 +39,15 @@ export function useWholeRows(list: RefObject<HTMLElement | null>, on: boolean, r
       const top = el.getBoundingClientRect().top + el.clientTop - el.scrollTop;
       const bottoms = [...el.querySelectorAll('[role="option"]')].map(r => r.getBoundingClientRect().bottom - top);
       const h = wholeRowsHeight(bottoms, el.clientHeight);
-      if (h !== null) el.style.maxHeight = `${h}px`;
+      if (h !== null) {
+        // h is in the padding box (as clientHeight is); max-height applies to the border or the content box.
+        const cs = getComputedStyle(el);
+        const px = (v: string) => parseFloat(v) || 0;
+        const adjust = cs.boxSizing === 'border-box'
+          ? px(cs.borderTopWidth) + px(cs.borderBottomWidth)
+          : -(px(cs.paddingTop) + px(cs.paddingBottom));
+        el.style.maxHeight = `${h + adjust}px`;
+      }
       el.scrollTop = scrolled;
     };
     fit();

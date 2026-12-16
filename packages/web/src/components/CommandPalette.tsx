@@ -22,7 +22,7 @@ import { composerId } from './Composer.tsx';
 import { StateGlyph } from './Glyphs.tsx';
 import { shownState } from '../subagents.ts';
 import { Icon, type IconName } from './Icons.tsx';
-import { useActiveRow } from './listHooks.ts';
+import { useActiveRow, useWholeRows } from './listHooks.ts';
 import { setTargetEffort, setTargetModel, targetValues, type ModelTarget } from './ModelPill.tsx';
 import { highlight } from './ProjectPicker.tsx';
 
@@ -141,6 +141,7 @@ export function CommandPalette({ context, onClose, onNewThread }: { context: Pal
     return () => { if (opener?.isConnected && (document.activeElement === document.body || !document.activeElement)) opener.focus(); };
   }, []);
   const hover = useActiveRow(list, current, setActive);
+  useWholeRows(list, true, `${q}\n${flat.length}`);
 
   const fail = (e: unknown) => setError(errorText(e));
 
