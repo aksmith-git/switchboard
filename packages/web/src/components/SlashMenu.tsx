@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { SLASH_GROUP_LABEL, type SlashItem, type SlashSection } from '../slash.ts';
+import { useActiveRow } from './listHooks.ts';
 import { highlight } from './ProjectPicker.tsx';
 
 // The slash command menu (plan 8, S2), Claude Code style: typing `/` at the very start of a composer lists the commands
@@ -19,9 +20,7 @@ export function SlashMenu({ id, sections, active, query, onActive, onPick }: {
   onPick: (item: SlashItem) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+  const hover = useActiveRow(list, active, onActive);
   let index = 0;
   return (
     <div ref={list} id={id} role="listbox" aria-label="Commands" className="slash-menu" onMouseDown={e => e.preventDefault()}>
@@ -33,7 +32,7 @@ export function SlashMenu({ id, sections, active, query, onActive, onPick }: {
             return (
               <div key={`${section.group}:${item.name}`} id={`${id}-${i}`} role="option" aria-selected={i === active} data-index={i}
                 data-name={item.name} className={`qp-row slash-row${i === active ? ' active' : ''}`}
-                onMouseMove={() => { if (i !== active) onActive(i); }} onClick={() => onPick(item)}>
+                onMouseMove={e => hover(i, e)} onClick={() => onPick(item)}>
                 <span className="slash-name mono">/{highlight(item.name, query)}</span>
                 {item.argumentHint && <span className="slash-hint mono">{item.argumentHint}</span>}
                 {item.description && <span className="slash-desc">{item.description}</span>}

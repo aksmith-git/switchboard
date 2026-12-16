@@ -16,6 +16,7 @@ import { AttachmentChips } from './Attachments.tsx';
 import { AutoTextarea } from './AutoTextarea.tsx';
 import { Confirm } from './Confirm.tsx';
 import { Icon } from './Icons.tsx';
+import { useActiveRow } from './listHooks.ts';
 import { MoreMenu } from './Menu.tsx';
 import { highlight, ProjectPicker } from './ProjectPicker.tsx';
 import type { SlashOutcome } from './SlashCommands.tsx';
@@ -114,6 +115,8 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
   }, [inline?.machine, inline?.query, inlineDismissed, text, statuses, recents]);
   const inlineCur = Math.min(inlineActive, Math.max(0, inlineList.length - 1));
   const listId = `${inputId}-projects`;
+  const inlineEl = useRef<HTMLUListElement>(null);
+  const hoverInline = useActiveRow(inlineEl, inlineCur, setInlineActive);
   const completeInline = (name: string) => {
     if (!inline) return;
     recentProjects.set(r => withRecent(r, inline.machine, name));
@@ -254,11 +257,11 @@ export function Composer({ draft, threadId, label, placeholder, machines = [], l
         <SlashMenu id={slashId} sections={slash.sections} active={slashCur} query={slashQ ?? ''} onActive={setSlashActive} onPick={completeSlashItem} />
       )}
       {inlineList.length > 0 && inline && (
-        <ul id={listId} role="listbox" aria-label={`Projects on the ${inline.machine}`} className="inline-projects">
+        <ul ref={inlineEl} id={listId} role="listbox" aria-label={`Projects on the ${inline.machine}`} className="inline-projects">
           {inlineList.map((r, i) => (
-            <li key={r.project.name} id={`${listId}-${i}`} role="option" aria-selected={i === inlineCur}
+            <li key={r.project.name} id={`${listId}-${i}`} role="option" data-index={i} aria-selected={i === inlineCur}
               className={`qp-row pp-row${i === inlineCur ? ' active' : ''}`} onMouseDown={e => e.preventDefault()}
-              onMouseMove={() => { if (i !== inlineCur) setInlineActive(i); }} onClick={() => completeInline(r.project.name)}>
+              onMouseMove={e => hoverInline(i, e)} onClick={() => completeInline(r.project.name)}>
               <span className="qp-glyph"><Icon name="threads" size={14} /></span>
               <span className="pp-text"><span className="pp-name">{highlight(r.project.name, inline.query)}{r.recent && <span className="pp-recent">recent</span>}</span></span>
               {r.project.root && <span className="pp-root mono">{r.project.root}</span>}

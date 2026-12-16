@@ -5,6 +5,7 @@ import { rankProjects, shortPath, withRecent } from '../projects.ts';
 import { moveActive } from '../switcher.ts';
 import { recentProjects, usePref } from '../ui.ts';
 import { Icon } from './Icons.tsx';
+import { useActiveRow, useWholeRows } from './listHooks.ts';
 
 // The router composer's project picker (plan 7 P5): the @pc / @mac chip opens a searchable list of that machine's
 // projects (name, folder, root tag), the recent ones first, filtered fuzzily. "Let the router choose" is first; when
@@ -56,9 +57,8 @@ export function ProjectPicker({ machine, projects, current, active, anchor, shee
       if (anchor?.isConnected && (!at || at === document.body || at === input.current)) anchor.focus();
     };
   }, [anchor]);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${cur}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [cur]);
+  const hover = useActiveRow(list, cur, setActive);
+  useWholeRows(list, !sheet, options.length);
 
   const choose = (o: Option) => {
     if (o.kind === 'clear') onClear();
@@ -101,7 +101,7 @@ export function ProjectPicker({ machine, projects, current, active, anchor, shee
         {options.map((o, i) => (
           <li key={o.kind === 'project' ? o.project.name : o.kind} id={optionId(i)} role="option" data-index={i}
             aria-selected={i === cur} className={`qp-row pp-row${i === cur ? ' active' : ''}${o.kind === 'project' && o.project.name === current ? ' current' : ''}`}
-            onMouseMove={() => { if (i !== cur) setActive(i); }} onClick={() => choose(o)}>
+            onMouseMove={e => hover(i, e)} onClick={() => choose(o)}>
             {o.kind === 'router' && (
               <>
                 <span className="qp-glyph"><Icon name="router" size={14} /></span>

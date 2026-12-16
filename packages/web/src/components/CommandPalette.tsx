@@ -22,6 +22,7 @@ import { composerId } from './Composer.tsx';
 import { StateGlyph } from './Glyphs.tsx';
 import { shownState } from '../subagents.ts';
 import { Icon, type IconName } from './Icons.tsx';
+import { useActiveRow } from './listHooks.ts';
 import { setTargetEffort, setTargetModel, targetValues, type ModelTarget } from './ModelPill.tsx';
 import { highlight } from './ProjectPicker.tsx';
 
@@ -139,9 +140,7 @@ export function CommandPalette({ context, onClose, onNewThread }: { context: Pal
     input.current?.focus();
     return () => { if (opener?.isConnected && (document.activeElement === document.body || !document.activeElement)) opener.focus(); };
   }, []);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${current}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [current]);
+  const hover = useActiveRow(list, current, setActive);
 
   const fail = (e: unknown) => setError(errorText(e));
 
@@ -253,7 +252,7 @@ export function CommandPalette({ context, onClose, onNewThread }: { context: Pal
                 const i = index++;
                 return (
                   <div key={item.id} id={optionId(i)} role="option" aria-selected={i === current} data-index={i} data-id={item.id}
-                    className={`qp-row${i === current ? ' active' : ''}`} onMouseMove={() => { if (i !== current) setActive(i); }}
+                    className={`qp-row${i === current ? ' active' : ''}`} onMouseMove={e => hover(i, e)}
                     onClick={() => run(item)}>
                     <Row item={item} payload={payloads.get(item.id)} query={parsePaletteQuery(q).text} now={now} />
                   </div>
