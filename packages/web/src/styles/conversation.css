@@ -496,6 +496,6 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
   font-size: 11px; line-height: 16px; color: var(--sb-fg-muted); text-align: left; font-variant-numeric: tabular-nums;
 }
 .msg-time:hover, .msg-time[aria-pressed="true"] { color: var(--sb-fg-body); }
-.msg-time:focus-visible { outline: 1px solid var(--sb-focus); outline-offset: 1px; border-radius: 2px; }
+.msg-time:focus-visible { outline-offset: 1px; border-radius: 2px; } /* the app's 2 px ring (base.css), just outside the text */
 .msg-user .msg-time { margin-top: 4px; }
 @media (pointer: coarse) { .msg-time { padding: 4px 0; margin-top: 0; } }
