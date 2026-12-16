@@ -1,7 +1,7 @@
 # Example configs
 
-Switchboard reads its configs from `~/.switchboard/` on each machine. `node scripts/setup.ts` writes them for you,
-with fresh tokens and keys (see the comment at the top of that script). These examples show what the files hold, for
+Switchboard reads its configs from `~/.switchboard/` on each machine. `npm run setup` writes them for you, with fresh
+tokens and keys (see the comment at the top of scripts/setup.ts). These examples show what the files hold, for
 reference or for setting things up by hand. JSON has no comments, so the fields are described here. Every config is
 checked strictly when the service starts: an unknown key is an error.
 
@@ -15,7 +15,8 @@ Keep the real files private (`chmod 600`). They hold the runner tokens and the V
 |---|---|
 | `owner.name` | How Claude is told about you in the router's prompt, tool descriptions and approval messages, for example `"Sam"`. Leave it out and Claude is told "the user". |
 | `listen` | Where the coordinator listens. Keep it on `127.0.0.1`, and reach it only through `tailscale serve --bg 7700`. |
-| `allowedLogins` | The Tailscale logins allowed into the app (the `Tailscale-User-Login` header that `tailscale serve` adds). |
+| `access` | `"tailnet"` (the default): only the Tailscale logins in `allowedLogins`, through `tailscale serve`. `"local"`: no Tailscale and no logins; only a browser or script on this computer, at `http://127.0.0.1:<port>`, talking to the coordinator directly (requests forwarded by a proxy or `tailscale serve`, other host names and other sites' pages are refused). In local mode `listen` and every runner in `machines` must be on `127.0.0.1`. The first `npm run setup` writes `"local"`; `npm run setup -- tailnet` changes it. |
+| `allowedLogins` | The Tailscale logins allowed into the app (the `Tailscale-User-Login` header that `tailscale serve` adds). At least one in tailnet mode; not used in local mode. |
 | `machines` | One entry per machine: the runner's WebSocket address (`ws://127.0.0.1:7710` for the hub's own runner, `ws://<tailscale IPv4>:7710` for the others) and that runner's token. Machine names are 1–32 lower-case letters, digits and dashes. |
 | `vapid` | The Web Push keys (`npx web-push generate-vapid-keys`) and the subject, which is the app's `https://` address. Without them, push notifications are off. |
 | `router.machine` | Seeds the default router machine, once: the first time the coordinator starts with this version it is copied into Settings, and Settings (Defaults → The router → Default machine) rules after that. Left out, no default: the first machine that is usable. |
@@ -33,7 +34,7 @@ Keep the real files private (`chmod 600`). They hold the runner tokens and the V
 | `machine` | This machine's name. It must match its key in the coordinator's `machines`. |
 | `listen` | On the hub, `127.0.0.1:7710`. Elsewhere, this machine's Tailscale IPv4 address with port 7710. Never `0.0.0.0`. |
 | `token` | This runner's token. The coordinator sends the same token. Use at least 32 random characters. |
-| `allowedCaller` | The hub's Tailscale machine name. Calls from any other machine are refused (checked with `tailscale whois`). |
+| `allowedCaller` | The hub's Tailscale machine name. Calls from any other machine are refused (checked with `tailscale whois`). A local-only setup has `"this-computer"` here: its runner listens on 127.0.0.1 only, so the name is never asked for. |
 | `allowLocalhost` | `true` only on the hub, where the coordinator calls from the same machine. |
 | `projects` | Named project folders: `"name": "folder"`. Claude only ever starts in a listed project. |
 | `projectRoots` | Folders whose subfolders are all projects, each with a short `tag`. Keep them narrow. |

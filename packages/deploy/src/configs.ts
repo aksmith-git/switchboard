@@ -79,6 +79,103 @@ export function hubConfigs(i: HubInput): { coordinator: Record<string, unknown>;
   };
 }
 
+/** The VAPID subject of a local-only setup, which has no https address of its own (push needs a mailto: or https: one). */
+export const LOCAL_VAPID_SUBJECT = 'mailto:switchboard@localhost';
+/**
+ * A local-only runner's allowedCaller. The runner listens on 127.0.0.1 only and lets localhost in, so this Tailscale
+ * name is never asked for; `setup.ts tailnet` replaces it with the hub's real name.
+ */
+export const LOCAL_CALLER = 'this-computer';
+
+export interface Ports {
+  /** The coordinator's port on 127.0.0.1 (the app's address in local mode; what tailscale serve forwards to). */
+  coordinator: number;
+  /** The hub runner's port on 127.0.0.1. */
+  runner: number;
+  /** The runner's one-runner-per-machine lock port (runner config lockPort). */
+  lock: number;
+}
+
+export const DEFAULT_PORTS: Ports = { coordinator: 7700, runner: RUNNER_PORT, lock: 7719 };
+
+export interface LocalInput {
+  owner: string | null;
+  name: string;
+  /** The folder for the configs and the data: null keeps the defaults (~/.switchboard). */
+  dataDir: string | null;
+  /** Where the router sessions run (normally <dataDir>/routers). */
+  routerDir: string;
+  token: string;
+  vapid: { publicKey: string; privateKey: string };
+  projects: Record<string, string>;
+  projectRoots: ProjectRoot[];
+  ports: Ports;
+  /** Where Claude Code is; null: found automatically. */
+  claudePath?: string | null;
+  logFile?: string | null;
+}
+
+/**
+ * A one-machine setup that needs no Tailscale: the coordinator in "local" access mode (only a browser on this
+ * computer, at http://127.0.0.1:<port>) and its runner, both on loopback. `tailnetConfigs` later turns it into a hub.
+ */
+export function localConfigs(i: LocalInput): { coordinator: Record<string, unknown>; runner: Record<string, unknown> } {
+  needName(i.name);
+  const data = i.dataDir ? { dataDir: i.dataDir } : {};
+  return {
+    coordinator: {
+      ...(i.owner ? { owner: { name: i.owner } } : {}),
+      access: 'local',
+      listen: `127.0.0.1:${i.ports.coordinator}`,
+      machines: { [i.name]: { url: `ws://127.0.0.1:${i.ports.runner}`, token: i.token } },
+      vapid: { publicKey: i.vapid.publicKey, privateKey: i.vapid.privateKey, subject: LOCAL_VAPID_SUBJECT },
+      router: { machine: i.name },
+      ...data,
+    },
+    runner: {
+      machine: i.name,
+      listen: [`127.0.0.1:${i.ports.runner}`],
+      token: i.token,
+      allowedCaller: LOCAL_CALLER,
+      allowLocalhost: true,
+      projects: i.projects,
+      projectRoots: i.projectRoots,
+      routerDir: i.routerDir,
+      ...(i.ports.lock !== DEFAULT_PORTS.lock ? { lockPort: i.ports.lock } : {}),
+      ...data,
+      ...(i.claudePath ? { claudePath: i.claudePath } : {}),
+      ...(i.logFile ? { logFile: i.logFile } : {}),
+    },
+  };
+}
+
+/**
+ * A local-only setup made into a hub for the tailnet (or a hub's configs with more logins): access "tailnet", the
+ * hub's own login let in, the app's https address as the push subject, and the hub's Tailscale name as its runner's
+ * allowed caller. Tokens, keys, ports, projects and machines are kept. Pure; `setup.ts tailnet` writes the files.
+ */
+export function tailnetConfigs(
+  coordinator: Record<string, unknown>, runner: Record<string, unknown>, self: { login: string; host: string; serveUrl: string }, logins: string[] = [],
+): { coordinator: Record<string, unknown>; runner: Record<string, unknown> } {
+  const vapid = coordinator.vapid as { publicKey: string; privateKey: string; subject: string } | null | undefined;
+  const before = Array.isArray(coordinator.allowedLogins) ? coordinator.allowedLogins as string[] : [];
+  return {
+    coordinator: {
+      ...coordinator,
+      access: 'tailnet',
+      allowedLogins: [...new Set([...before, self.login, ...logins])],
+      ...(vapid ? { vapid: { ...vapid, subject: self.serveUrl } } : {}),
+    },
+    runner: { ...runner, allowedCaller: self.host },
+  };
+}
+
+/** The coordinator's port (from its listen address), for `tailscale serve --bg <port>` and the app's local address. */
+export function coordinatorPort(coordinator: Record<string, unknown>): number {
+  const listen = typeof coordinator.listen === 'string' ? coordinator.listen : COORDINATOR_LISTEN;
+  return Number(listen.slice(listen.lastIndexOf(':') + 1));
+}
+
 /** Another machine's runner config: on its Tailscale address, letting in only the hub. */
 export function machineRunnerConfig(i: MachineInput): Record<string, unknown> {
   needName(i.name);

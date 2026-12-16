@@ -17,38 +17,54 @@ home-screen app need HTTPS.
 
 ## First install
 
-On the hub:
+Get Switchboard: a release package from GitHub Releases (prebuilt: unpack it, nothing to build), or a clone. Then, in
+its folder, `npm run setup` (`scripts/setup.mjs`, which checks Node and the packages, then `scripts/setup.ts`; the
+comment at the top of `setup.ts` lists every command and option). It checks Node, Claude Code and Tailscale, writes a
+**local-only** setup the first time, builds the web app in a clone, starts Switchboard in the terminal and prints its
+address. Run again, it keeps the configs and data as they are and just starts.
+
+**Local only** (`"access": "local"` in coordinator.json): the coordinator and its runner on `127.0.0.1`, no Tailscale,
+no logins. The coordinator answers only direct requests from this computer: a loopback peer, a Host of `127.0.0.1`,
+`localhost` or `[::1]`, no proxy headers (`Tailscale-User-Login`, `X-Forwarded-For`, …) and no Origin but its own
+(`packages/coordinator/src/api/auth.ts` `checkLocal`). Its config may not name a runner off this computer.
+
+**For the tailnet**, on the hub:
 
 ```
-git clone <this repo> switchboard && cd switchboard && npm ci && npm run build:web
-node scripts/setup.ts hub --owner "Sam" --project-root ~/code
+npm run setup -- tailnet                 # a local setup becomes the hub: lets in this machine's Tailscale login
 tailscale serve --bg 7700
-node scripts/setup.ts service install
-node scripts/setup.ts doctor
+npm run setup -- service install
+npm run setup -- doctor
 ```
 
-`--owner` is how Claude is told about you (left out, "the user"). `--project-root` makes every subfolder of a folder a
-project; `--project name=folder` adds one folder. Then open `https://<hub>.<tailnet>.ts.net` on your phone. On an
-iPhone, use Safari → Share → Add to Home Screen, then allow notifications in the app's Settings. On a desktop, use the
-install button in the browser's address bar.
+`tailnet` keeps the tokens, keys, ports, projects and data, and keeps a `.bak` copy of each config it changes. On a
+fresh machine, `npm run setup -- hub --owner "Sam" --project-root ~/code` writes a tailnet hub directly. `--login`
+lets in more Tailscale logins. `--owner` is how Claude is told about you (left out, "the user"). `--project-root`
+makes every subfolder of a folder a project; `--project name=folder` adds one folder. Then open
+`https://<hub>.<tailnet>.ts.net` on your phone. On an iPhone, use Safari → Share → Add to Home Screen, then allow
+notifications in the app's Settings. On a desktop, use the install button in the browser's address bar.
 
 To add a machine, run this on the hub:
 
 ```
-node scripts/setup.ts add-machine laptop          # --host <tailscale name> if it differs from the name
+npm run setup -- add-machine laptop      # --host <tailscale name> if it differs from the name
 tailscale file cp ~/.switchboard/join-laptop.json laptop:
 ```
 
-Then on the new machine:
+Then on the new machine, in a package or a clone:
 
 ```
-git clone <this repo> switchboard && cd switchboard && npm ci
-node scripts/setup.ts join --file <the join file> --project-root ~/code
-node scripts/setup.ts service install
+npm run setup -- join --file <the join file> --project-root ~/code
+npm run setup -- service install
 ```
 
 Delete both copies of the join file afterwards (it holds the machine's token). Restart the hub's coordinator so it
-connects to the new machine (`node scripts/setup.ts service install` on the hub restarts it).
+connects to the new machine (`npm run setup -- service install` on the hub restarts it).
+
+**A second, separate Switchboard** (to try something without touching the real one): every command takes
+`--dir <folder>` (or `SWITCHBOARD_HOME`) for its configs and data, and the first setup takes `--port`,
+`--runner-port` and `--lock-port`. For example `npm run setup -- --dir /tmp/sb-try --port 17700 --runner-port 17710
+--lock-port 17719`, then `npm start -- --dir /tmp/sb-try`. Services are only for the default folder.
 
 `service install` starts Switchboard at login from the clone it is run in:
 - **macOS**: LaunchAgents `dev.switchboard.coordinator` and `dev.switchboard.runner`, logging to `~/Library/Logs/Switchboard/`.
@@ -61,8 +77,12 @@ The configs are described in [config/README.md](../../config/README.md).
 
 ## Updating
 
-**From a clone** (the default after `setup.ts`): `git pull`, `npm ci`, `npm run build:web` on the hub, then restart
-the services (`node scripts/setup.ts service install`).
+**From a release package:** unpack the new version into a new folder, stop the old one, run `npm run setup` there and
+`npm run setup -- service install` (the services run from the folder they were installed from). The configs and data
+in `~/.switchboard` are kept.
+
+**From a clone:** `git pull`, then `npm run setup` (it runs `npm ci` when package-lock.json changed and rebuilds the
+web app when its sources changed), then restart the services (`npm run setup -- service install`).
 
 **As releases on a Mac hub** (optional): `scripts/deploy.ts` copies the committed HEAD, plus the built web app, to
 `~/Switchboard/releases/<UTC time>-<commit>/`, points `~/Switchboard/current` at it, and restarts the coordinator.
@@ -113,7 +133,7 @@ every build, so any checkout, worktree or fresh clone builds and deploys the sam
 ## Check
 
 ```
-node scripts/setup.ts doctor                  # on any machine: Node, Claude, Tailscale, the configs
+npm run setup -- doctor                  # on any machine: Node, Claude, Tailscale, the configs
 npm run test:live:deploy                      # through the app address (deploy.json "app"): machines, versions, projects
 npm run test:live:deploy -- --task            # also one haiku turn on each machine (a few cents), in the thread "Deploy check"
 node scripts/live-check.ts --local [--task]   # on the hub, straight to 127.0.0.1
@@ -141,7 +161,7 @@ runner. With FileVault on, nothing runs after a power cut until someone signs in
 
 ## Remove
 
-- **Any machine:** `node scripts/setup.ts service remove`, then delete `~/.switchboard` if the data should go too.
+- **Any machine:** `npm run setup -- service remove`, then delete `~/.switchboard` if the data should go too.
 - **The hub:** also `tailscale serve reset`.
 - **A release-based Mac hub:** use `node ~/Switchboard/current/scripts/mac/install-agents.ts --uninstall` and delete
   `~/Switchboard`.

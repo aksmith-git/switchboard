@@ -61,5 +61,20 @@ instead of the data.
 
 ## Releases and tags
 
-Tag a release on the default branch after CI is green: `git tag -a vX.Y.Z -m "..."`, then `git push origin vX.Y.Z`.
-Push tags only when you mean to publish a version. Write release notes from the commit messages since the last tag.
+A release is a GitHub Release with a prebuilt package, made by `.github/workflows/release.yml` from a version tag.
+
+1. Set the version in the root `package.json` and every `packages/*/package.json` (all the same, `x.y.z`), commit,
+   merge to the default branch, push, and wait for CI.
+2. Try the package locally: `npm run package` (builds `release/switchboard-<version>.tar.gz` and `.zip`,
+   `SHA256SUMS.txt` and `release-notes.md` from the committed code, with the leak check), then
+   `npm run package:test` (unpacks each archive into a temporary folder, sets it up with its own ports and data, starts
+   it, checks it and stops it; never touches `~/.switchboard`). Read `release/release-notes.md`.
+3. Optional dry run in CI: Actions → Release → Run workflow. It runs the checks, builds the package and tests it on
+   Linux, macOS and Windows, and keeps it as a workflow artifact; nothing is published.
+4. Tag and push the tag: `git tag -a vX.Y.Z -m "Switchboard X.Y.Z"`, `git push origin vX.Y.Z`. The workflow checks
+   that the tag matches `package.json`, runs the full checks (`ci.yml`), builds the package once, tests it on the
+   three systems, and only then publishes the release. A tag with a pre-release part (`v1.0.0-rc.1`) makes a
+   pre-release.
+
+Push tags only when you mean to publish a version. The notes list the commit subjects since the previous tag, so write
+them for readers.

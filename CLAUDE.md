@@ -22,7 +22,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 - packages/coordinator: SQLite store, runner links, Claude control-protocol driver, task states, approvals, Web Push,
   usage, presence (src/presence.ts: while Switchboard is in use on any device, phone included, no pushes go out), thread
   titles (src/titles.ts: after a thread's first message, a runner asks haiku for a short title in the background), REST
-  API and `/ws` behind the `tailscale serve` login header, the per-thread router (src/router/: prefix parsing, the router
+  API and `/ws` behind the `tailscale serve` login header (or, with `"access": "local"`, the one-computer try-out:
+  only direct requests from this computer, src/api/auth.ts `checkLocal`; config.ts keeps it all on loopback), the per-thread router (src/router/: prefix parsing, the router
   service, its MCP server at `/mcp` and tools, handoff briefs), the task MCP server at `/mcp/task` (src/tasks/tools.ts:
   a task renames itself or its thread, hands a file to the user with `share_file`: src/shares/, served at
   `/api/files/:id` from the runner's src/shares.ts, or starts another task in its thread with `start_task` after the
@@ -89,15 +90,21 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
     icon. A new icon design also bumps the `?v=N` on every icon URL (index.html, manifest, sw.js).
 - packages/deploy: pure deployment logic with tests: the configs of a hub and its machines (configs.ts), the Mac
   LaunchAgents (launchd.ts), the Linux systemd user units (systemd.ts), the Windows start-up shortcut and logon task
-  (pcStartup.ts), the release check's scanning (releaseCheck.ts; scripts/release-check.ts runs it).
+  (pcStartup.ts), the release check's scanning (releaseCheck.ts; scripts/release-check.ts runs it), the one-command
+  setup's helpers (quickstart.ts; localConfigs/tailnetConfigs in configs.ts), the release package's rules
+  (releasePackage.ts: version vs tag, what must never be in it, checksums, notes).
 - config/: example configs, described in config/README.md (a test checks they parse).
 - testing/fake-claude.cjs: stand-in for `claude` used by every test. testing/fixtures/claude: recorded real output.
 - scripts/: probe-claude.ts (probes the real CLI), runner-smoke.ts (real runner + real Claude, `npm run test:live`),
   coordinator-smoke.ts (real runner + coordinator + real Claude, `npm run test:live:coordinator`), router-smoke.ts
   (the router with the real Claude, `npm run test:live:router`), e2e-server.ts (the Playwright test server),
   make-icons.ts (draws the app icons and favicon from the hub-and-nodes design: `node scripts/make-icons.ts`),
-  companion-shots.ts (screenshots of the cat in a dev-only preview), setup.ts (first-run setup: hub, add-machine,
-  join, doctor, service install|remove; `npm run setup`), deploy.ts (`npm run deploy`: releases on a Mac hub, over
+  companion-shots.ts (screenshots of the cat in a dev-only preview), setup.mjs (the entry of `npm run setup` and
+  `npm start`: checks Node, runs npm ci in a clone when needed, links the workspace packages; plain JS so old Node gets a
+  clear message) and setup.ts (the quick start: checks, a local-only config, the web build, start; tailnet, hub,
+  add-machine, join, doctor, service install|remove; `--dir`/ports for a separate test install; tested by
+  packages/deploy/test/setup.test.ts), package.ts (`npm run package`: the release package in release/) and
+  package-test.ts (`npm run package:test`: installs and starts it in a temp folder), deploy.ts (`npm run deploy`: releases on a Mac hub, over
   SSH or `--local`), live-check.ts (`npm run test:live:deploy`), mac/install-agents.ts and mac/install-release.sh (run
   on a release-based Mac hub), pc/install-startup.ts (a Windows runner's start-up).
 - docs/architecture.md: how the parts fit together. docs/notes/deploy.md: what runs where, deploying, checking,
@@ -123,6 +130,12 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   the commits no remote has yet (`-- --range <rev>`, `-- --tree` for every tracked file). .githooks/pre-push runs it
   with the tests once `git config core.hooksPath .githooks` is set. Hits never print the matched text.
 - CI: .github/workflows/ci.yml (typecheck, lint and unit tests on Linux, macOS and Windows; e2e on Linux; gitleaks).
+  .github/workflows/release.yml: on a `v*` tag, ci.yml, then the package built once, installed and started on all three,
+  then a GitHub Release (only that job may write). Run by hand it is a dry run. docs/notes/workflow.md "Releases".
+- `npm run package` / `npm run package:test`: build the release package from HEAD (leak-checked) and try it in a temp
+  folder with its own ports and data. Versions: the root and every packages/*/package.json, all the same.
+- `npm run setup`: the quick start (safe to re-run: never replaces a config or the database); `npm start` runs it in
+  the terminal. Try it with `-- --dir <temp> --port … --runner-port … --lock-port …`, never against ~/.switchboard.
 - `npm run setup -- doctor`: checks Node, Claude Code, Tailscale and the configs on this machine.
 - `npm run deploy`: deploys the committed code as a release to a Mac hub over SSH, or on the hub with `-- --local`
   (`-- --restart-runner` also restarts its runner). Runners on other machines run from a clone: pull, then restart.
@@ -132,7 +145,7 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   launchd does).
 
 ## Rules
-- Node >= 24 runs the TypeScript directly: no build step. Import with `.ts` extensions. Only erasable syntax: no enum,
+- Node >= 24 runs the TypeScript directly: no build step (scripts/setup.mjs is the one plain-JS file). Import with `.ts` extensions. Only erasable syntax: no enum,
   no namespace, no constructor parameter properties. Use `import type` for types.
 - The runner never accepts raw `claude` arguments or paths from the network: only project names from its own config.
   The one exception is `POST /shares` (src/shares.ts), which takes a path inside a project once, checks it (real path inside

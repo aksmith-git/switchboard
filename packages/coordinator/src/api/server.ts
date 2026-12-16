@@ -17,11 +17,13 @@ import { coordinatorStats } from '../stats.ts';
 import { taskStream, threadStream } from '../store/store.ts';
 import { shareHeaders } from '../shares/mime.ts';
 import { showsInline } from '../uploads/message.ts';
-import { checkLogin, LOGIN_HEADER } from './auth.ts';
+import { checkLocal, checkLogin, LOGIN_HEADER } from './auth.ts';
 import { clientIp } from '../machines/openUrl.ts';
 
 export interface ApiOptions {
   allowedLogins: string[];
+  /** 'local': only a browser on this computer, no Tailscale login (auth.ts checkLocal); default 'tailnet'. */
+  access?: 'tailnet' | 'local';
   /** The VAPID public key the web app subscribes with; null when push is not set up. */
   vapidPublicKey: string | null;
   /** How often /ws pings each client; a client that misses one ping is dropped. */
@@ -79,7 +81,8 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
     // login.
     const path = req.url.split('?')[0];
     if (path === '/mcp' || path === '/mcp/task') return;
-    checkLogin(req.headers[LOGIN_HEADER], o.allowedLogins);
+    if (o.access === 'local') checkLocal(req);
+    else checkLogin(req.headers[LOGIN_HEADER], o.allowedLogins);
   });
 
   app.setErrorHandler((err: Error, _req, reply) => {

@@ -16,8 +16,10 @@ const runTask = process.argv.includes('--task');
 const home = join(homedir(), '.switchboard');
 const readJson = <T>(file: string): T => JSON.parse(readFileSync(join(home, file), 'utf8')) as T;
 
-const base = local ? 'http://127.0.0.1:7700' : readJson<{ app: string }>('deploy.json').app;
-const login: Record<string, string> = local ? { 'tailscale-user-login': readJson<{ allowedLogins: string[] }>('coordinator.json').allowedLogins[0] } : {};
+const coordinator = local ? readJson<{ access?: string; listen?: string; allowedLogins?: string[] }>('coordinator.json') : null;
+const base = coordinator ? `http://${coordinator.listen ?? '127.0.0.1:7700'}` : readJson<{ app: string }>('deploy.json').app;
+// A local-only coordinator takes no login header (it refuses one); a tailnet hub, reached directly, needs an allowed one.
+const login: Record<string, string> = coordinator && coordinator.access !== 'local' ? { 'tailscale-user-login': coordinator.allowedLogins?.[0] ?? '' } : {};
 
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   // Fastify refuses a JSON content type with an empty body, so the header goes only with a body.

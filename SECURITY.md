@@ -24,6 +24,7 @@ each machine; Tailscale itself.
 |---|---|
 | Internet → coordinator | The coordinator binds to `127.0.0.1` and is published only with `tailscale serve` (never Funnel). |
 | Tailnet → coordinator | Every API request and WebSocket needs a Tailscale login listed in `allowedLogins`, taken from the header `tailscale serve` sets. The MCP endpoints use per-process bearer tokens (only their hashes are stored). |
+| This computer → a local-only coordinator | With `"access": "local"` (the one-computer try-out) there is no login: only a loopback peer, a Host of `127.0.0.1`/`localhost`/`[::1]`, no proxy headers (so nothing through `tailscale serve`, Funnel or a tunnel) and no Origin but its own (no other site's page, no DNS rebinding). The config refuses any runner or listen address off loopback. Any local program can reach it, as with the hub's `127.0.0.1`. |
 | Network → runner | A per-machine 256-bit token, compared in constant time, **and** a `tailscale whois` check that the caller is the hub. |
 | Coordinator → runner | Structured requests only. The runner builds the `claude` command line itself, from project *names* in its own allowlist; it never accepts arguments or paths from the network. Upload file names are reduced to safe base names. |
 | Claude → the machine | Claude Code's own permission modes. Auto by default, with anything it does not approve itself sent to the owner; Bypass is per task, confirmed, and audited. The router has no built-in tools at all. |

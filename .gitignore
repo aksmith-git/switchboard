@@ -45,3 +45,6 @@ desktop.ini
 *.gltf
 private/overlay/
 /overlay/
+
+# Release packages (npm run package)
+/release/

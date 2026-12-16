@@ -82,86 +82,110 @@ flowchart LR
 
 More detail: [docs/architecture.md](docs/architecture.md).
 
-## Requirements
+## Screenshots
 
-- **Node.js 24 or newer** on every machine.
-- **Claude Code**, installed and signed in on every machine, with your own subscription or API key. Switchboard uses
-  whatever account each machine's `claude` is signed in to.
-- **Tailscale** on every machine and on your phone, all in the same tailnet, with
-  [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) turned on (admin console → DNS → HTTPS
-  Certificates). Service workers, push notifications and the home-screen app need HTTPS.
-- **git**, to clone this repository.
+<!-- Screenshots go here (a later job): the phone app, the desktop workbench, an approval card. Keep them free of
+     real hostnames, tailnet names, emails and project names. -->
 
-### Why Tailscale is required
-
-In this version Tailscale is the authentication layer, not just the network:
-
-- the coordinator lets in only the Tailscale logins you list, using the identity header `tailscale serve` adds;
-- each runner checks that the caller is your hub, with `tailscale whois`, in addition to a per-machine token;
-- nothing listens on a public interface and no ports are opened on your router.
-
-Other private networks (WireGuard, ZeroTier, a LAN, a reverse proxy with its own login) are **not supported yet**,
-because they would need a different way to identify callers. Please don't put Switchboard behind one by hand.
+_Screenshots are coming._
 
 ## Quick start
 
-### 1. Set up the hub
+### Try it on one computer
 
-Pick an always-on Mac or Linux machine. With Node, Claude Code (signed in) and Tailscale installed:
+You need **Node.js 24 or newer** and **[Claude Code](https://docs.claude.com/en/docs/claude-code/setup)**, signed in
+(run `claude` once). A Mac or a Linux machine; Windows machines can be linked later as runners.
+
+Download the latest package from [Releases](../../releases) and unpack it (or `git clone` this repository), then in
+its folder:
 
 ```sh
-git clone https://github.com/<owner>/switchboard.git && cd switchboard
-npm ci
-npm run build:web
-node scripts/setup.ts hub --owner "Sam" --project-root ~/code
-tailscale serve --bg 7700
-node scripts/setup.ts service install
-node scripts/setup.ts doctor
+npm run setup
 ```
 
-- `--owner` is the name Claude uses for you (left out, "the user").
-- `--project-root ~/code` makes every folder inside `~/code` a project. Use `--project name=folder` to add a single
-  folder. Keep roots narrow: Claude can be started in any project they contain.
-- `setup.ts hub` writes `~/.switchboard/coordinator.json` and `runner.json` (readable by you only) with fresh tokens
-  and push keys, and lets in the hub's own Tailscale login (`--login` adds more). It never prints a token or key.
-- `service install` starts Switchboard at login: LaunchAgents on macOS, `systemctl --user` units on Linux.
+That one command checks Node, Claude Code and Tailscale and says how to fix anything missing, writes a setup for this
+computer only (in `~/.switchboard`, readable by you only), builds the web app if you cloned, starts Switchboard and
+prints the address: **http://127.0.0.1:7700**. Open it in a browser on the same computer.
 
-Now open `https://<hub>.<tailnet>.ts.net` in a browser on your tailnet.
+- Your projects are the folders in `~/switchboard-projects` (made for you). To use another folder, run the first setup
+  with `--project-root ~/code` (every folder in it becomes a project; keep it narrow). `--owner "Sam"` tells Claude
+  your name.
+- `Ctrl-C` stops it and `npm start` starts it again. `npm run setup -- service install` keeps it running at login
+  (launchd on macOS, `systemctl --user` on Linux).
+- Running `npm run setup` again is safe: it never replaces your configs or your data.
+- This try-out needs no Tailscale and answers only this computer: it refuses other machines, anything that comes
+  through a proxy (including `tailscale serve`), and pages from other web sites. Use it on a computer only you use.
 
-### 2. Add a machine
+### Use it from your phone and other machines
 
-On the hub:
+Switchboard uses [Tailscale](https://tailscale.com) as its sign-in and its private network: the app lets in only the
+Tailscale logins you list, each runner checks that the caller is your hub, and nothing listens on a public address.
+Install Tailscale on this computer (the **hub**, best one that is always on) and on your phone, all in the same tailnet,
+and turn on [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) (admin console → DNS → HTTPS
+Certificates). Then:
 
 ```sh
-node scripts/setup.ts add-machine laptop                 # --host <tailscale name> if it differs
+npm run setup -- tailnet            # this computer becomes the hub; lets in your own Tailscale login
+tailscale serve --bg 7700           # the app, on your tailnet only (never use funnel)
+npm run setup -- service install    # (re)start at login
+```
+
+Open `https://<hub>.<tailnet>.ts.net` on your phone, then add it to the home screen:
+
+- **iPhone and iPad:** in Safari, Share → **Add to Home Screen**. Open it from the home screen and turn on
+  notifications in its Settings (iOS allows web push only for home-screen apps).
+- **Android:** in Chrome, the menu → **Install app** (or **Add to Home screen**), then allow notifications.
+- **Desktop:** the install button in the address bar, or just a tab.
+
+Other private networks (a LAN, WireGuard, a reverse proxy with its own login) are **not supported yet**: they would need
+another way to know who is calling. Please don't put Switchboard behind one by hand.
+
+### Add a machine
+
+Each extra machine (macOS, Linux or Windows) needs Node 24, Claude Code signed in, and Tailscale. On the hub:
+
+```sh
+npm run setup -- add-machine laptop                   # --host <tailscale name> if it differs
 tailscale file cp ~/.switchboard/join-laptop.json laptop:
-node scripts/setup.ts service install                    # restarts the coordinator so it connects
+npm run setup -- service install                      # restarts the hub so it connects
 ```
 
-On the new machine (macOS, Linux or Windows), with Node, Claude Code (signed in) and Tailscale installed:
+On the new machine, in an unpacked package (or a clone):
 
 ```sh
-git clone https://github.com/<owner>/switchboard.git && cd switchboard
-npm ci
-node scripts/setup.ts join --file <path to join-laptop.json> --project-root ~/code
-node scripts/setup.ts service install
-node scripts/setup.ts doctor
+npm run setup -- join --file <path to join-laptop.json> --project-root ~/code
+npm run setup -- service install
 ```
 
-Delete both copies of the join file afterwards: it holds that machine's token. Repeat for as many machines as you
-like.
+Then delete both copies of the join file (it holds that machine's token). `npm run setup -- doctor` on any machine
+checks everything and says what to fix.
 
-### 3. Install the app on your phone
+### Upgrade
 
-Make sure Tailscale is connected on the phone, then open `https://<hub>.<tailnet>.ts.net`.
+Update every machine to the same version: the hub and its runners talk a versioned protocol.
 
-- **iPhone and iPad:** in Safari, tap Share → **Add to Home Screen**. Open Switchboard from the home screen, then turn
-  on notifications in its Settings (iOS allows web push only for home-screen apps).
-- **Android:** in Chrome, open the menu → **Install app** (or **Add to Home screen**), then allow notifications.
-- **Desktop:** use the install button in the address bar, or just keep a tab open.
+- **From a package:** unpack the new version into a new folder, stop the old one (`Ctrl-C`, or
+  `npm run setup -- service remove` in the old folder), then in the new folder run `npm run setup` and, if you use the
+  service, `npm run setup -- service install`. Delete the old folder. Your configs and data stay in `~/.switchboard`.
+- **From a clone:** `git pull`, then `npm run setup` (it installs packages and rebuilds what changed) and
+  `npm run setup -- service install` to restart the service.
 
-Updating, removing, running releases on a Mac hub, and every config option: [docs/notes/deploy.md](docs/notes/deploy.md). How changes are made and published: [docs/notes/workflow.md](docs/notes/workflow.md)
-and [config/README.md](config/README.md).
+The database is upgraded when the coordinator starts; [docs/notes/deploy.md](docs/notes/deploy.md#updating) shows how to
+back it up first.
+
+### Uninstall
+
+```sh
+npm run setup -- service remove     # in Switchboard's folder, on each machine
+tailscale serve reset               # on the hub, if you used the tailnet
+```
+
+Then delete Switchboard's folder and `~/.switchboard` (your configs, tokens, keys and the database; on Windows
+`%USERPROFILE%\.switchboard`). `~/switchboard-projects` holds your own projects: keep it or delete it as you like.
+
+More: running releases on a Mac hub, every config option, and a manual setup in
+[docs/notes/deploy.md](docs/notes/deploy.md) and [config/README.md](config/README.md). How changes and releases are made:
+[docs/notes/workflow.md](docs/notes/workflow.md).
 
 ## Using it
 
@@ -182,6 +206,10 @@ machine. Its security rests on keeping that set of people to exactly you.
 
 - The coordinator listens on `127.0.0.1` only, and is reachable only through `tailscale serve` on your tailnet.
 - Only the Tailscale logins in `allowedLogins` get in.
+- The one-computer try-out (`"access": "local"`) has no logins: it lets in only direct requests from the same
+  computer, and refuses other machines, anything forwarded by a proxy or `tailscale serve`, other host names and pages
+  from other web sites. As with the hub, any program on that computer can reach `127.0.0.1`, so use it on a computer
+  only you use.
 - Each runner needs its own random 256-bit token **and** a Tailscale identity match with the hub.
 - Runners start `claude` only in project folders listed in their own config, and never accept raw command-line
   arguments or paths from the network.
@@ -222,8 +250,10 @@ To keep a custom model across checkouts and deploys without ever committing it, 
 
 ## Troubleshooting
 
-- **`node scripts/setup.ts doctor`** on any machine checks Node, Claude Code and its sign-in, Tailscale and the configs,
+- **`npm run setup -- doctor`** on any machine checks Node, Claude Code and its sign-in, Tailscale and the configs,
   and says what to fix.
+- **"Already listening on 127.0.0.1:7700":** Switchboard is already running (perhaps as the service). `--port` on the first
+  setup picks another port.
 - **A machine shows offline:** check that its runner is running (see the service section of
   [docs/notes/deploy.md](docs/notes/deploy.md)), that Tailscale is up on both ends, and that the hub's
   `coordinator.json` has the machine's current Tailscale address.
@@ -234,7 +264,9 @@ To keep a custom model across checkouts and deploys without ever committing it, 
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test`, and
-`npm run test:e2e` for the browser tests. Tests never start the real Claude.
+`npm run test:e2e` for the browser tests. Tests never start the real Claude. `npm run package` builds the release
+package locally and `npm run package:test` installs and starts it in a temporary folder
+([docs/notes/workflow.md](docs/notes/workflow.md#releases-and-tags)).
 
 ## Status
 

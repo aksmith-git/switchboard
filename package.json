@@ -1,5 +1,6 @@
 {
   "name": "switchboard",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,7 +11,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "setup": "node scripts/setup.ts",
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/setup.mjs start",
     "test": "node node_modules/vitest/vitest.mjs run",
     "test:watch": "node node_modules/vitest/vitest.mjs",
     "lint": "oxlint",
@@ -24,7 +26,9 @@
     "test:e2e": "npm run build:web && node node_modules/@playwright/test/cli.js test -c packages/web/playwright.config.ts",
     "test:live:deploy": "node scripts/live-check.ts",
     "deploy": "node scripts/deploy.ts",
-    "release:check": "node scripts/release-check.ts"
+    "release:check": "node scripts/release-check.ts",
+    "package": "node scripts/package.ts",
+    "package:test": "node scripts/package-test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

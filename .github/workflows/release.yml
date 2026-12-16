@@ -1,0 +1,95 @@
+name: Release
+
+# On a version tag (v0.1.0, matching package.json's version): the full checks (ci.yml), then the release package built
+# once (scripts/package.ts), installed and started on Linux, macOS and Windows (scripts/package-test.ts), and only then
+# published as a GitHub Release with its checksums and notes.
+# Run by hand (Actions → Release → Run workflow) it is a dry run: the same checks, build and tests, with the package kept
+# as a workflow artifact for 7 days and nothing published. Locally: npm run package, then npm run package:test.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Build the package
+    needs: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The tags, so the notes can list the changes since the previous release.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then node scripts/package.ts --tag "$REF_NAME"; else node scripts/package.ts; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-package
+          path: release/
+          retention-days: 7
+          if-no-files-found: error
+
+  test:
+    name: Install and start (${{ matrix.os }})
+    needs: package
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package
+          path: release/
+      # Unpacks each archive into a temporary folder, sets it up with its own ports and data, starts it and checks it.
+      - run: node scripts/package-test.ts
+
+  publish:
+    name: Publish the GitHub Release
+    needs: test
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      # The only job that writes: it creates the release and uploads the files.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package
+          path: release/
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          pre=""
+          case "$version" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" --verify-tag $pre \
+            --title "Switchboard $version" \
+            --notes-file release/release-notes.md \
+            "release/switchboard-$version.tar.gz" "release/switchboard-$version.zip" release/SHA256SUMS.txt

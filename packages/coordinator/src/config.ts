@@ -21,7 +21,13 @@ const CoordinatorConfigSchema = z.strictObject({
   /** The person using Switchboard, as Claude is told about them (owner.ts); left out, "the user". */
   owner: z.strictObject({ name: z.string().trim().min(1).max(60) }).nullable().default(null),
   listen: ListenAddress.default('127.0.0.1:7700'),
-  allowedLogins: z.array(z.string().min(1)).min(1),
+  /**
+   * Who may use the app. "tailnet" (the default): only the Tailscale logins in allowedLogins, through tailscale serve.
+   * "local": only a browser on this computer, at http://127.0.0.1:<port> (api/auth.ts checkLocal); the coordinator and
+   * every runner must then be on this computer (loopback addresses only). For trying Switchboard on one machine.
+   */
+  access: z.enum(['tailnet', 'local']).default('tailnet'),
+  allowedLogins: z.array(z.string().min(1)).default([]),
   machines: z.record(MachineName, z.strictObject({ url: RunnerUrl, token: z.string().min(32) }))
     .refine(m => Object.keys(m).length > 0, 'list at least one machine'),
   limits: Limits.prefault({}),
@@ -58,8 +64,29 @@ const CoordinatorConfigSchema = z.strictObject({
 
 export type CoordinatorConfig = z.infer<typeof CoordinatorConfigSchema>;
 
+/** Loopback host names and addresses (as in a listen address or a runner URL; IPv6 with or without brackets). */
+export const isLoopbackHost = (host: string): boolean => ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host.toLowerCase());
+
+/** The rules that tie fields together: who is let in, and in local mode that nothing is reachable off this computer. */
+function accessProblems(c: CoordinatorConfig): string[] {
+  if (c.access === 'tailnet') {
+    return c.allowedLogins.length ? [] : ['allowedLogins: list at least one Tailscale login (or use "access": "local" on one machine)'];
+  }
+  const problems: string[] = [];
+  if (!isLoopbackHost(splitHostPort(c.listen).host)) problems.push('listen: with "access": "local" the coordinator must listen on 127.0.0.1');
+  for (const [name, m] of Object.entries(c.machines)) {
+    if (!isLoopbackHost(new URL(m.url).hostname)) {
+      problems.push(`machines.${name}: with "access": "local" every runner must be on this computer (ws://127.0.0.1:<port>)`);
+    }
+  }
+  return problems;
+}
+
 export function parseCoordinatorConfig(json: unknown): CoordinatorConfig {
-  return CoordinatorConfigSchema.parse(json);
+  const config = CoordinatorConfigSchema.parse(json);
+  const problems = accessProblems(config);
+  if (problems.length) throw new Error(`coordinator config: ${problems.join('; ')}`);
+  return config;
 }
 
 export function loadCoordinatorConfig(path: string): CoordinatorConfig {

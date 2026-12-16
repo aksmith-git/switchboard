@@ -36,12 +36,13 @@ const coordinator = createCoordinator({
   log,
 });
 const webDir = webDirFor(config, resolve(import.meta.dirname, '../../web/dist'));
-const app = await buildApi(coordinator, { allowedLogins: config.allowedLogins, vapidPublicKey: config.vapid?.publicKey ?? null, webDir, log });
+const app = await buildApi(coordinator, { allowedLogins: config.allowedLogins, access: config.access, vapidPublicKey: config.vapid?.publicKey ?? null, webDir, log });
 coordinator.start();
 
 const { host, port } = splitHostPort(config.listen);
 await app.listen({ host, port });
 log(`switchboard coordinator ${version} on ${config.listen} (${Object.keys(config.machines).join(', ')})`);
+if (config.access === 'local') log(`this computer only: open http://${config.listen}`);
 if (!config.vapid) log('warning: no vapid keys in the config, so no push notifications');
 if (!webDir) log('warning: no web build (run npm run build:web), so no web app');
 

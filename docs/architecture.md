@@ -31,7 +31,8 @@ coordinator ──WS──► runner on each machine     <tailscale IP>:7710
   running task. Routers run inside the hub's runner for the same reason.
 - Clients reach the coordinator only through `tailscale serve`, which gives the app a real `*.ts.net` certificate
   (needed for service workers, Web Push and the home-screen app) and adds the caller's Tailscale login to each request.
-  Funnel is never used.
+  Funnel is never used. The exception is the one-computer try-out (`"access": "local"`): no Tailscale, the coordinator
+  and its runner on 127.0.0.1, and only direct requests from that computer let in (api/auth.ts `checkLocal`).
 - Runners listen on their Tailscale address (the hub's on 127.0.0.1) and accept only the hub.
 
 ## Runner

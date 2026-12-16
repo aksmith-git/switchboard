@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCoordinatorConfig } from '../../coordinator/src/config.ts';
 import { parseRunnerConfig } from '../../runner/src/config.ts';
 import {
-  hubConfigs, machineRunnerConfig, parseJoinInfo, parseProjectRoots, parseProjects, tailnetPeer, tailnetSelf, withMachine,
+  coordinatorPort, DEFAULT_PORTS, hubConfigs, LOCAL_VAPID_SUBJECT, localConfigs, machineRunnerConfig, tailnetConfigs, parseJoinInfo, parseProjectRoots, parseProjects, tailnetPeer, tailnetSelf, withMachine,
   type HubInput, type MachineInput,
 } from '../src/configs.ts';
 
@@ -144,5 +144,50 @@ describe('parseJoinInfo', () => {
     expect(() => parseJoinInfo({ ...info, token: 'short' })).toThrow(/join file/);
     expect(() => parseJoinInfo({ ...info, name: 'Laptop!' })).toThrow(/machine name/);
     expect(() => parseJoinInfo(null)).toThrow(/join file/);
+  });
+});
+
+describe('localConfigs and tailnetConfigs', () => {
+  const local = {
+    owner: null, name: 'box', dataDir: '/tmp/sb/home', routerDir: '/tmp/sb/home/routers', token: 't'.repeat(43),
+    vapid: { publicKey: 'BPUB', privateKey: 'PRIV' }, projects: {}, projectRoots: [{ path: '/tmp/sb/projects', tag: 'projects' }],
+    ports: { coordinator: 17700, runner: 17710, lock: 17719 },
+  };
+
+  it('writes a one-computer setup: local access, everything on loopback, its own ports and data folder', () => {
+    const { coordinator, runner } = localConfigs(local);
+    const co = parseCoordinatorConfig(coordinator);
+    const r = parseRunnerConfig(runner);
+    expect(co).toMatchObject({ access: 'local', listen: '127.0.0.1:17700', allowedLogins: [], dataDir: '/tmp/sb/home', router: { machine: 'box' } });
+    expect(co.machines).toEqual({ box: { url: 'ws://127.0.0.1:17710', token: r.token } });
+    expect(co.vapid?.subject).toBe(LOCAL_VAPID_SUBJECT);
+    expect(r).toMatchObject({ listen: ['127.0.0.1:17710'], allowLocalhost: true, lockPort: 17719, dataDir: '/tmp/sb/home', routerDir: '/tmp/sb/home/routers' });
+  });
+
+  it('leaves the defaults out of a default setup', () => {
+    const { coordinator, runner } = localConfigs({ ...local, dataDir: null, ports: DEFAULT_PORTS });
+    expect(coordinator).not.toHaveProperty('dataDir');
+    expect(runner).not.toHaveProperty('dataDir');
+    expect(runner).not.toHaveProperty('lockPort');
+    expect(coordinator.listen).toBe('127.0.0.1:7700');
+    expect(coordinatorPort(coordinator)).toBe(7700);
+  });
+
+  it('turns a local setup into a hub, keeping tokens, keys, ports and data, and letting in the hub\'s own login', () => {
+    const before = localConfigs(local);
+    const self = { login: 'sam@example.com', host: 'hub', serveUrl: 'https://hub.tail1234.ts.net' };
+    const { coordinator, runner } = tailnetConfigs(before.coordinator, before.runner, self, ['other@example.com']);
+    const co = parseCoordinatorConfig(coordinator);
+    const r = parseRunnerConfig(runner);
+    expect(co.access).toBe('tailnet');
+    expect(co.allowedLogins).toEqual(['sam@example.com', 'other@example.com']);
+    expect(co.vapid).toEqual({ publicKey: 'BPUB', privateKey: 'PRIV', subject: 'https://hub.tail1234.ts.net' });
+    expect(co.machines).toEqual(before.coordinator.machines);
+    expect(co.listen).toBe('127.0.0.1:17700');
+    expect(r.allowedCaller).toBe('hub');
+    expect(r.token).toBe(before.runner.token);
+    // Run again: nothing doubles up.
+    const again = tailnetConfigs(coordinator, runner, self);
+    expect(again.coordinator.allowedLogins).toEqual(['sam@example.com', 'other@example.com']);
   });
 });
