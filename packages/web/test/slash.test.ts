@@ -17,7 +17,7 @@ const claude = [
   cmd('agents', '(removed) Ask Claude to create/manage subagents'),
   cmd('extra-usage', 'Renamed to /usage-credits'),
   cmd('simplify', 'Review the changed code'),
-  cmd('reverse-engineer-anything', 'A skill of the user\'s own'),
+  cmd('my-own-skill', 'A skill of the user\'s own'),
   cmd('context', 'Show how the context window is used'),
   cmd('model', 'Set the AI model'),
   cmd('write-changelog', 'Draft the changelog for a release'),
@@ -35,7 +35,7 @@ describe('slashItems', () => {
     const items = slashItems('task', claude);
     expect(names(items.filter(i => i.group === 'switchboard'))).toEqual(['model', 'effort', 'mode', 'stop', 'new', 'rename', 'archive', 'help']);
     expect(names(items.filter(i => i.group === 'claude'))).toEqual(['compact', 'config', 'context', 'init', 'mcp', 'security-review', 'simplify']);
-    expect(names(items.filter(i => i.group === 'skills'))).toEqual(['fix-issue', 'reverse-engineer-anything', 'superpowers:brainstorming', 'write-changelog']);
+    expect(names(items.filter(i => i.group === 'skills'))).toEqual(['fix-issue', 'my-own-skill', 'superpowers:brainstorming', 'write-changelog']);
     const order = ['switchboard', 'claude', 'skills'];
     const groups = items.map(i => order.indexOf(i.group));
     expect(groups).toEqual(items.map(i => order.indexOf(i.group)).sort((a, b) => a - b));

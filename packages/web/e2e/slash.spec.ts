@@ -86,16 +86,17 @@ for (const size of [PHONE, DESKTOP]) {
       await expect(input).not.toHaveAttribute('role', 'combobox');
 
       // Arrows move; Tab completes `/name `, which closes the menu. "/con": /help matches by its description ("List
-      // every command") and stays first in its group, but the highlight starts on the best match, /context.
+      // every command") and stays first in its group, but the highlight starts on the best match, /config (a tie with
+      // /context, broken by name).
       await input.fill('/con');
-      await expect(selected(page)).toHaveAttribute('data-name', 'context');
+      await expect(selected(page)).toHaveAttribute('data-name', 'config');
       const at = await menu(page).getByRole('option').evaluateAll(els => els.findIndex(e => e.getAttribute('aria-selected') === 'true'));
       await input.press('ArrowUp');
       await expect(menu(page).getByRole('option').nth(at - 1)).toHaveAttribute('aria-selected', 'true');
       await input.press('ArrowDown');
-      await expect(selected(page)).toHaveAttribute('data-name', 'context');
+      await expect(selected(page)).toHaveAttribute('data-name', 'config');
       await input.press('Tab');
-      await expect(input).toHaveValue('/context ');
+      await expect(input).toHaveValue('/config ');
       await expect(input).toBeFocused();
       await expect(menu(page)).toHaveCount(0);
 
@@ -120,8 +121,8 @@ for (const size of [PHONE, DESKTOP]) {
       await page.goto(`/thread/${threadId}/${taskId}`);
       const task = page.locator('section.pane-task');
       const input = box(page, 'task');
-      await input.fill('/con');
-      // The task's list comes from the coordinator: until it has arrived, /help (by its description) is the only match.
+      await input.fill('/cont');
+      // The task's list comes from the coordinator: the menu opens once it has arrived.
       await expect(selected(page)).toHaveAttribute('data-name', 'context');
       await input.press(size.touch ? 'Tab' : 'Enter');
       await expect(input).toHaveValue('/context ');
