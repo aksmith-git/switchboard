@@ -106,6 +106,36 @@ describe('sync', () => {
     expect(store.get().taskLogs.k1.lastSeq).toBe(4);
   });
 
+  it('fetches once more when a live event arrives while a log\'s first page is on its way', async () => {
+    // The page was read before the event happened, and the log is not in the store yet, so the event alone is lost:
+    // a task that then waits for an approval would show neither the tool call nor the card.
+    for (const kind of ['task', 'thread'] as const) {
+      const events = [notice(1)];
+      const { api, calls } = fakeApi(kind === 'thread' ? events : [], kind === 'task' ? events : []);
+      let release!: () => void;
+      const gate = new Promise<void>(r => { release = r; });
+      const key = kind === 'task' ? 'taskEvents' : 'threadEvents';
+      const pageOf = api[key] as (id: string, after: number) => Promise<unknown>;
+      (api as unknown as Record<string, typeof pageOf>)[key] = async (id: string, after: number) => {
+        const page = await pageOf(id, after);
+        if (after === 0) await gate;
+        return page;
+      };
+      const store = new Store(initialState());
+      const sync = new Sync({ api, store });
+      const opening = kind === 'task' ? sync.openTask('k1') : sync.openThread('th1');
+      await new Promise(r => setTimeout(r, 0));
+      events.push(notice(2));
+      sync.onLive(kind === 'task' ? { kind: 'task_event', taskId: 'k1', threadId: 'th1', event: notice(2) } : { kind: 'thread_event', threadId: 'th1', event: notice(2) });
+      release();
+      await opening;
+      await new Promise(r => setTimeout(r, 10));
+      const log = kind === 'task' ? store.get().taskLogs.k1 : store.get().threadLogs.th1;
+      expect(log.lastSeq, kind).toBe(2);
+      expect(calls.filter(c => c.startsWith(`${kind}-events`)), kind).toEqual([`${kind}-events ${kind === 'task' ? 'k1' : 'th1'} 0`, `${kind}-events ${kind === 'task' ? 'k1' : 'th1'} 1`]);
+    }
+  });
+
   it('applies a live event that is next without fetching', async () => {
     const { api, calls } = fakeApi([], [notice(1)]);
     const store = new Store(initialState());

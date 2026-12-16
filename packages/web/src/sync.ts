@@ -38,6 +38,11 @@ export class Sync {
     let gaps: Gap[] = [];
     this.#store.set(s => { const r = applyLive(s, m); gaps = r.gaps; return r.state; });
     for (const g of gaps) this.#later(g.kind === 'threads' ? this.#once('threads', () => this.#threads()) : g.kind === 'thread' ? this.#pageThread(g.id) : this.#pageTask(g.id));
+    // An event for a log whose first page is still on its way is not kept (the log is not in the store yet), and that
+    // page may have been read before the event: fetch once more after it, or a task that then waits for an approval
+    // would show neither the tool call nor the card.
+    if (m.kind === 'task_event' && this.#inflight.has(`task:${m.taskId}`)) this.#later(this.#pageTask(m.taskId));
+    if (m.kind === 'thread_event' && this.#inflight.has(`thread:${m.threadId}`)) this.#later(this.#pageThread(m.threadId));
   }
 
   /**
