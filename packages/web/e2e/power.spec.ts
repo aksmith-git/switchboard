@@ -421,7 +421,9 @@ test.describe('desktop', () => {
       ['New thread', 'Go home', 'Open settings', 'Toggle theme', 'Open usage', 'Open sessions', 'Import chats',
         'Archive all finished threads', 'Archive all threads…', 'Unarchive all threads', 'Delete all archived threads…', 'Delete all threads…']);
     await input.fill('quokka');
-    await expect(palette.getByRole('group', { name: 'Tasks' }).getByRole('option')).toHaveText([/quokka task.*Palette wombat · pc/]);
+    // The best match first (Enter opens it). Other specs' tasks share this server, and the fuzzy match can find
+    // "quokka" scattered in one whose title holds a temp folder path, so only the top result is pinned.
+    await expect(palette.getByRole('group', { name: 'Tasks' }).getByRole('option').first()).toHaveText(/quokka task.*Palette wombat · pc/);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp(`/thread/${one}/${taskId}$`));
     await page.keyboard.press('Control+k');

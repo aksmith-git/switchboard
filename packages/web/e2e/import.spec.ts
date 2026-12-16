@@ -44,7 +44,7 @@ for (const size of SIZES) {
       // The workspace opens on the first imported task (in list order: the Codex chat), showing the earlier conversation.
       await expect(page).toHaveURL(new RegExp(`/thread/${UUID}/${UUID}$`));
       const taskId = page.url().split('/').pop()!;
-      await expect(page.getByText(/^Imported from Codex/)).toBeVisible();
+      await expect(page.getByText(/^Imported from the Codex CLI: 2 messages/)).toBeVisible();
       await expect(page.getByText('Added a toggle under Settings, Appearance.')).toBeVisible();
       await expect(page.locator('.msg-target', { hasText: 'earlier' }).first()).toBeVisible();
       // Resting: no process, no usage, until a message is sent.

@@ -44,11 +44,16 @@ function outdated(machine: string): ApiError {
   return new ApiError(409, 'conflict', `the ${machine}'s runner is too old to import Codex sessions; update it and restart the runner`);
 }
 
-/** "Claude Code in VS Code", "Codex (CLI)": where a session came from, for the task's notice. */
+/** "Claude Code in VS Code", "the Codex CLI", "the Codex desktop app": where a session came from, for the task's notice. */
 export function sourceLabel(agent: SessionAgent, origin: SessionOrigin | null): string {
-  const where = origin === 'vscode' ? 'VS Code' : origin === 'cli' ? 'the CLI' : origin === 'app' ? 'the desktop app' : origin === 'sdk' ? 'a script or Switchboard' : null;
   const name = agent === 'codex' ? 'Codex' : 'Claude Code';
-  return where ? `${name} in ${where}` : name;
+  switch (origin) {
+    case 'vscode': return `${name} in VS Code`;
+    case 'cli': return `the ${name} CLI`;
+    case 'app': return `the ${name} desktop app`;
+    case 'sdk': return agent === 'codex' ? 'Codex (exec)' : 'Claude Code (Switchboard or a script)';
+    default: return name;
+  }
 }
 
 /** The most of a Codex conversation given to Claude: the newest messages that fit. */

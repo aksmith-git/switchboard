@@ -260,8 +260,10 @@ a.btn.btn-primary { color: var(--sb-on-primary); }
 .imp-field .select { width: 100%; }
 .imp-label { font-size: var(--sb-fs-caption); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--sb-fg-muted); }
 .imp-search, .imp-sources { grid-column: 1 / -1; }
-.imp-sources { display: flex; flex-wrap: wrap; gap: 6px; }
-.imp-count { color: var(--sb-fg-faint); font-variant-numeric: tabular-nums; }
+.imp-sources { display: flex; flex-wrap: wrap; gap: 0 4px; margin-left: -2px; }
+/* The filter chips read as words, not code: the app's text font, with the count a step apart. */
+.imp-sources .chip-face { font-family: inherit; font-size: 13px; gap: 6px; border-radius: 999px; padding: 0 12px; }
+.imp-count { color: var(--sb-fg-muted); font-variant-numeric: tabular-nums; }
 .imp-list { flex: 1; border-top: 1px solid var(--sb-border); }
 .imp-row {
   display: flex; align-items: flex-start; gap: 10px; min-height: var(--tap);

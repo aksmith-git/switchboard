@@ -107,7 +107,7 @@ export function ImportPage() {
         <div className="imp-sources" role="group" aria-label="Where the chats came from">
           {IMPORT_SOURCES.filter(s => s.id === 'all' || counts[s.id] > 0).map(s => (
             <button key={s.id} type="button" className="chip" aria-pressed={source === s.id} onClick={() => setSource(s.id)}>
-              <span className="chip-face">{s.label} <span className="imp-count">{counts[s.id]}</span></span>
+              <span className="chip-face">{s.label}<span className="imp-count">{counts[s.id]}</span></span>
             </button>
           ))}
         </div>
@@ -159,10 +159,7 @@ export function ImportPage() {
         </div>
         {full && <p className="imp-note">{IMPORT_MAX} chats is the most one import takes.</p>}
         {error && <p className="imp-note imp-error" role="alert">{error}</p>}
-        <p className="imp-note">
-          Each chat opens as a task showing the earlier conversation. Nothing runs until you send a message: a Claude Code chat then
-          continues as a fork, and a Codex chat starts a Claude session that is given the conversation. The original chats are never changed.
-        </p>
+        <p className="imp-note">Each chat opens as a task. Nothing runs until you reply, and the originals are never changed.</p>
       </div>
     </div>
   );

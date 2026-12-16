@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TaskEventBody } from '@switchboard/protocol';
-import { CODEX_CONTEXT_MAX, codexContext, SessionService } from '../src/sessions.ts';
+import { CODEX_CONTEXT_MAX, codexContext, SessionService, sourceLabel } from '../src/sessions.ts';
 import { taskStream } from '../src/store/store.ts';
 import { startCoordinator, stateOf, type TestCoordinator } from './coordinator.ts';
 import { startTestRunner, waitUntil, type TestRunner } from './runners.ts';
@@ -191,5 +191,16 @@ describe('codexContext', () => {
     expect(ctx).toContain('Codex:\n29 ');
     expect(ctx).not.toContain('User:\n0 ');
     expect(codexContext([{ role: 'user', text: 'hi', timestamp: null }], null, null)).not.toContain('left out');
+  });
+});
+
+describe('sourceLabel', () => {
+  it('names where an imported session came from, for the task notice', () => {
+    expect(sourceLabel('claude', 'vscode')).toBe('Claude Code in VS Code');
+    expect(sourceLabel('claude', 'cli')).toBe('the Claude Code CLI');
+    expect(sourceLabel('codex', 'cli')).toBe('the Codex CLI');
+    expect(sourceLabel('codex', 'app')).toBe('the Codex desktop app');
+    expect(sourceLabel('codex', 'sdk')).toBe('Codex (exec)');
+    expect(sourceLabel('claude', null)).toBe('Claude Code');
   });
 });
