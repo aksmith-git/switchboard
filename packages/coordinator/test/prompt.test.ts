@@ -56,6 +56,14 @@ describe('buildRouterPrompt: brevity and asking the task', () => {
     expect(prompt).toContain('the one thing Sam must decide or do next');
   });
 
+  it('asks for decisions as short dot points: bold question, one consequence, a recommendation, no recap', () => {
+    expect(prompt).toContain('When you need something from Sam (a decision, an approval or information)');
+    expect(prompt).toContain('short dot points\n  of only what you need, one per decision');
+    expect(prompt).toContain('the question in bold, the one consequence that matters, and your\n  recommendation');
+    expect(prompt).toContain('at most one closing line on what needs nothing from Sam yet');
+    expect(prompt).toContain('No recap of findings.');
+  });
+
   it('offers long detail instead of dumping it', () => {
     expect(prompt).toContain('Offer long detail instead of dumping it');
     expect(prompt).toContain('Want the details?');
