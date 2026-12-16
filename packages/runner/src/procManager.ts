@@ -75,7 +75,8 @@ export function defaultIsClaudeProcess(platform: NodeJS.Platform): (pid: number)
       const { stdout } = platform === 'win32'
         ? await execFileAsync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true })
         : await execFileAsync('ps', ['-p', String(pid), '-o', 'comm=']);
-      return stdout.toLowerCase().includes('claude');
+      // A leftover of any agent the runner starts: Claude Code, or Codex (GPT tasks).
+      return /claude|codex/.test(stdout.toLowerCase());
     } catch {
       return false;
     }
