@@ -28,7 +28,9 @@
     "deploy": "node scripts/deploy.ts",
     "release:check": "node scripts/release-check.ts",
     "package": "node scripts/package.ts",
-    "package:test": "node scripts/package-test.ts"
+    "package:test": "node scripts/package-test.ts",
+    "test:live:codex": "node scripts/codex-smoke.ts",
+    "probe:codex": "node scripts/probe-codex.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

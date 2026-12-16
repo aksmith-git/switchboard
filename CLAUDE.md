@@ -95,6 +95,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   (releasePackage.ts: version vs tag, what must never be in it, checksums, notes).
 - config/: example configs, described in config/README.md (a test checks they parse).
 - testing/fake-claude.cjs: stand-in for `claude` used by every test. testing/fixtures/claude: recorded real output.
+  testing/fake-codex.cjs and testing/fixtures/codex: the same for the Codex CLI (GPT tasks: the runner's
+  src/agents/codex.ts translates Codex's app-server to Claude's stream-json, so the coordinator sees one protocol).
 - scripts/: probe-claude.ts (probes the real CLI), runner-smoke.ts (real runner + real Claude, `npm run test:live`),
   coordinator-smoke.ts (real runner + coordinator + real Claude, `npm run test:live:coordinator`), router-smoke.ts
   (the router with the real Claude, `npm run test:live:router`), e2e-server.ts (the Playwright test server),
@@ -126,6 +128,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
 - `npm run test:live:coordinator`: the real runner and coordinator with the real Claude Code (two haiku turns, one
   Fable turn). Costs a few cents of usage.
 - `npm run test:live:router`: the router and its tasks with the real Claude Code (haiku). Costs a few cents of usage.
+- `npm run test:live:codex`: GPT tasks: the runner with the real Codex CLI (two short turns of the ChatGPT plan).
+  `npm run probe:codex`: the real `codex app-server` itself (docs/notes/codex-cli.md, testing/fixtures/codex).
 - `npm run release:check`: gitleaks plus the private denylist (~/.switchboard/private/denylist.txt, optional) over
   the commits no remote has yet (`-- --range <rev>`, `-- --tree` for every tracked file). .githooks/pre-push runs it
   with the tests once `git config core.hooksPath .githooks` is set. Hits never print the matched text.

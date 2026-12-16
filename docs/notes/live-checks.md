@@ -68,3 +68,12 @@ Playwright cannot raise a real keyboard (keyboard.spec.ts uses a stand-in visual
    back at the bottom with no gap.
 5. iPad (also with a hardware keyboard attached, and in Split View): same as 1 and 4; with a hardware keyboard the
    composer must not jump up.
+
+## GPT (Codex)
+
+- `npm run probe:codex` (`scripts/probe-codex.ts`): the real `codex app-server` itself, in temp folders with made-up
+  content; `-- --record` rewrites `testing/fixtures/codex`. Re-run after every Codex upgrade (docs/notes/codex-cli.md).
+- `npm run test:live:codex` (`scripts/codex-smoke.ts`): the runner's process manager with the real Codex: one turn,
+  then the same thread resumed in a new process. Two short turns of the ChatGPT plan.
+- On a Windows runner: check that the npm install's native `codex.exe` is found (Settings → Machines shows the Codex
+  version), and that an Auto task's command outside the project raises a card (Codex's Windows sandbox).
