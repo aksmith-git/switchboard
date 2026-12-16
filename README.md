@@ -84,10 +84,35 @@ More detail: [docs/architecture.md](docs/architecture.md).
 
 ## Screenshots
 
-<!-- Screenshots go here (a later job): the phone app, the desktop workbench, an approval card. Keep them free of
-     real hostnames, tailnet names, emails and project names. -->
+<!-- Taken from a throwaway test instance with made-up machines, projects and chats, and no companion model. Keep
+     them free of real hostnames, tailnet names, emails and project names. -->
 
-_Screenshots are coming._
+**The desktop workbench**: a thread's router on the left, one of its tasks on the right.
+
+![The Switchboard desktop app in dark mode. A sidebar lists threads and usage; the left pane is the router of the thread "Frost dates for the garden", which has started two tasks on two machines and reported on each; the right pane is one of those tasks, showing its tool calls and a summary of the finished work.](docs/screenshots/desktop.webp)
+
+<table>
+<tr>
+<td width="38%" valign="top">
+
+**On a phone**: the same thread's router.
+
+![The Switchboard phone app in dark mode, showing the router of the thread "Frost dates for the garden": the two tasks it started, on the machines studio and workstation, and its messages about each.](docs/screenshots/phone.webp)
+
+</td>
+<td valign="top">
+
+**An approval card**: a task asks before it runs a command.
+
+![A task on the machine workstation asking "Allow Bash to run this?" for the command "npm install suncalc@1.9.0", with the buttons No, Yes and Always.](docs/screenshots/approval.webp)
+
+**Import chats**: bring earlier Claude Code and Codex chats in as tasks.
+
+![The Import chats screen for the project garden-planner on the machine studio, listing five earlier chats, each marked Codex or Claude Code, with checkboxes and an Import button.](docs/screenshots/import.webp)
+
+</td>
+</tr>
+</table>
 
 ## Quick start
 
