@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { highestLimit, money, plainText, resetText, showsDetailBanner, statusUsage, taskBusy, taskStateLabel, taskStateTone, timeAgo, toolDetail, usageTone } from '../src/format.ts';
+import { highestLimit, messageTime, messageTimeFull, money, plainText, resetText, showsDetailBanner, statusUsage, taskBusy, taskStateLabel, taskStateTone, timeAgo, toolDetail, usageTone } from '../src/format.ts';
 
 const now = Date.parse('2026-12-08T10:00:00.000Z');
 const ago = (s: number) => new Date(now - s * 1000).toISOString();
@@ -76,5 +76,31 @@ describe('showsDetailBanner', () => {
   it('shows the banner where the detail explains the state, not for a finished turn that repeats the reply', () => {
     expect((['paused', 'failed', 'interrupted', 'expired', 'held'] as const).every(showsDetailBanner)).toBe(true);
     expect((['idle', 'working', 'starting', 'waiting', 'queued', 'asleep', 'stopped'] as const).some(showsDetailBanner)).toBe(false);
+  });
+});
+
+describe('message times (the viewer\'s time zone)', () => {
+  // Built from local dates, so the test holds in any time zone.
+  const now = new Date(2026, 11, 16, 15, 30).getTime(); // Wednesday 16 Dec 2026, 3:30 pm
+  const iso = (...a: [number, number, number, number, number, number?]) => new Date(...a).toISOString();
+  const clock = (i: string) => new Date(i).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+
+  it('is the time today, the weekday and time this past week, else the date and time', () => {
+    const today = iso(2026, 11, 16, 9, 5);
+    expect(messageTime(today, now)).toBe(clock(today));
+    const yesterday = iso(2026, 11, 15, 23, 59);
+    expect(messageTime(yesterday, now)).toBe(`${new Date(yesterday).toLocaleDateString('en-AU', { weekday: 'short' })} ${clock(yesterday)}`);
+    const older = iso(2026, 11, 2, 8, 0);
+    expect(messageTime(older, now)).toBe(`${new Date(older).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}, ${clock(older)}`);
+    const lastYear = iso(2025, 5, 1, 8, 0);
+    expect(messageTime(lastYear, now)).toContain('2025');
+  });
+
+  it('the full form has the weekday, date, year and seconds', () => {
+    const at = iso(2026, 11, 16, 14, 5, 33);
+    const full = messageTimeFull(at);
+    expect(full).toContain('2026');
+    expect(full).toContain(new Date(at).toLocaleDateString('en-AU', { weekday: 'long' }));
+    expect(full).toContain(new Date(at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', second: '2-digit' }));
   });
 });

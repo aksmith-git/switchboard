@@ -6,6 +6,7 @@ import { draftKey, withTasks } from '../store.ts';
 import { lastQuestion, threadEntries, threadRows, type ThreadRow } from '../transcript.ts';
 import { Composer } from './Composer.tsx';
 import { Markdown } from './Markdown.tsx';
+import { MessageTime } from './MessageTime.tsx';
 import { ModelPill } from './ModelPill.tsx';
 import { PinnedQuestion } from './PinnedQuestion.tsx';
 import { useSlashCommands } from './SlashCommands.tsx';
@@ -75,11 +76,11 @@ function Row({ row, threadId, openTaskId }: { row: ThreadRow; threadId: string; 
   switch (row.kind) {
     case 'user':
       return (
-        <UserMessage paneKey={`thread:${threadId}`} seq={row.seq} text={row.text} attachments={row.attachments}
+        <UserMessage paneKey={`thread:${threadId}`} seq={row.seq} at={row.at} text={row.text} attachments={row.attachments}
           chip={row.target ? <span className={`msg-target mono${row.bypass ? ' bypass' : ''}`}>@{row.target}{row.bypass ? '!' : ''}</span> : undefined} />
       );
     case 'router':
-      return <div className="msg msg-router" data-key={row.seq}><Markdown text={row.text} /></div>;
+      return <div className="msg msg-router" data-key={row.seq}><Markdown text={row.text} /><MessageTime at={row.at} /></div>;
     case 'file':
       return <div data-key={row.seq}><SharedFileCard file={row} /></div>;
     case 'tasks':

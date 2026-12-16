@@ -57,13 +57,15 @@ for (const [name, viewport, touch] of [['desktop', { width: 1280, height: 800 },
       await mine.getByRole('button', { name: 'Show less' }).click();
       await expect(text).toHaveClass(/clamped/);
 
-      // A short message has no toggle; the router's long echo is shown whole, with no fold anywhere.
+      // A short message has no toggle; the router's long echo is shown whole, with no fold anywhere. (Each message's only
+      // other button is its sent time.)
       const short = pane.locator('.msg-user').filter({ hasText: 'hello there' });
-      await expect(short.getByRole('button')).toHaveCount(0);
+      await expect(short.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
       expect((await short.locator('.msg-text').boundingBox())!.height).toBeLessThanOrEqual(lineHeight + 2);
       const reply = pane.locator('.msg-router').filter({ hasText: 'point 12' });
       await expect(reply).toBeVisible();
-      await expect(reply.getByRole('button')).toHaveCount(0);
+      await expect(reply.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
+      await expect(reply.getByRole('button')).toHaveCount(1);
       await expect(pane.locator('.fold, .fold-body, .fold-toggle')).toHaveCount(0);
       await expect(reply).toContainText('point 1 of');
     });

@@ -9,8 +9,8 @@ export type Tone = 'muted' | 'warn' | 'danger';
 const PREFIX = /^@[a-z0-9-]{1,32}!?(?=\s|$)\s*/i;
 
 export type TaskEntry =
-  | { kind: 'user'; seq: number; text: string; source: Source; attachments: AttachmentRecord[] }
-  | { kind: 'assistant'; seq: number; text: string }
+  | { kind: 'user'; seq: number; at: string; text: string; source: Source; attachments: AttachmentRecord[] }
+  | { kind: 'assistant'; seq: number; at: string; text: string }
   | { kind: 'tool'; seq: number; toolUseId: string; name: string; summary: string; input: unknown; result: { isError: boolean; text: string } | null; waiting: boolean }
   | { kind: 'approval'; seq: number; approval: ApprovalInfo }
   | { kind: 'blocked'; seq: number; toolName: string; summary: string }
@@ -19,8 +19,8 @@ export type TaskEntry =
   | { kind: 'status'; seq: number; text: string; tone: Tone };
 
 export type ThreadEntry =
-  | { kind: 'user'; seq: number; text: string; target: string | null; bypass: boolean; attachments: AttachmentRecord[] }
-  | { kind: 'router'; seq: number; text: string }
+  | { kind: 'user'; seq: number; at: string; text: string; target: string | null; bypass: boolean; attachments: AttachmentRecord[] }
+  | { kind: 'router'; seq: number; at: string; text: string }
   /** A file the router shared (its share_file tool): the same card as a task's. */
   | { kind: 'file'; seq: number; shareId: string; name: string; mime: string; size: number; inline: boolean; expiresAt: string }
   /** deleted: the user deleted the task later on (a task_deleted further down): its row stays, but opens nothing. */
@@ -46,10 +46,10 @@ export function taskEntries(events: readonly StoredEvent<TaskEventBody>[], appro
   const tools = new Map<string, Extract<TaskEntry, { kind: 'tool' }>>();
   const decided = new Map<string, { state: ApprovalState; note: string | null }>();
   for (const { body: b } of events) if (b.type === 'approval_decided') decided.set(b.approvalId, { state: b.state, note: b.note });
-  for (const { seq, body: b } of events) {
+  for (const { seq, at, body: b } of events) {
     switch (b.type) {
-      case 'user_message': out.push({ kind: 'user', seq, text: b.text, source: b.source, attachments: b.attachments ?? [] }); break;
-      case 'assistant_text': out.push({ kind: 'assistant', seq, text: b.text }); break;
+      case 'user_message': out.push({ kind: 'user', seq, at, text: b.text, source: b.source, attachments: b.attachments ?? [] }); break;
+      case 'assistant_text': out.push({ kind: 'assistant', seq, at, text: b.text }); break;
       case 'tool_use': {
         const entry = { kind: 'tool' as const, seq, toolUseId: b.toolUseId, name: b.name, summary: b.summary, input: b.input, result: null, waiting: false };
         tools.set(b.toolUseId, entry);
@@ -152,13 +152,13 @@ export function threadEntries(events: readonly StoredEvent<ThreadEventBody>[]): 
   const out: ThreadEntry[] = [];
   const deleted = new Set<string>();
   for (const { body: b } of events) if (b.type === 'task_deleted') deleted.add(b.taskId);
-  for (const { seq, body: b } of events) {
+  for (const { seq, at, body: b } of events) {
     switch (b.type) {
       // The machine chip shows the target, so the @machine prefix is left out of the text.
       case 'user_message':
-        out.push({ kind: 'user', seq, text: b.target ? b.text.replace(PREFIX, '') : b.text, target: b.target, bypass: b.bypass, attachments: b.attachments ?? [] });
+        out.push({ kind: 'user', seq, at, text: b.target ? b.text.replace(PREFIX, '') : b.text, target: b.target, bypass: b.bypass, attachments: b.attachments ?? [] });
         break;
-      case 'router_text': out.push({ kind: 'router', seq, text: b.text }); break;
+      case 'router_text': out.push({ kind: 'router', seq, at, text: b.text }); break;
       case 'file_shared': out.push({ kind: 'file', seq, shareId: b.shareId, name: b.name, mime: b.mime, size: b.size, inline: b.inline, expiresAt: b.expiresAt }); break;
       case 'task_created':
         out.push({ kind: 'task', seq, taskId: b.taskId, title: b.title, machine: b.machine, project: b.project, source: b.source, deleted: deleted.has(b.taskId) });

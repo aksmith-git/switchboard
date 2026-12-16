@@ -488,3 +488,14 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
 .file-card-meta { color: var(--sb-fg-muted); font-size: var(--sb-fs-meta); }
 .file-card-actions { display: flex; flex: none; gap: 6px; }
 @media (max-width: 480px) { .file-card { flex-wrap: wrap; } .file-card-actions { width: 100%; } .file-card-actions > * { flex: 1; justify-content: center; } }
+
+/* When a message was sent (MessageTime.tsx): a small muted line under it (muted, not faint: it sits on the inset box too); hover for the full date and time, a tap or
+   click shows it in place. */
+.msg-time {
+  display: block; margin: 2px 0 0; padding: 0; border: 0; background: none; cursor: default;
+  font-size: 11px; line-height: 16px; color: var(--sb-fg-muted); text-align: left; font-variant-numeric: tabular-nums;
+}
+.msg-time:hover, .msg-time[aria-pressed="true"] { color: var(--sb-fg-body); }
+.msg-time:focus-visible { outline: 1px solid var(--sb-focus); outline-offset: 1px; border-radius: 2px; }
+.msg-user .msg-time { margin-top: 4px; }
+@media (pointer: coarse) { .msg-time { padding: 4px 0; margin-top: 0; } }

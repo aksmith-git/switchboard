@@ -20,6 +20,7 @@ describe('task transcript', () => {
       { type: 'turn_done', result: 'One file.', isError: false, costUsd: 0.01, durationMs: 1200 },
     ]), {});
     expect(entries.map(e => e.kind)).toEqual(['user', 'tool', 'assistant', 'turn']);
+    expect(entries.filter(e => e.kind === 'user' || e.kind === 'assistant').map(e => 'at' in e && e.at)).toEqual([at, at]);
     expect(entries[1]).toMatchObject({ name: 'Bash', result: { isError: false, text: 'a.txt' } });
   });
 
@@ -92,6 +93,9 @@ describe('thread conversation', () => {
     expect(entries.map(e => e.kind)).toEqual(['user', 'task', 'router', 'status']);
     // The machine chip shows the target, so the prefix is left out of the text.
     expect(entries[0]).toMatchObject({ text: 'deploy', target: 'pc', bypass: true });
+    // Messages carry when they were sent, for their time line.
+    expect(entries[0]).toMatchObject({ at });
+    expect(entries[2]).toMatchObject({ kind: 'router', at });
     expect(entries[3]).toMatchObject({ text: 'The router stopped working: exit 1', tone: 'danger' });
   });
 

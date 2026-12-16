@@ -1,14 +1,15 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { collapseKey, isOpened, setOpened } from '../collapse.ts';
 import { AttachmentChips, recordItems } from './Attachments.tsx';
+import { MessageTime } from './MessageTime.tsx';
 import type { AttachmentRecord } from '@switchboard/protocol';
 
 /**
  * One of your messages. When the text is longer than a few lines it shows collapsed (a clean cut with an ellipsis, no
  * fade) with Show more / Show less; short messages are untouched. Attachments stay outside the cut.
  */
-export function UserMessage({ paneKey, seq, text, chip, attachments }: {
-  paneKey: string; seq: number; text: string; chip?: ReactNode; attachments: AttachmentRecord[];
+export function UserMessage({ paneKey, seq, at, text, chip, attachments }: {
+  paneKey: string; seq: number; at: string; text: string; chip?: ReactNode; attachments: AttachmentRecord[];
 }) {
   const key = collapseKey(paneKey, seq);
   const [open, setOpen] = useState(() => isOpened(key));
@@ -42,6 +43,7 @@ export function UserMessage({ paneKey, seq, text, chip, attachments }: {
         </button>
       )}
       {attachments.length > 0 && <AttachmentChips items={recordItems(attachments)} />}
+      <MessageTime at={at} />
     </div>
   );
 }

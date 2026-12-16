@@ -121,3 +121,25 @@ export function usageTone(percent: number): StateTone {
   if (percent >= 80) return 'warn';
   return 'ok';
 }
+
+/**
+ * When a chat message was sent, short, in the viewer's time zone: "2:05 pm" today, "Mon 2:05 pm" within the last
+ * week, else "12 Dec, 2:05 pm" (with the year when it is not this year's).
+ */
+export function messageTime(iso: string, now: number): string {
+  const d = new Date(iso);
+  const today = new Date(now);
+  const clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  if (d.getTime() >= startOfToday) return clock;
+  if (d.getTime() >= startOfToday - 6 * 86_400_000) return `${d.toLocaleDateString('en-AU', { weekday: 'short' })} ${clock}`;
+  const sameYear = d.getFullYear() === today.getFullYear();
+  return `${d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })}, ${clock}`;
+}
+
+/** The full date and time of a chat message, in the viewer's time zone: "Tuesday 16 December 2026, 2:05:33 pm". */
+export function messageTimeFull(iso: string): string {
+  const d = new Date(iso);
+  const date = d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return `${date.replace(/,/g, '')}, ${d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`;
+}

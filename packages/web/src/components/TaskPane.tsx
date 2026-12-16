@@ -14,6 +14,7 @@ import { Breadcrumb } from './Breadcrumb.tsx';
 import { Composer, useTaskComposerControls } from './Composer.tsx';
 import { Icon } from './Icons.tsx';
 import { Markdown } from './Markdown.tsx';
+import { MessageTime } from './MessageTime.tsx';
 import { ModelPill } from './ModelPill.tsx';
 import { PinnedQuestion } from './PinnedQuestion.tsx';
 import { useSlashCommands } from './SlashCommands.tsx';
@@ -110,11 +111,11 @@ function TaskRow({ entry, paneKey, live, project, only, onRetry }: RowProps) {
   switch (entry.kind) {
     case 'user':
       return (
-        <UserMessage paneKey={paneKey} seq={entry.seq} text={entry.text} attachments={entry.attachments}
+        <UserMessage paneKey={paneKey} seq={entry.seq} at={entry.at} text={entry.text} attachments={entry.attachments}
           chip={entry.source === 'router' ? <span className="msg-target">from the router</span> : undefined} />
       );
     case 'assistant':
-      return <div className="msg msg-assistant" data-key={entry.seq}><Markdown text={entry.text} /></div>;
+      return <div className="msg msg-assistant" data-key={entry.seq}><Markdown text={entry.text} /><MessageTime at={entry.at} /></div>;
     case 'tool':
       return (
         <div data-key={entry.seq}>
