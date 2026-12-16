@@ -26,7 +26,7 @@ async function setup() {
 }
 
 async function post(threadId: string, body: object) {
-  const res = await app!.inject({ method: 'POST', url: `/api/threads/${threadId}/messages`, payload: body, headers: { 'tailscale-user-login': LOGIN } });
+  const res = await app!.inject({ method: 'POST', url: `/api/threads/${threadId}/messages`, payload: body, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
   return { status: res.statusCode, body: JSON.parse(res.body) as MessageResult & { error?: { code: string; message: string } } };
 }
 const taskOf = (r: { body: MessageResult }) => (r.body.target === 'task' ? r.body.task : null);

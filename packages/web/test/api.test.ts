@@ -4,12 +4,28 @@ import { ApiError, createApi, type XhrLike } from '../src/api.ts';
 /** A fetch that records each request and answers with the given status and JSON. */
 function fakeFetch(status = 200, json: unknown = {}) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  const headers: Array<Record<string, string>> = [];
   const fetchFn = async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body as string) : undefined });
+    headers.push({ ...(init?.headers as Record<string, string> | undefined) });
     return new Response(status === 204 ? null : JSON.stringify(json), { status });
   };
-  return { calls, api: createApi(fetchFn) };
+  return { calls, headers, api: createApi(fetchFn) };
 }
+
+describe('the client header', () => {
+  it('goes with every call, with and without a body, so the coordinator does not take the app for a script', async () => {
+    const { headers, api } = fakeFetch();
+    await api.threads();
+    await api.patchThread('th1', { startedBy: 'user' });
+    await api.deleteTask('k1');
+    expect(headers).toEqual([
+      { 'x-switchboard-client': 'web' },
+      { 'x-switchboard-client': 'web', 'content-type': 'application/json' },
+      { 'x-switchboard-client': 'web' },
+    ]);
+  });
+});
 
 describe('the plan 7 API methods', () => {
   it('patches, deletes and creates threads, and renames groups', async () => {
@@ -148,10 +164,10 @@ describe('the plan 9 API methods', () => {
     const file = new Blob(['abcd'], { type: 'image/png' });
     const seen: number[] = [];
     await expect(api.upload('th1', file, 'a b.png', p => seen.push(p))).resolves.toEqual(info);
-    expect(sent).toEqual([{ method: 'POST', url: '/api/uploads?thread=th1&name=a+b.png', headers: { 'content-type': 'image/png' }, body: file }]);
+    expect(sent).toEqual([{ method: 'POST', url: '/api/uploads?thread=th1&name=a+b.png', headers: { 'content-type': 'image/png', 'x-switchboard-client': 'web' }, body: file }]);
     expect(seen).toEqual([0.25, 1]);
     await api.upload('th1', new Blob(['x']), 'x', () => {});
-    expect(sent[1].headers).toEqual({ 'content-type': 'application/octet-stream' });
+    expect(sent[1].headers).toEqual({ 'content-type': 'application/octet-stream', 'x-switchboard-client': 'web' });
   });
 
   it('rejects a refused upload with the coordinator\'s reason, and a lost connection', async () => {

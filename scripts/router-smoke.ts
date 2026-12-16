@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { MachineStatus, MessageResult, SessionInfo, StoredEvent, TaskInfo, ThreadEventBody, ThreadInfo } from '@switchboard/protocol';
+import { CLIENT_HEADER, WEB_CLIENT, type MachineStatus, type MessageResult, type SessionInfo, type StoredEvent, type TaskInfo, type ThreadEventBody, type ThreadInfo } from '@switchboard/protocol';
 
 const root = mkdtempSync(join(tmpdir(), 'sb-router-smoke-'));
 const project = join(root, 'smoke');
@@ -37,7 +37,8 @@ const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAI
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`http://127.0.0.1:${API_PORT}${path}`, {
     method,
-    headers: { 'tailscale-user-login': LOGIN, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    // It stands in for the web app (a throwaway coordinator), so it sends the app's client header: what it makes is the user's.
+    headers: { 'tailscale-user-login': LOGIN, [CLIENT_HEADER]: WEB_CLIENT, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status} ${await res.text()}`);

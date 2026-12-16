@@ -43,7 +43,7 @@ it('starts from its config file, connects to the runner and serves the API', asy
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline && machines[0]?.state !== 'online') {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/machines`, { headers: { 'tailscale-user-login': LOGIN } });
+      const res = await fetch(`http://127.0.0.1:${port}/api/machines`, { headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
       if (res.ok) machines = (await res.json()) as MachineStatus[];
     } catch {
       // Not listening yet.

@@ -35,7 +35,7 @@ async function setup(opts: TestCoordinatorOptions = {}) {
 }
 
 async function call(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) {
-  const res = await app!.inject({ method, url, payload, headers: { 'tailscale-user-login': LOGIN } });
+  const res = await app!.inject({ method, url, payload, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
   return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as Record<string, unknown>) : null };
 }
 const errorCode = (body: Record<string, unknown> | null) => (body?.error as { code: string } | undefined)?.code;

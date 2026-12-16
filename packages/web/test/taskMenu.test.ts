@@ -75,6 +75,15 @@ describe('the transcript as markdown', () => {
       '_Turn failed: Limit reached_', ''].join('\n'));
   });
 
+  it('names messages another task or a script sent', () => {
+    const md = transcriptMarkdown(task, [
+      ev(1, { type: 'user_message', text: 'Child work', source: 'task' }),
+      ev(2, { type: 'user_message', text: 'Nightly', source: 'script' }),
+    ]);
+    expect(md).toContain('## A task\n\nChild work');
+    expect(md).toContain('## A script\n\nNightly');
+  });
+
   it('fences code that holds backticks', () => {
     expect(inlineCode('npm test')).toBe('`npm test`');
     expect(inlineCode('echo `date`')).toBe('`` echo `date` ``');

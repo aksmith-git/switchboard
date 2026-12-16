@@ -1,4 +1,4 @@
-import type { Effort } from '@switchboard/protocol';
+import { TASK_MCP_TOOLS, type Effort } from '@switchboard/protocol';
 
 export interface TaskSpec {
   kind: 'task';
@@ -14,7 +14,7 @@ export interface TaskSpec {
 }
 
 /** The Switchboard tools a task may call without asking (the MCP server is named switchboard in its config file). */
-export const TASK_MCP_TOOLS = ['mcp__switchboard__rename_task', 'mcp__switchboard__rename_thread', 'mcp__switchboard__share_file'];
+export { TASK_MCP_TOOLS };
 
 export interface RouterSpec {
   kind: 'router';

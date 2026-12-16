@@ -28,7 +28,7 @@ async function setup(dir: string | null) {
   const app = await buildApi(c, { allowedLogins: [TEST_LOGIN], vapidPublicKey: null, webDir: dir });
   apps.push(app);
   const get = (url: string, login: string | null = TEST_LOGIN, accept = 'text/html') =>
-    app.inject({ method: 'GET', url, headers: { accept, ...(login ? { 'tailscale-user-login': login } : {}) } });
+    app.inject({ method: 'GET', url, headers: { accept, ...(login ? { 'tailscale-user-login': login, 'x-switchboard-client': 'web' } : {}) } });
   return { get };
 }
 

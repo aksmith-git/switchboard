@@ -301,6 +301,7 @@ describe('the app installed on a Windows PC', () => {
       expect(await ok('https://example.com/')).toBe(true);
       expect(calls[0]!.url).toBe('/api/open-url');
       expect(calls[0]!.init.method).toBe('POST');
+      expect((calls[0]!.init.headers as Record<string, string>)['x-switchboard-client']).toBe('web');
       expect(JSON.parse(calls[0]!.init.body as string)).toEqual({ url: 'https://example.com/' });
       expect(await hostOpener(async () => new Response('{}', { status: 404 }))('https://example.com/')).toBe(false);
       expect(await hostOpener(async () => { throw new TypeError('network'); })('https://example.com/')).toBe(false);

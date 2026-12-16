@@ -5,6 +5,7 @@ import { timeAgo } from '../format.ts';
 import { elapsedText, modelEffort, runningTasks, spendText, todayCounts } from '../metrics.ts';
 import type { Sample } from '../monitor.ts';
 import { buildTree } from '../tree.ts';
+import { isScriptThread } from '../threadOrder.ts';
 import { splitLimits } from '../usageBars.ts';
 import { useOpenTask, useOpenThread } from '../ui.ts';
 import { StateGlyph } from './Glyphs.tsx';
@@ -178,7 +179,7 @@ function RecentPanel() {
   const approvals = useApp(s => s.approvals);
   const now = useNow();
   const openThread = useOpenThread();
-  const recent = useMemo(() => buildTree(threads.filter(t => !t.archivedAt).slice(0, 8), tasks, approvals), [threads, tasks, approvals]);
+  const recent = useMemo(() => buildTree(threads.filter(t => !t.archivedAt && !isScriptThread(t)).slice(0, 8), tasks, approvals), [threads, tasks, approvals]);
   return (
     <Panel id="home-recent" title="Recent threads">
       {recent.length === 0 ? <p className="home-empty">No threads yet. Start one with New thread.</p> : (

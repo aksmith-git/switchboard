@@ -67,7 +67,7 @@ async function setup(router = false) {
 }
 
 async function call(method: 'GET' | 'POST', url: string, payload?: object) {
-  const res = await app!.inject({ method, url, payload, headers: { 'tailscale-user-login': LOGIN } });
+  const res = await app!.inject({ method, url, payload, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
   return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as unknown) : null };
 }
 const errorCode = (body: unknown) => (body as { error?: { code: string } } | null)?.error?.code;

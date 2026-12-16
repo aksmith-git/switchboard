@@ -20,7 +20,42 @@ export type TaskMode = z.infer<typeof TaskModeSchema>;
 export type TaskState =
   | 'queued' | 'held' | 'starting' | 'working' | 'waiting' | 'idle'
   | 'asleep' | 'stopped' | 'interrupted' | 'failed' | 'paused' | 'expired';
-export type Source = 'user' | 'router';
+/**
+ * Who did something: the person using the app (user), the thread's router, another task (its start_task tool: the
+ * task's parentTaskId names it), or a script: a REST call without the web app's client header (CLIENT_HEADER). The
+ * script label is a hint, not a security boundary: any process that can reach the coordinator can send the header.
+ */
+export type Source = 'user' | 'router' | 'task' | 'script';
+/** Who made a thread: the web app (user), or a REST call without the web app's client header (script). */
+export type ThreadStarter = 'user' | 'script';
+/** The header the web app sends on every API call; a thread or task made without it is labelled as started by a script. */
+export const CLIENT_HEADER = 'x-switchboard-client';
+/** CLIENT_HEADER's value from the web app (and the installed app, which is the same page). */
+export const WEB_CLIENT = 'web';
+
+/** The Switchboard tools a task may call (its /mcp/task server is named switchboard): never a Claude Code permission card. */
+export const TASK_MCP_TOOLS = [
+  'mcp__switchboard__rename_task', 'mcp__switchboard__rename_thread', 'mcp__switchboard__share_file',
+  'mcp__switchboard__start_task', 'mcp__switchboard__child_tasks', 'mcp__switchboard__child_task_result',
+  'mcp__switchboard__stop_child_task',
+];
+/** The approval card a task's start_task opens (its toolName); the input is a StartTaskRequest. */
+export const START_TASK_TOOL = 'mcp__switchboard__start_task';
+/** What a task asks to start, as its approval card shows it (ApprovalInfo.input when toolName is START_TASK_TOOL). */
+export interface StartTaskRequest {
+  machine: string;
+  project: string;
+  /** bypass only when the asking task runs in Bypass itself; the card says so in words. */
+  mode: TaskMode;
+  prompt: string;
+  title?: string;
+  model?: string;
+  effort?: Effort;
+  /** The asking task: its title, machine, project and mode. */
+  parent: { id: string; title: string; machine: string; project: string; mode: TaskMode };
+  /** How deep the new task would be (1: started by a task the user or the router started). */
+  depth: number;
+}
 export type MachineState = 'connecting' | 'online' | 'offline' | 'needs_login' | 'incompatible' | 'unauthorized';
 
 // ---- Resources ----
@@ -95,6 +130,8 @@ export interface ThreadInfo {
   /** Defaults for new tasks in this thread (before the Settings defaults); null = no thread default. */
   taskModel: string | null;
   taskEffort: Effort | null;
+  /** script: made by a REST call without the web app's client header; shown apart, under "Started by a script". Absent: user. */
+  startedBy?: ThreadStarter;
 }
 
 /** A group of threads the user made: its name and place among the groups (0 first). Empty groups are kept. */
@@ -308,7 +345,7 @@ export type ThreadEventBody =
    * target: the machine of an `@pc` / `@mac` message, or null when it went to the router. project: the project it named
    * (`@pc/<project>` or the body's `project`), absent when it named none.
    */
-  | { type: 'user_message'; text: string; target: string | null; bypass: boolean; project?: string; attachments?: AttachmentRecord[] }
+  | { type: 'user_message'; text: string; target: string | null; bypass: boolean; project?: string; attachments?: AttachmentRecord[]; source?: 'script' }
   | { type: 'router_text'; text: string }
   | { type: 'router_state'; state: RouterState; detail: string | null }
   | { type: 'task_created'; taskId: string; machine: string; project: string; title: string; source: Source }
@@ -402,6 +439,8 @@ export const PatchThreadBody = z.strictObject({
   archived: z.boolean().optional(),
   taskModel: ModelAlias.nullable().optional(),
   taskEffort: EffortSchema.nullable().optional(),
+  /** user: keep a thread a script started as one of the user's own (it leaves "Started by a script"). Only from the web app. */
+  startedBy: z.literal('user').optional(),
 }).refine(b => Object.keys(b).length > 0, 'give at least one field');
 export const DeleteThreadQuery = z.strictObject({ stop: z.enum(['0', '1']).optional() });
 /** DELETE /api/tasks/:id: stop=1 stops a running task first. */

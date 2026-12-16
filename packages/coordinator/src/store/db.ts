@@ -217,6 +217,10 @@ const MIGRATIONS: string[] = [
   alter table tasks add column imported_from text;
   alter table tasks add column import_context text;
   `,
+  // Who made a thread: null for the user (the web app), 'script' for a REST call without the web app's client header.
+  `
+  alter table threads add column started_by text;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

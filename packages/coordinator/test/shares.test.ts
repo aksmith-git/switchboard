@@ -54,7 +54,7 @@ async function setup(opts: { features?: string[]; now?: () => number } = {}) {
   const task = await c.tasks.create({ threadId: thread.id, machine: 'pc', project: 'demo', prompt: 'work', title: 'T', mode: 'auto', ifOffline: 'refuse', source: 'user' });
   const dir = runner.projectDir('demo');
   const get = (url: string, method: 'GET' | 'HEAD' = 'GET', login: string | null = TEST_LOGIN) =>
-    c!.app!.inject({ method, url, headers: login ? { 'tailscale-user-login': login } : {} });
+    c!.app!.inject({ method, url, headers: login ? { 'tailscale-user-login': login, 'x-switchboard-client': 'web' } : {} });
   return { task, thread, dir, get };
 }
 
@@ -255,7 +255,7 @@ describe('sharing a file', { timeout: 30_000 }, () => {
     const [card] = ofType(taskEvents(c!, task.id), 'file_shared');
     expect(card).toMatchObject({ name: 'Output.txt', size: 16, inline: true });
     expect(c.store.listApprovals({ taskId: task.id })).toEqual([]);
-    const got = await c.app!.inject({ method: 'GET', url: `/api/files/${card.shareId}`, headers: { 'tailscale-user-login': TEST_LOGIN } });
+    const got = await c.app!.inject({ method: 'GET', url: `/api/files/${card.shareId}`, headers: { 'tailscale-user-login': TEST_LOGIN, 'x-switchboard-client': 'web' } });
     expect(got.body).toBe('made by the task');
   });
 });

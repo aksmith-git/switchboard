@@ -28,7 +28,7 @@ async function setup() {
 }
 
 async function call(method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: object, login: string | null = LOGIN) {
-  const res = await app!.inject({ method, url, payload, headers: login ? { 'tailscale-user-login': login } : {} });
+  const res = await app!.inject({ method, url, payload, headers: login ? { 'tailscale-user-login': login, 'x-switchboard-client': 'web' } : {} });
   return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as Record<string, unknown>) : null, json: <T>() => JSON.parse(res.body) as T };
 }
 
@@ -246,7 +246,7 @@ describe('uploads', () => {
     expect(res.statusCode).toBe(201);
     const up = JSON.parse(res.body) as { id: string; kind: string; size: number; mime: string };
     expect(up).toMatchObject({ kind: 'saved', size: 6, mime: 'text/plain', name: 'a.txt' });
-    const got = await app!.inject({ method: 'GET', url: `/api/uploads/${up.id}`, headers: { 'tailscale-user-login': LOGIN } });
+    const got = await app!.inject({ method: 'GET', url: `/api/uploads/${up.id}`, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
     expect(got.statusCode).toBe(200);
     expect(got.body).toBe('hello\n');
     expect(got.headers['content-type']).toMatch(/^text\/plain/);
@@ -269,20 +269,20 @@ describe('uploads', () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
     const img = JSON.parse((await upload(thread.id, "it's (1).png", png, 'image/png')).body) as { id: string; kind: string };
     expect(img.kind).toBe('inline');
-    const got = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}`, headers: { 'tailscale-user-login': LOGIN } });
+    const got = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}`, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
     expect(got.rawPayload.equals(png)).toBe(true);
     expect(got.headers['content-disposition']).toBe("inline; filename*=UTF-8''it%27s%20%281%29.png");
     // ?download=1 (the viewer's Download) makes even an image an attachment; any other query is refused.
-    const saved = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}?download=1`, headers: { 'tailscale-user-login': LOGIN } });
+    const saved = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}?download=1`, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
     expect(saved.statusCode).toBe(200);
     expect(saved.headers['content-disposition']).toBe("attachment; filename*=UTF-8''it%27s%20%281%29.png");
     expect(saved.rawPayload.equals(png)).toBe(true);
     for (const query of ['download=0', 'download=yes', 'x=1']) {
-      const bad = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}?${query}`, headers: { 'tailscale-user-login': LOGIN } });
+      const bad = await app!.inject({ method: 'GET', url: `/api/uploads/${img.id}?${query}`, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
       expect(bad.statusCode).toBe(400);
     }
     // The viewer's HEAD (its name, type and size for a link in a reply) answers the headers alone.
-    const head = await app!.inject({ method: 'HEAD', url: `/api/uploads/${img.id}`, headers: { 'tailscale-user-login': LOGIN } });
+    const head = await app!.inject({ method: 'HEAD', url: `/api/uploads/${img.id}`, headers: { 'tailscale-user-login': LOGIN, 'x-switchboard-client': 'web' } });
     expect(head.statusCode).toBe(200);
     expect(head.headers['content-type']).toBe('image/png');
     expect(head.headers['content-disposition']).toBe("inline; filename*=UTF-8''it%27s%20%281%29.png");

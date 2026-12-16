@@ -1,4 +1,6 @@
 import type { StoredEvent, TaskEventBody, TaskInfo, ThreadEventBody, ThreadInfo } from '@switchboard/protocol';
+import { speakerName } from './taskOrigin.ts';
+import { taskCreatedText } from './transcript.ts';
 
 // Settings → Data → Export (plan 7 P9) and the palette's "Export this thread as markdown": the Router transcript, then
 // each task's transcript, as one markdown file. Pure (exportThread.test.ts); the page fetches the events and downloads
@@ -25,14 +27,14 @@ export function routerMarkdown(events: readonly StoredEvent<ThreadEventBody>[]):
     switch (body.type) {
       case 'user_message': {
         const target = body.target ? ` → @${body.target}${body.bypass ? '!' : ''}${body.project ? `/${body.project}` : ''}` : '';
-        out.push(`**You**${target} · ${time(at)}\n\n${quote(body.text)}`);
+        out.push(`**${body.source === 'script' ? 'A script' : 'You'}**${target} · ${time(at)}\n\n${quote(body.text)}`);
         break;
       }
       case 'router_text':
         out.push(`**Router**\n\n${body.text}`);
         break;
       case 'task_created':
-        out.push(`*Started task "${body.title}" on ${body.machine} · ${body.project}*`);
+        out.push(`*${taskCreatedText(body, ['"', '"'])}*`);
         break;
       case 'task_deleted':
         out.push(`*Deleted task "${body.title}"*`);
@@ -56,7 +58,7 @@ export function taskMarkdown(events: readonly StoredEvent<TaskEventBody>[]): str
   for (const { body, at } of events) {
     switch (body.type) {
       case 'user_message':
-        out.push(`**${body.source === 'router' ? 'Router' : 'You'}** · ${time(at)}\n\n${quote(body.text)}`);
+        out.push(`**${body.source === 'router' ? 'Router' : speakerName(body.source)}** · ${time(at)}\n\n${quote(body.text)}`);
         break;
       case 'assistant_text':
         out.push(`**Claude**\n\n${body.text}`);

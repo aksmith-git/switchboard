@@ -3,7 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ZodError, z } from 'zod';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
-import type { LiveMessage } from '@switchboard/protocol';
+import { CLIENT_HEADER, WEB_CLIENT, type LiveMessage } from '@switchboard/protocol';
 import {
   BulkThreadsBody, ClientPresence, CommandsQuery, ContinueSessionBody, CreateTaskBody, CreateThreadBody, DecisionBody, DeleteTaskQuery, DeleteThreadQuery, EventsQuery, ModeBody, PatchTaskBody,
   AccountCodeBody, AccountLoginBody, OpenUrlBody, GroupNameBody, GroupOrderBody, PatchThreadBody, PushSubscribeBody, PushUnsubscribeBody, RenameGroupBody, ResumeBody, RetryBlockedBody, SessionPreviewQuery, ThreadOrderBody, ImportSessionsQuery, ImportSessionsBody,
@@ -57,6 +57,16 @@ const dispositionName = (name: string) =>
   encodeURIComponent(name).replace(/['()*]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 
 const errorBody = (code: string, message: string) => ({ error: { code, message } });
+
+/**
+ * Who is calling: the web app (and the installed app, the same page) sends CLIENT_HEADER; anything else that gets past
+ * the login check, such as a script on the hub calling 127.0.0.1, is a script. Threads and tasks a script makes are
+ * labelled so (docs/notes/api.md, "Scripts"). A label only, not a boundary: any caller can send the header.
+ */
+export function requester(req: Pick<FastifyRequest, 'headers'>): 'user' | 'script' {
+  const h = req.headers[CLIENT_HEADER];
+  return (Array.isArray(h) ? h[0] : h)?.trim().toLowerCase() === WEB_CLIENT ? 'user' : 'script';
+}
 
 /** The client API (docs/notes/api.md). Every route needs an allowed `tailscale serve` login. */
 export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyInstance> {
@@ -130,7 +140,7 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   app.get('/api/threads', async () => c.store.listThreads());
   app.post('/api/threads', async (req, reply) => {
     const body = CreateThreadBody.parse(req.body ?? {});
-    const { thread, created } = c.threads.create(body.title, body.reuseEmpty === true);
+    const { thread, created } = c.threads.create(body.title, body.reuseEmpty === true, requester(req));
     return reply.code(created ? 201 : 200).send(thread);
   });
   app.get('/api/threads/:id', async req => {
@@ -139,7 +149,9 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   });
   app.patch('/api/threads/:id', async req => {
     const threadId = idParam(req);
-    return c.threads.patch(threadId, PatchThreadBody.parse(req.body));
+    const body = PatchThreadBody.parse(req.body);
+    if (body.startedBy && requester(req) !== 'user') throw new ApiError(403, 'forbidden', 'only the Switchboard app can keep a thread a script started');
+    return c.threads.patch(threadId, body);
   });
   app.delete('/api/threads/:id', async (req, reply) => {
     const threadId = idParam(req);
@@ -163,13 +175,13 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   app.post('/api/threads/:id/tasks', async (req, reply) => {
     const threadId = idParam(req);
     const { attachments, ...body } = CreateTaskBody.parse(req.body);
-    return reply.code(201).send(await c.tasks.create({ ...body, uploadIds: attachments, threadId, source: 'user' }));
+    return reply.code(201).send(await c.tasks.create({ ...body, uploadIds: attachments, threadId, source: requester(req) }));
   });
 
   app.post('/api/threads/:id/messages', async req => {
     const threadId = idParam(req);
     const body = ThreadMessageBody.parse(req.body);
-    return c.threads.post(threadId, body.text, body.ifOffline, body.project, body.attachments ?? []);
+    return c.threads.post(threadId, body.text, body.ifOffline, body.project, body.attachments ?? [], requester(req));
   });
 
   // ---- uploads ----
@@ -236,12 +248,12 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   });
   app.post('/api/import', async (req, reply) => {
     const body = ImportSessionsBody.parse(req.body);
-    return reply.code(201).send(await c.sessions.import({ ...body, source: 'user' }));
+    return reply.code(201).send(await c.sessions.import({ ...body, source: requester(req) }));
   });
   app.post('/api/sessions/:id/continue', async (req, reply) => {
     const sessionId = idParam(req);
     const body = ContinueSessionBody.parse(req.body);
-    return reply.code(201).send(await c.sessions.continue({ ...body, sessionId, source: 'user' }));
+    return reply.code(201).send(await c.sessions.continue({ ...body, sessionId, source: requester(req) }));
   });
 
   // ---- tasks ----
@@ -256,20 +268,20 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
     const taskId = idParam(req);
     c.tasks.info(taskId);
     const body = TaskMessageBody.parse(req.body);
-    return c.tasks.message(taskId, body.text, 'user', body.attachments ?? []);
+    return c.tasks.message(taskId, body.text, requester(req), body.attachments ?? []);
   });
-  app.post('/api/tasks/:id/stop', async req => c.tasks.stop(idParam(req), 'user'));
+  app.post('/api/tasks/:id/stop', async req => c.tasks.stop(idParam(req), requester(req)));
   app.post('/api/tasks/:id/mode', async req => {
     const taskId = idParam(req);
-    return c.tasks.setMode(taskId, ModeBody.parse(req.body).mode, 'user');
+    return c.tasks.setMode(taskId, ModeBody.parse(req.body).mode, requester(req));
   });
   app.post('/api/tasks/:id/model', async req => {
     const taskId = idParam(req);
-    return c.tasks.setModel(taskId, TaskModelBody.parse(req.body).model, 'user');
+    return c.tasks.setModel(taskId, TaskModelBody.parse(req.body).model, requester(req));
   });
   app.post('/api/tasks/:id/effort', async req => {
     const taskId = idParam(req);
-    return c.tasks.setEffort(taskId, TaskEffortBody.parse(req.body).effort, 'user');
+    return c.tasks.setEffort(taskId, TaskEffortBody.parse(req.body).effort, requester(req));
   });
   app.patch('/api/tasks/:id', async req => {
     const taskId = idParam(req);
@@ -277,7 +289,7 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   });
   app.post('/api/tasks/:id/resume', async req => {
     const taskId = idParam(req);
-    return c.tasks.resume(taskId, ResumeBody.parse(req.body ?? {}).prompt, 'user');
+    return c.tasks.resume(taskId, ResumeBody.parse(req.body ?? {}).prompt, requester(req));
   });
   app.delete('/api/tasks/:id', async (req, reply) => {
     const taskId = idParam(req);
@@ -303,7 +315,7 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
   });
   app.post('/api/approvals/:id', async req => {
     const approvalId = idParam(req);
-    return c.tasks.decide(approvalId, DecisionBody.parse(req.body), 'user');
+    return c.tasks.decide(approvalId, DecisionBody.parse(req.body), requester(req));
   });
 
   // ---- status bar ----

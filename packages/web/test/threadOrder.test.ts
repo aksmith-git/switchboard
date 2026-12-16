@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveMessage, TaskInfo, ThreadInfo } from '@switchboard/protocol';
 import {
-  cleanGroupName, compareThreads, dropChanges, existingGroups, filterLabel, filterThreads, lastActivity, latestTask, moveBy, moveTo, parseGroupBy, parseSort, sectionOpen,
+  cleanGroupName, compareThreads, dropChanges, existingGroups, isScriptThread, filterLabel, filterThreads, lastActivity, latestTask, moveBy, moveTo, parseGroupBy, parseSort, sectionOpen,
   sectionRowId, sortThreads, treeSections,
 } from '../src/threadOrder.ts';
 import { applyLive, initialState, withTasks, withThread, withThreads, type AppState } from '../src/store.ts';
@@ -269,5 +269,46 @@ describe('manual order, group order and pins', () => {
     expect(dropChanges(t({ archivedAt: at(1) }), 'pinned', 'group')).toBeNull();
     expect(dropChanges(t({}), 'archived', 'group')).toBeNull();
     expect(dropChanges(t({}), 'machine:mac', 'machine')).toBeNull();
+    // A script's thread moves only through Keep as my thread; the script section is no target.
+    expect(dropChanges(t({ startedBy: 'script' }), 'pinned', 'group')).toBeNull();
+    expect(dropChanges(t({ startedBy: 'script' }), 'group:A', 'group')).toBeNull();
+    expect(dropChanges(t({}), 'script', 'group')).toBeNull();
+    expect(dropChanges(t({ startedBy: 'user' }), 'pinned', 'group')).toEqual({ pinned: true });
+  });
+});
+
+describe('threads a script started', () => {
+  const mine = node(thread('m', { updated: 5 }));
+  const kept = node(thread('k', { startedBy: 'user', updated: 4 }));
+  const script = node(thread('s', { startedBy: 'script', updated: 3 }));
+  const pinnedScript = node(thread('ps', { startedBy: 'script', pinned: true, group: 'Work', updated: 6 }));
+  const archivedScript = node(thread('as', { startedBy: 'script', archivedAt: at(9), updated: 9 }));
+  const work = node(thread('w', { group: 'Work', updated: 1 }));
+  const all = [mine, kept, script, pinnedScript, archivedScript, work];
+
+  it('go in their own section after your threads, never in Pinned or a group; archived ones go to Archived', () => {
+    const s = treeSections(all, { sort: 'activity', groupBy: 'group' });
+    expect(s.map(x => [x.key, x.label, x.meta, x.header, ids(x.nodes)])).toEqual([
+      ['group:Work', 'Work', '1', true, ['w']],
+      ['loose', '', null, false, ['m', 'k']],
+      ['script', 'Started by a script', '2', true, ['ps', 's']],
+      ['archived', 'Archived (1)', null, true, ['as']],
+    ]);
+    expect(s[2].note).toMatch(/without the app/);
+    expect(s[2].kind).toBe('script');
+  });
+
+  it('keep their section with any grouping, and start it open', () => {
+    for (const groupBy of ['machine', 'project', 'none'] as const) {
+      expect(treeSections(all, { sort: 'name', groupBy }).find(x => x.key === 'script')?.nodes.map(n => n.thread.id)).toEqual(['ps', 's']);
+    }
+    expect(sectionOpen(undefined, 'script')).toBe(true);
+  });
+
+  it('is left out when no live thread is a script\'s', () => {
+    expect(treeSections([mine, archivedScript], { sort: 'activity', groupBy: 'group' }).map(x => x.key)).toEqual(['loose', 'archived']);
+    expect(isScriptThread({ startedBy: 'script' })).toBe(true);
+    expect(isScriptThread({})).toBe(false);
+    expect(isScriptThread({ startedBy: 'user' })).toBe(false);
   });
 });

@@ -20,6 +20,7 @@
 // attachment chips open it themselves (data-viewer). The viewer's Open in Safari goes through openOutside.
 
 import { uploadIdOf } from './viewer.ts';
+import { CLIENT_HEADER, WEB_CLIENT } from '@switchboard/protocol';
 
 /** The schemes a link in chat may use: anything else renders as plain text (react-markdown's urlTransform). */
 const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
@@ -200,7 +201,7 @@ export function hostOpener(fetchFn: (url: string, init: RequestInit) => Promise<
   return async url => {
     try {
       const res = await fetchFn('/api/open-url', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }),
+        method: 'POST', headers: { 'content-type': 'application/json', [CLIENT_HEADER]: WEB_CLIENT }, body: JSON.stringify({ url }),
         signal: AbortSignal.timeout(waitMs),
       });
       return res.ok;

@@ -1,4 +1,4 @@
-import { alwaysUpdates, type ApprovalInfo, type ApprovalKind, type Source, type TaskEventBody } from '@switchboard/protocol';
+import { alwaysUpdates, START_TASK_TOOL, type ApprovalInfo, type ApprovalKind, type Source, type TaskEventBody } from '@switchboard/protocol';
 import type { Bus } from './bus.ts';
 import { summarizeTool } from './claude/events.ts';
 import { allowLine, denyLine, type CanUseTool } from './claude/lines.ts';
@@ -179,8 +179,10 @@ export class ApprovalService {
   }
 
   #notification(row: ApprovalRow, task: TaskRow, reminder: boolean): Notification {
+    const start = row.toolName === START_TASK_TOOL ? (row.input ?? {}) as { machine?: string; project?: string; mode?: string } : null;
     const what = row.kind === 'question' ? 'has a question for you'
       : row.kind === 'plan' ? 'has a plan for you to approve'
+      : start ? `wants to start a task on the ${start.machine} in ${start.project}${start.mode === 'bypass' ? ', in Bypass mode' : ''}`
       : `wants to run ${row.summary}`;
     return {
       kind: reminder ? 'reminder' : 'approval', title: `${task.machine.toUpperCase()} · ${task.title}`,

@@ -499,3 +499,28 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
 .msg-time:focus-visible { outline-offset: 1px; border-radius: 2px; } /* the app's 2 px ring (base.css), just outside the text */
 .msg-user .msg-time { margin-top: 4px; }
 @media (pointer: coarse) { .msg-time { padding: 4px 0; margin-top: 0; } }
+
+/* Who started a task when it was not the user or the router (TaskOrigin.tsx, taskOrigin.ts): a line at the top of its
+   tab, and a second line on its row in the router's task list. */
+.task-origin {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: var(--sb-fs-meta); color: var(--sb-fg-muted);
+}
+.task-origin .link-btn { padding: 0; min-height: var(--hit); text-align: left; }
+.task-origin-script { color: var(--sb-warn); }
+.task-row { flex-wrap: wrap; }
+.task-row-origin { flex: 1 0 100%; padding-left: 24px; margin-top: -4px; font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-target.msg-script { color: var(--sb-warn); }
+
+/* A task asking to start another (ApprovalCard's StartTaskCard): the facts in two columns, Bypass spelled out in the
+   danger tone (like the bypass badges), and the whole prompt in a scrolling block. */
+.start-task-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; font-size: 13px; }
+.start-task-facts dt { color: var(--sb-fg-muted); }
+.start-task-facts dd { margin: 0; color: var(--sb-fg); min-width: 0; overflow-wrap: anywhere; }
+.start-task-bypass {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--sb-radius);
+  background: var(--sb-err-bg); color: var(--sb-err); font-weight: 600; font-size: 13px;
+}
+.start-task-bypass svg { flex: none; }
+.start-task-prompt-label { font-size: var(--sb-fs-caption); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sb-fg-muted); }
+.start-task-prompt { max-height: 40vh; }

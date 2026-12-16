@@ -44,6 +44,9 @@ export interface CoordinatorOptions {
   turnSettleMs?: number;
   defaultModel?: string | null;
   maxAutoHandoffs?: number;
+  /** How many tasks one task may start (start_task, default 5) and how deep they may nest (default 2). */
+  maxChildTasks?: number;
+  maxTaskDepth?: number;
   /** Seeds Settings' default router machine, once (after that Settings rules, and this is not read again); null or absent = no default. */
   routerMachine?: string | null;
   routerModel?: string | null;
@@ -137,7 +140,9 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   const threads = new ThreadService({ store, bus, machines, tasks, routers, attachments, namer, deleteWaitMs: o.deleteWaitMs, owner, now: o.now });
   const commands = new CommandService(store, machines);
   const mcp = new McpServer(buildRouterTools({ store, machines, tasks, sessions, routers, threads, shares, bus, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, routerInstructions(owner));
-  const taskMcp = new McpServer(buildTaskTools({ tasks, threads, shares, owner }), { name: 'switchboard', version: o.version ?? '0.0.0' }, taskInstructions(owner));
+  const taskMcp = new McpServer(buildTaskTools({
+    tasks, threads, shares, store, machines, owner, maxChildTasks: o.maxChildTasks ?? 5, maxTaskDepth: o.maxTaskDepth ?? 2,
+  }), { name: 'switchboard', version: o.version ?? '0.0.0' }, taskInstructions(owner));
   let archiveTimer: NodeJS.Timeout | null = null;
   let sweepTimer: NodeJS.Timeout | null = null;
   machines.on('online', name => log(`${name} is online`));

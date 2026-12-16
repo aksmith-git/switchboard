@@ -9,7 +9,7 @@ import {
   choiceLabel, deleteFailure, DELETING_TEXT, EFFORTS, MODELS, opensLocally, projectPath, resumable, TASK_DELETING_TEXT, taskDeleteQuestion,
   threadBusy, threadLink, transcriptMarkdown, vscodeUrl,
 } from '../taskMenu.ts';
-import { cleanGroupName, existingGroups, GROUP_MAX } from '../threadOrder.ts';
+import { cleanGroupName, existingGroups, GROUP_MAX, isScriptThread } from '../threadOrder.ts';
 import { renamingThread, useOpenTask } from '../ui.ts';
 import { Confirm } from './Confirm.tsx';
 import type { MenuItem } from './Menu.tsx';
@@ -64,19 +64,22 @@ export function useThreadActions(threadId: string | null, moves: ThreadMoves = {
   const working = thread.routerState === 'working' || thread.routerState === 'starting';
   const group = thread.group;
   const groups = existingGroups(threads, groupList);
+  // A script's thread (Started by a script) is kept out of Pinned and the groups until the user keeps it as theirs.
+  const script = isScriptThread(thread);
   const items: MenuItem[] = [
-    { label: 'Rename…', onSelect: () => { if (!startInlineRename(id)) setDialog('rename'); } },
-    { label: thread.pinned ? 'Unpin' : 'Pin', onSelect: () => void patch({ pinned: !thread.pinned }) },
+    ...(script ? [{ label: 'Keep as my thread', note: 'Move it out of “Started by a script”', onSelect: () => void patch({ startedBy: 'user' }) }] : []),
+    { label: 'Rename…', group: script, onSelect: () => { if (!startInlineRename(id)) setDialog('rename'); } },
+    ...(script ? [] : [{ label: thread.pinned ? 'Unpin' : 'Pin', onSelect: () => void patch({ pinned: !thread.pinned }) }]),
     ...(moves.up ? [{ label: 'Move up', onSelect: moves.up }] : []),
     ...(moves.down ? [{ label: 'Move down', onSelect: moves.down }] : []),
-    {
+    ...(script ? [] : [{
       label: 'Move to group', hint: group ?? undefined,
       submenu: [
         ...groups.map(g => ({ label: g, checked: g === group, onSelect: () => void patch({ group: g }) })),
         { label: 'New group…', group: groups.length > 0, onSelect: () => setDialog('newGroup') },
         { label: 'No group', checked: group === null, onSelect: () => void patch({ group: null }) },
       ],
-    },
+    }]),
     {
       label: 'Defaults for new tasks', note: 'For the tasks this thread starts from now',
       submenu: [

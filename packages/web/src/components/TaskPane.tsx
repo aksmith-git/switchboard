@@ -22,6 +22,8 @@ import { SharedFileCard } from './SharedFileCard.tsx';
 import { ToolRow } from './ToolRow.tsx';
 import { UserMessage } from './UserMessage.tsx';
 import { SubagentList } from './SubagentList.tsx';
+import { TaskOriginLine } from './TaskOrigin.tsx';
+import { messageChip } from '../taskOrigin.ts';
 import { stickToBottom, useAnchoredScroll } from './useAnchoredScroll.ts';
 import { WorkingLine } from './WorkingLine.tsx';
 
@@ -79,6 +81,7 @@ export function TaskPane({ taskId }: { taskId: string }) {
       <PinnedQuestion key={taskId} scroller={scroller} row={question} />
       <div className="pane-body" ref={scroller}>
         <div className="conversation task-conversation">
+          <TaskOriginLine task={task} />
           {entries.map(e => (
             <TaskRow key={e.seq} entry={e} paneKey={paneKey} live={busy} project={task?.project} only={only} onRetry={seq => void retry(seq)} />
           ))}
@@ -107,12 +110,18 @@ interface RowProps {
   onRetry: (seq: number) => void;
 }
 
+/** "from the router", "from another task", "from a script": a message the user did not send. */
+function chipOf(source: Extract<TaskEntry, { kind: 'user' }>['source']) {
+  const text = messageChip(source);
+  return text ? <span className={`msg-target${source === 'script' ? ' msg-script' : ''}`}>{text}</span> : undefined;
+}
+
 function TaskRow({ entry, paneKey, live, project, only, onRetry }: RowProps) {
   switch (entry.kind) {
     case 'user':
       return (
         <UserMessage paneKey={paneKey} seq={entry.seq} at={entry.at} text={entry.text} attachments={entry.attachments}
-          chip={entry.imported ? <span className="msg-target">earlier</span> : entry.source === 'router' ? <span className="msg-target">from the router</span> : undefined} />
+          chip={entry.imported ? <span className="msg-target">earlier</span> : chipOf(entry.source)} />
       );
     case 'assistant':
       return <div className={`msg msg-assistant${entry.imported ? ' msg-imported' : ''}`} data-key={entry.seq}><Markdown text={entry.text} /><MessageTime at={entry.at} /></div>;

@@ -1,5 +1,5 @@
 import type { ApprovalInfo } from '@switchboard/protocol';
-import { planOf, questionsOf } from './approvals.ts';
+import { isStartTask, planOf, questionsOf, startTaskName, startTaskOf } from './approvals.ts';
 import { plainText } from './format.ts';
 import { toolArg } from './tools.ts';
 
@@ -26,6 +26,16 @@ export function planTitle(plan: string): string {
 export function needsRow(a: ApprovalInfo, project?: string): NeedsRow {
   if (a.kind === 'plan') return { kind: 'plan', verb: 'Review plan', object: planTitle(planOf(a.input)) };
   if (a.kind === 'question') return { kind: 'question', verb: 'Answer', object: plainText(questionsOf(a.input)[0]?.question ?? '') };
+  if (isStartTask(a)) {
+    // A task asking to start another: "Start a task on pc/demo: Write the docs".
+    const r = startTaskOf(a.input);
+    if (r) {
+      const name = startTaskName(r);
+      const verb = `Start a task on ${r.machine}/${r.project}${r.mode === 'bypass' ? ' in Bypass' : ''}`;
+      return { kind: 'permission', verb: name ? `${verb}:` : verb, object: name };
+    }
+    return { kind: 'permission', verb: 'Start a task', object: '' };
+  }
   const object = toolArg(a.toolName, a.summary, a.input, project);
   const verb = VERBS[a.toolName];
   return verb ? { kind: 'permission', verb, object } : { kind: 'permission', verb: `Use ${a.toolName}`, object };

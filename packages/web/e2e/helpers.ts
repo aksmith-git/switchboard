@@ -9,15 +9,18 @@ export async function machinesOnline(page: Page): Promise<void> {
   await expect(page.locator('.statusbar .sb-machine[data-state="online"]')).toHaveCount(2);
 }
 
+/** The header the app sends on every API call (CLIENT_HEADER): with it, what a test makes is the user's, not a script's. */
+export const WEB = { 'x-switchboard-client': 'web' };
+
 export async function newThread(page: Page, title: string): Promise<string> {
-  const res = await page.request.post('/api/threads', { data: { title } });
+  const res = await page.request.post('/api/threads', { data: { title }, headers: WEB });
   expect(res.ok()).toBe(true);
   return ((await res.json()) as { id: string }).id;
 }
 
 /** A task started straight on the pc (`@pc <text>`), as the user would from the composer. Its title is the text. */
 export async function directTask(page: Page, threadId: string, text: string): Promise<string> {
-  const res = await page.request.post(`/api/threads/${threadId}/messages`, { data: { text: `@pc ${text}` } });
+  const res = await page.request.post(`/api/threads/${threadId}/messages`, { data: { text: `@pc ${text}` }, headers: WEB });
   expect(res.ok()).toBe(true);
   return ((await res.json()) as { task: { id: string } }).task.id;
 }
@@ -29,7 +32,7 @@ export async function directTask(page: Page, threadId: string, text: string): Pr
  */
 export async function routerTasks(page: Page, threadId: string, tasks: { title: string; prompt: string }[]): Promise<Record<string, string>> {
   const lines = tasks.map(t => `mcp start_task ${JSON.stringify({ machine: 'pc', project: 'demo', prompt: t.prompt, title: t.title })}`);
-  const res = await page.request.post(`/api/threads/${threadId}/messages`, { data: { text: lines.join('\n') } });
+  const res = await page.request.post(`/api/threads/${threadId}/messages`, { data: { text: lines.join('\n') }, headers: WEB });
   expect(res.ok()).toBe(true);
   let found: { id: string; title: string }[] = [];
   await expect.poll(async () => {

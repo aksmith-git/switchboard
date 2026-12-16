@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { pickRouterMachine, routerSkip, skipText, type RouterCandidate, type SpawnResult, type TaskMode, type ThreadEventBody, type ThreadInfo } from '@switchboard/protocol';
+import { pickRouterMachine, routerSkip, skipText, type RouterCandidate, type SpawnResult, type TaskInfo, type TaskMode, type ThreadEventBody, type ThreadInfo } from '@switchboard/protocol';
 import type { Bus, TaskOutcome, TaskOutcomeKind } from '../bus.ts';
 import { looksLikeLoginError, oneLine } from '../claude/events.ts';
 import { clip, denyLine, parseLine, userLine } from '../claude/lines.ts';
@@ -648,7 +648,7 @@ export class RouterService {
     if (!phrase) return;
     const t = o.task;
     const direct = t.source !== 'router' && !this.#o.store.routerMessaged(t.id);
-    let text = `[Switchboard] Task "${t.title}" (id ${t.id}) on the ${t.machine}, project ${t.project}${direct ? `, started by ${this.#owner.name} directly` : ''}, ${phrase}.`;
+    let text = `[Switchboard] Task "${t.title}" (id ${t.id}) on the ${t.machine}, project ${t.project}${direct ? `, ${this.#startedBy(t)}` : ''}, ${phrase}.`;
     if (o.kind === 'turn_done') {
       const result = this.#o.store.lastTurnResult(t.id);
       text += `\nResult:\n${result ? clip(result, 3000) : '(empty)'}`;
@@ -658,6 +658,16 @@ export class RouterService {
     const message: QueuedMessage = { text, kind: 'notice', allowBypass: false, forcedMachine: null };
     const done = direct ? this.#noteDirect(t.threadId, message) : this.send(t.threadId, message);
     done.catch(e => this.#log(`router ${t.threadId}: ${(e as Error).message}`));
+  }
+
+  /** Who started a task the router did not start, for its notices. */
+  #startedBy(t: TaskInfo): string {
+    if (t.source === 'script') return `started by a script (an API call made without the Switchboard app, not by ${this.#owner.name})`;
+    if (t.source === 'task') {
+      const parent = t.parentTaskId ? this.#o.store.getTask(t.parentTaskId) : null;
+      return `started by ${parent ? `task "${parent.title}" (id ${parent.id})` : 'another task'} with ${this.#owner.name}'s OK`;
+    }
+    return `started by ${this.#owner.name} directly`;
   }
 
   /** A direct task's notice: sent at once to a router that is running, else held for its next message (the newest kept). */

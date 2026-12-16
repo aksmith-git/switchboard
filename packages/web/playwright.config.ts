@@ -11,6 +11,10 @@ export default defineConfig({
   outputDir: '../../test-results',
   use: {
     baseURL: 'http://127.0.0.1:7795',
+    // The tests' own API calls (page.request, request) speak for the user, as the app does (api.ts sends it on every
+    // call): without the header the coordinator labels what they make as a script's. scriptThreads.spec.ts makes a
+    // context without it on purpose.
+    extraHTTPHeaders: { 'x-switchboard-client': 'web' },
     trace: 'retain-on-failure',
   },
   // keyboard.spec.ts runs in WebKit (an iPhone's engine); everything else in Chromium.

@@ -29,6 +29,15 @@ each machine; Tailscale itself.
 | Claude → the machine | Claude Code's own permission modes. Auto by default, with anything it does not approve itself sent to the owner; Bypass is per task, confirmed, and audited. The router has no built-in tools at all. |
 | Secrets at rest | Configs live in `~/.switchboard/`, created with owner-only permissions. Tokens and Claude output content are never logged. |
 
+**Known limits**
+
+- The login header is trusted as it arrives. A process on the hub can call `127.0.0.1:7700` and set it itself, and a
+  process on any device signed in to the owner's tailnet identity gets it from `tailscale serve`. Either can use the
+  whole API as the owner: start threads and tasks, change modes, and answer approval cards (including its own). Claude
+  tasks run with the owner's account on those machines, so a task can do this too. Switchboard tells tasks to use its
+  `start_task` tool (which asks the owner first) and labels threads and tasks made without the web app's client header
+  as started by a script, but that label is not a security boundary: any caller can send the header.
+
 **Out of scope**
 
 - Anyone who can already use the owner's tailnet identity, or who controls the hub or a linked machine.

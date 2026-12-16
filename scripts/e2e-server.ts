@@ -31,6 +31,8 @@ const c = await startCoordinator([pc, mac]);
 const app = await buildApi(c, { allowedLogins: [LOGIN], vapidPublicKey: null, webDir: resolve(import.meta.dirname, '../packages/web/dist') });
 await app.listen({ host: '127.0.0.1', port: API_PORT });
 c.routers.mcpUrl = `http://127.0.0.1:${API_PORT}/mcp`;
+// Tasks get their own MCP server too, so a test can have one call start_task (a message of `mcp start_task {…}` lines).
+c.tasks.mcpUrl = () => `http://127.0.0.1:${API_PORT}/mcp/task`;
 
 const proxy = createServer((req, res) => {
   const upstream = httpRequest({ host: '127.0.0.1', port: API_PORT, method: req.method, path: req.url, headers: { ...req.headers, 'tailscale-user-login': LOGIN } }, up => {

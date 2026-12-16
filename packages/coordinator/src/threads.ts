@@ -1,5 +1,5 @@
 import type {
-  BulkSkipReason, BulkThreadAction, BulkThreadsResult, GroupInfo, MessageResult, ThreadEventBody, ThreadInfo, UploadInfo,
+  BulkSkipReason, BulkThreadAction, BulkThreadsResult, GroupInfo, MessageResult, ThreadEventBody, ThreadInfo, ThreadStarter, UploadInfo,
 } from '@switchboard/protocol';
 import type { Bus } from './bus.ts';
 import { oneLine } from './claude/events.ts';
@@ -51,16 +51,17 @@ export class ThreadService {
 
   /**
    * A new thread, or with reuseEmpty the newest untitled thread with no messages and no tasks when there is one (renamed
-   * to `title` if one is given). Every client hears of it as a live `thread` message.
+   * to `title` if one is given). Every client hears of it as a live `thread` message. startedBy script: a REST call made
+   * it without the web app's client header (it is listed apart, and only reuses an empty thread a script made).
    */
-  create(title: string | undefined, reuseEmpty = false): { thread: ThreadInfo; created: boolean } {
+  create(title: string | undefined, reuseEmpty = false, startedBy: ThreadStarter = 'user'): { thread: ThreadInfo; created: boolean } {
     const { store } = this.#o;
-    const empty = reuseEmpty ? store.emptyThread(NEW_THREAD_TITLE) : null;
+    const empty = reuseEmpty ? store.emptyThread(NEW_THREAD_TITLE, startedBy) : null;
     if (empty) {
       if (title !== undefined && title !== empty.title) store.patchThread(empty.id, { title });
       return { thread: this.#publish(empty.id), created: false };
     }
-    return { thread: this.#publish(store.createThread(title ?? NEW_THREAD_TITLE).id), created: true };
+    return { thread: this.#publish(store.createThread(title ?? NEW_THREAD_TITLE, startedBy).id), created: true };
   }
 
   /** The user renames a thread (the ⋯ menu); every client hears of it as a live `thread` message. */
@@ -238,7 +239,9 @@ export class ThreadService {
    * prefix, the one machine that has the project is meant. A known project starts or uses a task in that project.
    * uploadIds: the thread's uploads sent with the message (to the task, or to the router with their ids listed).
    */
-  async post(threadId: string, text: string, ifOffline: 'refuse' | 'hold', project?: string, uploadIds: string[] = []): Promise<MessageResult> {
+  async post(
+    threadId: string, text: string, ifOffline: 'refuse' | 'hold', project?: string, uploadIds: string[] = [], source: 'user' | 'script' = 'user',
+  ): Promise<MessageResult> {
     const { store, routers, attachments } = this.#o;
     const thread = this.#need(threadId);
     if (this.#o.tasks.isDeleting(threadId)) throw new ApiError(409, 'deleting', 'this thread is being deleted');
@@ -251,6 +254,7 @@ export class ThreadService {
         bypass: parsed.target === 'machine' && parsed.bypass,
         ...(parsed.target === 'machine' && parsed.project ? { project: parsed.project } : {}),
         ...(uploads.length ? { attachments: uploads } : {}),
+        ...(source === 'script' ? { source } : {}),
       });
       // The event above already stamped the thread as active (Store.appendEvent).
       if (firstTitle !== null) store.renameThread(threadId, firstTitle, false);
@@ -262,13 +266,18 @@ export class ThreadService {
     if (firstTitle !== null) this.#o.namer?.name(threadId, parsed.text, firstTitle);
 
     if (parsed.target === 'router') {
+      // A script's message is not the user's: the router is told, so it does not take it as their word.
+      const owner = this.#o.owner ?? DEFAULT_OWNER;
+      const from = source === 'script'
+        ? `[Switchboard] This message came from a script (an API call made without the Switchboard app), not from ${owner.name} in the app.\n\n`
+        : '';
       await routers.send(threadId, {
-        text: parsed.text, kind: 'user', allowBypass: false, forcedMachine: null, ...(uploads.length ? { attachments: uploads } : {}),
+        text: from + parsed.text, kind: 'user', allowBypass: false, forcedMachine: null, ...(uploads.length ? { attachments: uploads } : {}),
       });
       return { target: 'router' };
     }
-    if (parsed.project) return this.#toProject(threadId, parsed.machine, parsed.project, parsed.bypass, parsed.text, ifOffline, uploads);
-    return this.#toMachine(threadId, parsed.machine, parsed.bypass, parsed.text, ifOffline, uploads);
+    if (parsed.project) return this.#toProject(threadId, parsed.machine, parsed.project, parsed.bypass, parsed.text, ifOffline, uploads, source);
+    return this.#toMachine(threadId, parsed.machine, parsed.bypass, parsed.text, ifOffline, uploads, source);
   }
 
   /** Where a message goes, checked before anything is recorded: a 400 leaves no trace in the thread. */
@@ -303,16 +312,17 @@ export class ThreadService {
   /** A message for a project: the thread's latest task there (unless it expired), or a new task in it. */
   async #toProject(
     threadId: string, machine: string, project: string, bypass: boolean, text: string, ifOffline: 'refuse' | 'hold', uploads: UploadInfo[],
+    source: 'user' | 'script',
   ): Promise<MessageResult> {
     const { store, tasks } = this.#o;
     const uploadIds = uploads.map(u => u.id);
     const latest = store.listTasks({ threadId, machine }).filter(t => t.project === project).at(-1);
     if (latest && latest.state !== 'expired') {
-      if (bypass && latest.mode !== 'bypass') await tasks.setMode(latest.id, 'bypass', 'user');
-      return { target: 'task', task: await tasks.message(latest.id, text, 'user', uploadIds) };
+      if (bypass && latest.mode !== 'bypass') await tasks.setMode(latest.id, 'bypass', source);
+      return { target: 'task', task: await tasks.message(latest.id, text, source, uploadIds) };
     }
     const task = await tasks.create({
-      threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source: 'user', uploadIds,
+      threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source, uploadIds,
     });
     return { target: 'task', task };
   }
@@ -320,18 +330,19 @@ export class ThreadService {
   /** A message for a machine: its latest task in the thread, a new task in the project it surely means, or the router picks. */
   async #toMachine(
     threadId: string, machine: string, bypass: boolean, text: string, ifOffline: 'refuse' | 'hold', uploads: UploadInfo[],
+    source: 'user' | 'script',
   ): Promise<MessageResult> {
     const { machines, tasks, routers } = this.#o;
     const uploadIds = uploads.map(u => u.id);
     const current = this.#currentTask(threadId, machine);
     if (current) {
-      if (bypass && current.mode !== 'bypass') await tasks.setMode(current.id, 'bypass', 'user');
-      return { target: 'task', task: await tasks.message(current.id, text, 'user', uploadIds) };
+      if (bypass && current.mode !== 'bypass') await tasks.setMode(current.id, 'bypass', source);
+      return { target: 'task', task: await tasks.message(current.id, text, source, uploadIds) };
     }
     const project = this.#pickProject(threadId, machine);
     if (project) {
       const task = await tasks.create({
-        threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source: 'user', uploadIds,
+        threadId, machine, project, prompt: text, mode: bypass ? 'bypass' : 'auto', ifOffline, source, uploadIds,
       });
       return { target: 'task', task };
     }

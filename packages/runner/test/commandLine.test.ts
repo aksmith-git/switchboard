@@ -59,7 +59,7 @@ describe('buildClaudeArgs', () => {
   it('gives a task the Switchboard rename tools, allowed up front, alongside the user’s own MCP servers', () => {
     const args = buildClaudeArgs({ kind: 'task', mode: 'auto', sessionId: S, mcpConfigFile: 't.json' });
     expect(valueAfter(args, '--mcp-config')).toBe('t.json');
-    expect(valueAfter(args, '--allowedTools')).toBe('mcp__switchboard__rename_task,mcp__switchboard__rename_thread,mcp__switchboard__share_file');
+    expect(valueAfter(args, '--allowedTools')).toBe('mcp__switchboard__rename_task,mcp__switchboard__rename_thread,mcp__switchboard__share_file,mcp__switchboard__start_task,mcp__switchboard__child_tasks,mcp__switchboard__child_task_result,mcp__switchboard__stop_child_task');
     expect(args).not.toContain('--strict-mcp-config');
     expect(args).not.toContain('--tools');
     expect(valueAfter(args, '--permission-mode')).toBe('auto');

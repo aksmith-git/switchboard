@@ -39,6 +39,20 @@ describe('routerMarkdown', () => {
     expect(md).toContain('**You** → @mac!/ios');
     expect(md).not.toContain('working');
   });
+
+  it("names a script's message and a task another task or a script started", () => {
+    const md = routerMarkdown([
+      ev(1, { type: 'user_message', text: 'nightly', target: null, bypass: false, source: 'script' }),
+      ev(2, { type: 'task_created', taskId: 't2', machine: 'pc', project: 'demo', title: 'Child', source: 'task' }),
+      ev(3, { type: 'task_created', taskId: 't3', machine: 'pc', project: 'demo', title: 'Cron', source: 'script' }),
+    ]);
+    expect(md).toContain('**A script** · ');
+    expect(md).toContain('*Another task started task "Child" on pc · demo*');
+    expect(md).toContain('*A script started task "Cron" on pc · demo*');
+    const task = taskMarkdown([ev(1, { type: 'user_message', text: 'go', source: 'task' }), ev(2, { type: 'user_message', text: 'go', source: 'script' })]);
+    expect(task).toContain('**A task** · ');
+    expect(task).toContain('**A script** · ');
+  });
 });
 
 describe('taskMarkdown', () => {

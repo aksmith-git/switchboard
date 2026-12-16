@@ -1,4 +1,4 @@
-import type { TaskEventBody } from '@switchboard/protocol';
+import { START_TASK_TOOL, type TaskEventBody } from '@switchboard/protocol';
 import { DEFAULT_OWNER, type Owner } from '../owner.ts';
 import { clip, type ClaudeLine } from './lines.ts';
 
@@ -31,6 +31,7 @@ export function summarizeTool(name: string, input: unknown): string {
   else if (name === 'TodoWrite') detail = 'update the todo list';
   else if (name === 'AskUserQuestion') detail = firstQuestion(i);
   else if (name === 'ExitPlanMode') detail = 'plan ready for approval';
+  else if (name === START_TASK_TOOL) detail = `${pick('machine')}/${pick('project')}${i.mode === 'bypass' ? ' (Bypass)' : ''}: ${pick('title', 'prompt') ?? ''}`;
   else detail = Object.values(i).find((v): v is string => typeof v === 'string' && v !== '') ?? null;
   return oneLine(detail ? `${name}: ${detail}` : name, 200);
 }

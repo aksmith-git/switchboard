@@ -1,5 +1,6 @@
 import type { ApprovalInfo, TaskInfo, TaskState, ThreadInfo } from '@switchboard/protocol';
 import { threadTasks } from './tabs.ts';
+import { nestTasks } from './taskOrigin.ts';
 
 // The threads tree (HANDOFF-B §5 "Tree", plan 6 D6): each thread with its tasks, how many things in it need the user,
 // and the glyph of its latest state; the rows on show for the expanded threads; and what the arrow keys do. Pure
@@ -7,7 +8,7 @@ import { threadTasks } from './tabs.ts';
 
 export interface TreeThread {
   thread: ThreadInfo;
-  /** Oldest first, like the tabs. */
+  /** Oldest first, like the tabs, except that a task another task started comes right after it (nestTasks). */
   tasks: TaskInfo[];
   /** Open approvals in the thread. */
   needs: number;
@@ -35,7 +36,7 @@ export function buildTree(threads: readonly ThreadInfo[], tasks: Readonly<Record
   const needs = needsByThread(approvals);
   const all = Object.values(tasks);
   return threads.map(thread => {
-    const own = threadTasks(all, thread.id);
+    const own = nestTasks(threadTasks(all, thread.id)).map(x => x.task);
     let latest: TaskInfo | null = null;
     for (const t of own) if (!latest || t.updatedAt > latest.updatedAt) latest = t;
     return { thread, tasks: own, needs: needs.get(thread.id) ?? 0, latest: latest?.state ?? null };

@@ -4,7 +4,8 @@
 //   node ~/Switchboard/current/scripts/live-check.ts --local [--task]
 //                                               on the hub, straight to 127.0.0.1:7700 with the login from the config
 // It prints each machine's state, Claude version and projects, and exits 1 if a machine is not online or a turn fails.
-// The tasks it starts are stopped afterwards; they stay in a thread called "Deploy check". It prints no Claude output.
+// The tasks it starts are stopped afterwards; they stay in a thread called "Deploy check", which the app lists under
+// "Started by a script" (it does not send the web app's client header). It prints no Claude output.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +38,7 @@ for (const m of machines) {
 
 const busy = new Set<TaskInfo['state']>(['queued', 'held', 'starting', 'working']);
 if (runTask) {
-  const thread = (await api<ThreadInfo[]>('GET', '/api/threads')).find(t => t.title === 'Deploy check')
+  const thread = (await api<ThreadInfo[]>('GET', '/api/threads')).find(t => t.title === 'Deploy check' && t.startedBy === 'script')
     ?? await api<ThreadInfo>('POST', '/api/threads', { title: 'Deploy check' });
   for (const m of machines.filter(x => x.state === 'online' && x.projects.length > 0)) {
     const started = Date.now();

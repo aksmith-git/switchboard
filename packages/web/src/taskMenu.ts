@@ -1,6 +1,7 @@
 import type { Effort, MachineStatus, StoredEvent, TaskEventBody, TaskInfo, TaskState, ThreadInfo } from '@switchboard/protocol';
 import { ApiError } from './api.ts';
 import { taskBusy, toolDetail } from './format.ts';
+import { speakerName } from './taskOrigin.ts';
 import { taskEntries } from './transcript.ts';
 
 // What the task ⋯ menu and the thread ⋯ menu need beyond the API (plan 7, P8): the model and effort choices, which
@@ -45,7 +46,7 @@ export function transcriptMarkdown(task: Pick<TaskInfo, 'title' | 'machine' | 'p
   for (const e of taskEntries(events, {})) {
     switch (e.kind) {
       case 'user':
-        block(`## ${e.source === 'user' ? 'You' : 'The router'}`);
+        block(`## ${speakerName(e.source)}`);
         block(e.text);
         speaker = 'user';
         break;

@@ -15,6 +15,7 @@ import { draftKey, withDraft, withThread } from '../store.ts';
 import { moveActive, switcherMeta } from '../switcher.ts';
 import { setThemeChoice, toggledTheme } from '../theme.ts';
 import { buildTree, type TreeThread } from '../tree.ts';
+import { isScriptThread } from '../threadOrder.ts';
 import { recentProjects, useOpenTask, useOpenThread } from '../ui.ts';
 import { RenameDialog } from './actions.tsx';
 import { requestBulk } from './BulkActions.tsx';
@@ -101,7 +102,9 @@ export function CommandPalette({ context, onClose, onNewThread }: { context: Pal
     }
     for (const node of nodes) {
       const id = `thread:${node.thread.id}`;
-      items.push({ id, group: 'thread', label: node.thread.title, detail: node.thread.archivedAt ? 'archived' : undefined });
+      // A script's thread is found too, but marked as one (threadOrder.ts: "Started by a script").
+      const detail = node.thread.archivedAt ? 'archived' : isScriptThread(node.thread) ? 'started by a script' : undefined;
+      items.push({ id, group: 'thread', label: node.thread.title, detail });
       payloads.set(id, { kind: 'thread', node });
     }
     const titleOf = new Map(threads.map(t => [t.id, t.title]));

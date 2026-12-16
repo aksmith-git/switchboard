@@ -24,6 +24,8 @@ const coordinator = createCoordinator({
   pushSender: config.vapid ? webPushSender(config.vapid) : null,
   defaultModel: config.defaultModel,
   maxAutoHandoffs: config.limits.maxAutoHandoffs,
+  maxChildTasks: config.limits.maxChildTasks,
+  maxTaskDepth: config.limits.maxTaskDepth,
   routerMachine: config.router.machine,
   routerModel: config.router.model,
   projectIndexFile: config.router.projectIndexFile,

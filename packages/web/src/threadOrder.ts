@@ -5,7 +5,9 @@ import type { TreeThread } from './tree.ts';
 // - sort: recent activity (default), name, created, needs-you first, or manual (the user's own order, kept on the
 //   coordinator: threads never placed come first, newest first); pinned threads always come first;
 // - group by: the user's groups (default; their order and the empty ones come from the coordinator), the machine or project of each thread's latest task, or none;
-// - a PINNED section on top, the groups, the threads in no group, and a collapsed "Archived (N)" section at the bottom;
+// - a PINNED section on top, the groups, the threads in no group, "Started by a script" (threads a REST call made
+//   without the app's client header: kept apart from the user's own until they keep one), and a collapsed
+//   "Archived (N)" section at the bottom;
 // - the breadcrumb's filter: one machine, or one machine's project.
 // Pure (threadOrder.test.ts); ThreadTree draws the sections.
 
@@ -81,10 +83,16 @@ export const filterLabel = (f: TreeFilter): string => (f.project ? `${f.machine}
  * pinned: the PINNED section. group / machine / project: a header per name. loose: the threads in no group (or with no
  * task, grouping by machine or project, or every thread with no grouping), without a header. archived: at the bottom.
  */
-export type SectionKind = 'pinned' | 'group' | 'machine' | 'project' | 'loose' | 'archived';
+export type SectionKind = 'pinned' | 'group' | 'machine' | 'project' | 'loose' | 'script' | 'archived';
+
+/** A thread a script made (ThreadInfo.startedBy), until the user keeps it as their own. */
+export const isScriptThread = (t: Pick<ThreadInfo, 'startedBy'>): boolean => t.startedBy === 'script';
+
+export const SCRIPT_SECTION_LABEL = 'Started by a script';
+export const SCRIPT_SECTION_NOTE = 'Made through the API without the app; check them before trusting them.';
 
 export interface TreeSection {
-  /** Unique in the tree: `pinned`, `group:<name>`, `machine:<m>`, `project:<m>/<p>`, `loose` or `archived`. */
+  /** Unique in the tree: `pinned`, `group:<name>`, `machine:<m>`, `project:<m>/<p>`, `loose`, `script` or `archived`. */
   key: string;
   kind: SectionKind;
   label: string;
@@ -94,6 +102,8 @@ export interface TreeSection {
   header: boolean;
   /** The group's name, for a `group` section (Rename group, Delete group). */
   group: string | null;
+  /** A line explaining the section, under its header (Started by a script). */
+  note?: string;
   nodes: TreeThread[];
 }
 
@@ -144,8 +154,11 @@ export function treeSections(nodes: readonly TreeThread[], o: {
   groups?: readonly GroupInfo[]; emptyGroups?: boolean;
 }): TreeSection[] {
   const sorted = sortThreads(nodes, o.sort);
-  const live = sorted.filter(n => !n.thread.archivedAt);
+  // A script's threads stay out of Pinned and the groups (whatever they say) until the user keeps them; archived, they
+  // are archived like any other.
   const archived = sorted.filter(n => !!n.thread.archivedAt);
+  const script = sorted.filter(n => !n.thread.archivedAt && isScriptThread(n.thread));
+  const live = sorted.filter(n => !n.thread.archivedAt && !isScriptThread(n.thread));
   const pinned = live.filter(n => n.thread.pinned);
   const rest = live.filter(n => !n.thread.pinned);
 
@@ -170,6 +183,9 @@ export function treeSections(nodes: readonly TreeThread[], o: {
   if (pinned.length) out.push({ key: 'pinned', kind: 'pinned', label: 'Pinned', meta: null, header: true, group: null, nodes: pinned });
   out.push(...groups);
   if (loose.length) out.push({ key: 'loose', kind: 'loose', label: '', meta: null, header: false, group: null, nodes: loose });
+  if (script.length) {
+    out.push({ key: 'script', kind: 'script', label: SCRIPT_SECTION_LABEL, meta: String(script.length), header: true, group: null, note: SCRIPT_SECTION_NOTE, nodes: script });
+  }
   if (archived.length && o.showArchived !== false) out.push({ key: 'archived', kind: 'archived', label: `Archived (${archived.length})`, meta: null, header: true, group: null, nodes: archived });
   return out;
 }
@@ -195,8 +211,9 @@ export const isDropSection = (key: string): boolean => key === 'pinned' || key =
  * on a thread (pinned, group) but the tree shows a pinned thread only under PINNED, so a drop into a group or the
  * ungrouped threads also unpins, and a drop into PINNED keeps the group (Unpin puts it back).
  */
-export function dropChanges(thread: Pick<ThreadInfo, 'pinned' | 'group' | 'archivedAt'>, key: string, groupBy: ThreadGroupBy): { pinned?: boolean; group?: string | null } | null {
-  if (thread.archivedAt || !isDropSection(key)) return null;
+export function dropChanges(thread: Pick<ThreadInfo, 'pinned' | 'group' | 'archivedAt' | 'startedBy'>, key: string, groupBy: ThreadGroupBy): { pinned?: boolean; group?: string | null } | null {
+  // A script's thread moves only through Keep as my thread.
+  if (thread.archivedAt || isScriptThread(thread) || !isDropSection(key)) return null;
   if (key === 'pinned') return thread.pinned ? null : { pinned: true };
   if (key === 'loose') {
     // With no grouping, "loose" is every unpinned thread, whatever group it keeps.

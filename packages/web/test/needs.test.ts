@@ -26,6 +26,16 @@ describe('Needs you rows', () => {
     expect(needsText(needsRow(q))).toBe('Answer: Which database?');
   });
 
+  it('says which task a start_task card would start, and where', () => {
+    const input = { machine: 'pc', project: 'demo', mode: 'auto', prompt: 'Write the docs\nfor the API', parent: { id: 'k', title: 'Lead', machine: 'pc', project: 'demo', mode: 'auto' }, depth: 1 };
+    const a = approval({ toolName: 'mcp__switchboard__start_task', summary: 'start_task: pc/demo', input });
+    expect(needsText(needsRow(a))).toBe('Start a task on pc/demo: Write the docs');
+    expect(needsText(needsRow(approval({ toolName: 'mcp__switchboard__start_task', input: { ...input, mode: 'bypass', title: 'Docs' } }))))
+      .toBe('Start a task on pc/demo in Bypass: Docs');
+    expect(needsText(needsRow(approval({ toolName: 'mcp__switchboard__start_task', input: { ...input, prompt: '  ' } })))).toBe('Start a task on pc/demo');
+    expect(needsText(needsRow(approval({ toolName: 'mcp__switchboard__start_task', input: {} })))).toBe('Start a task');
+  });
+
   it('takes a plan without a heading by its first line', () => {
     expect(planTitle('\n  - Add a column\n- Backfill')).toBe('Add a column');
     expect(planTitle('')).toBe('');

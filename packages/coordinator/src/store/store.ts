@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type {
   ApprovalInfo, AttachmentRecord, ApprovalState, CoordinatorStats, Effort, PermissionUpdate, RouterState, SlashCommand, Source, StoredEvent, TaskInfo, TaskMode,
-  TaskState, ThreadInfo, GroupInfo, ImportedFrom,
+  TaskState, ThreadInfo, ThreadStarter, GroupInfo, ImportedFrom,
 } from '@switchboard/protocol';
 
 const THREAD_PREFIX = 'thread:';
@@ -62,7 +62,7 @@ export type NewTask =
  * The thread fields the user changes (undefined: unchanged; null clears group, archivedAt and the defaults), and
  * unarchivedAt: when they last brought it back from the archive (not in ThreadInfo; auto-archive reads it).
  */
-export type ThreadPatch = Partial<Pick<ThreadInfo, 'title' | 'pinned' | 'group' | 'position' | 'archivedAt' | 'taskModel' | 'taskEffort'>>
+export type ThreadPatch = Partial<Pick<ThreadInfo, 'title' | 'pinned' | 'group' | 'position' | 'archivedAt' | 'taskModel' | 'taskEffort' | 'startedBy'>>
   & { unarchivedAt?: string | null };
 
 export type TaskPatch =Partial<Omit<TaskRow, 'id' | 'threadId' | 'createdAt' | 'updatedAt'>>;
@@ -144,6 +144,12 @@ function fromDb(row: Row, booleans: string[] = [], json: string[] = []): Row {
   return out;
 }
 
+/** A thread row: startedBy only when a script made it (absent means the user). */
+function threadFrom(row: Row): ThreadInfo {
+  const { startedBy, ...rest } = fromDb(row, ['pinned']);
+  return (startedBy === 'script' ? { ...rest, startedBy } : rest) as unknown as ThreadInfo;
+}
+
 function toDb(v: unknown): SQLInputValue {
   if (v === undefined || v === null) return null;
   if (typeof v === 'boolean') return v ? 1 : 0;
@@ -161,7 +167,7 @@ const TASK_JSON = ['pendingAttachments', 'importedFrom'];
 /** ThreadPatch field → its column. */
 const THREAD_COLUMNS: Record<keyof ThreadPatch, string> = {
   title: 'title', pinned: 'pinned', group: '"group"', position: 'position', archivedAt: 'archived_at', taskModel: 'task_model', taskEffort: 'task_effort',
-  unarchivedAt: 'unarchived_at',
+  startedBy: 'started_by', unarchivedAt: 'unarchived_at',
 };
 const APPROVAL_COLUMNS = new Set(['state', 'note', 'response', 'sent', 'reminded', 'decidedAt']);
 const ROUTER_COLUMNS = new Set([
@@ -210,21 +216,23 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
 
   // ---- threads ----
 
-  createThread(title: string): ThreadInfo {
+  /** startedBy: 'script' for a thread a REST call made without the web app's client header. */
+  createThread(title: string, startedBy: ThreadStarter = 'user'): ThreadInfo {
     const id = randomUUID();
     const at = this.nowIso();
-    this.db.prepare('insert into threads (id, title, created_at, updated_at) values (?, ?, ?, ?)').run(id, title, at, at);
+    this.db.prepare('insert into threads (id, title, created_at, updated_at, started_by) values (?, ?, ?, ?, ?)')
+      .run(id, title, at, at, startedBy === 'script' ? 'script' : null);
     return this.getThread(id)!;
   }
 
   getThread(id: string): ThreadInfo | null {
     const row = this.db.prepare(`${this.#threadSelect()} where t.id = ?`).get(id) as Row | undefined;
-    return row ? (fromDb(row, ['pinned']) as unknown as ThreadInfo) : null;
+    return row ? (threadFrom(row)) : null;
   }
 
   listThreads(): ThreadInfo[] {
     return (this.db.prepare(`${this.#threadSelect()} order by t.updated_at desc, t.rowid desc`).all() as Row[])
-      .map(r => fromDb(r, ['pinned']) as unknown as ThreadInfo);
+      .map(threadFrom);
   }
 
   touchThread(id: string): void {
@@ -332,13 +340,13 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
     });
   }
 
-  /** The newest thread still called `title` that is not archived and has no events (no messages) and no tasks. */
-  emptyThread(title: string): ThreadInfo | null {
-    const row = this.db.prepare(`${this.#threadSelect()} where t.title = ? and t.archived_at is null
+  /** The newest thread still called `title`, made by startedBy, that is not archived and has no events (no messages) and no tasks. */
+  emptyThread(title: string, startedBy: ThreadStarter = 'user'): ThreadInfo | null {
+    const row = this.db.prepare(`${this.#threadSelect()} where t.title = ? and t.archived_at is null and coalesce(t.started_by, 'user') = ?
       and not exists (select 1 from events e where e.stream = 'thread:' || t.id)
       and not exists (select 1 from tasks k where k.thread_id = t.id)
-      order by t.created_at desc, t.rowid desc limit 1`).get(title) as Row | undefined;
-    return row ? (fromDb(row, ['pinned']) as unknown as ThreadInfo) : null;
+      order by t.created_at desc, t.rowid desc limit 1`).get(title, startedBy) as Row | undefined;
+    return row ? (threadFrom(row)) : null;
   }
 
   /**
@@ -384,7 +392,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       (select coalesce(max(seq), 0) from events where stream = 'thread:' || t.id) as last_seq,
       coalesce(r.state, 'none') as router_state, r.detail as router_detail,
       coalesce((select count(*) from json_each(r.queue) q where coalesce(json_extract(q.value, '$.hold'), 0) = 0), 0) as router_queued, r.machine as router_machine,
-      t.pinned, t."group", t.position, t.archived_at, t.task_model, t.task_effort
+      t.pinned, t."group", t.position, t.archived_at, t.task_model, t.task_effort, t.started_by
       from threads t left join routers r on r.thread_id = t.id`;
   }
 

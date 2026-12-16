@@ -52,7 +52,7 @@ export function sectionBulkItems(section: TreeSection | undefined): MenuItem[] {
       { label: BULK_LABEL.deleteArchived, danger: true, onSelect: () => requestBulk({ kind: 'deleteArchived' }) },
     ];
   }
-  if (section.kind !== 'group' && section.kind !== 'machine' && section.kind !== 'project') return [];
+  if (section.kind !== 'group' && section.kind !== 'machine' && section.kind !== 'project' && section.kind !== 'script') return [];
   const ids = section.nodes.map(n => n.thread.id);
   const name = section.kind === 'project' && section.meta ? `${section.label} on ${section.meta}` : section.label;
   return [

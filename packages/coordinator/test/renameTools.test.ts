@@ -74,7 +74,7 @@ describe('rename tools', { timeout: 2 * SPAWN_WAIT }, () => {
     expect(init.mcp_servers).toEqual([{ name: 'switchboard', status: 'connected' }]);
     expect(init.tools).toEqual(expect.arrayContaining(['mcp__switchboard__rename_task', 'mcp__switchboard__rename_thread', 'mcp__switchboard__share_file']));
     const argv = init.argv as string[];
-    expect(argv[argv.indexOf('--allowedTools') + 1]).toBe('mcp__switchboard__rename_task,mcp__switchboard__rename_thread,mcp__switchboard__share_file');
+    expect(argv[argv.indexOf('--allowedTools') + 1]).toBe('mcp__switchboard__rename_task,mcp__switchboard__rename_thread,mcp__switchboard__share_file,mcp__switchboard__start_task,mcp__switchboard__child_tasks,mcp__switchboard__child_task_result,mcp__switchboard__stop_child_task');
     expect(argv).not.toContain('--strict-mcp-config');
     // Only the hash of the token is kept.
     expect(c.store.getTask(task.id)!.tokenHash).toMatch(/^[0-9a-f]{64}$/);

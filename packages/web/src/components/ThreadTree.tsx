@@ -17,6 +17,7 @@ import { sectionBulkItems, useBulkMenuItems } from './BulkActions.tsx';
 import { anyWaiting, waitingJobs } from '../backgroundJobs.ts';
 import { JobBadge } from './BackgroundJobs.tsx';
 import { threadStatus } from '../threadStatus.ts';
+import { nestTasks, originShort } from '../taskOrigin.ts';
 import { StateGlyph, SubagentBadge } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
 import { ContextMenu, MoreMenu } from './Menu.tsx';
@@ -229,16 +230,22 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
         </div>
         {row.expanded && n.tasks.length > 0 && (
           <div role="group">
-            {n.tasks.map(t => {
+            {nestTasks(n.tasks).map(({ task: t, depth }) => {
               const taskRow = rowById.get(t.id);
               if (!taskRow) return null;
+              // A task another task started sits under it, one step in per level, marked ↳ (the title says by which).
+              const origin = originShort(t, tasks);
               return (
                 <div key={t.id} role="treeitem" aria-level={taskRow.level} aria-selected={selectedId === t.id}
                   aria-current={selectedId === t.id ? 'page' : undefined}
                   className={`tree-row tree-task${nested ? ' nested' : ''}${selectedId === t.id ? ' selected' : ''}`}
+                  style={depth ? { ['--child-depth' as string]: Math.min(depth, 3) } : undefined}
+                  title={origin ? `${t.title} (${origin.replace(/^↳ /, '')})` : undefined}
                   onClick={e => onClick(e, taskRow)} {...rowProps(t.id)}>
+                  {t.source === 'task' && <span className="tree-child-mark" aria-hidden="true">↳</span>}
                   <StateGlyph state={shownState(t)} />
                   <span className="tree-title">{t.title}</span>
+                  {origin && <span className="visually-hidden">, {origin.replace(/^↳ /, '')}</span>}
                   <SubagentBadge count={runningSubagents(t)} />
                   <JobBadge count={waitingJobs(t)} />
                   <span className="tree-machine mono">{t.machine}</span>
@@ -262,10 +269,12 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
       <div key={id} role="none" {...(groupList ? { 'data-reorder-list': 'groups', 'data-reorder-id': s.group! } : {})}
         {...(list ? { 'data-drop-section': s.key } : {})}>
         <div role="treeitem" aria-level={1} aria-expanded={s.nodes.length ? row.expanded : undefined}
-          className={`tree-row tree-section tree-section-${s.kind}`} onClick={e => onClick(e, row)} {...rowProps(id)}>
+          className={`tree-row tree-section tree-section-${s.kind}`} title={s.note} onClick={e => onClick(e, row)} {...rowProps(id)}>
           <span className="tree-twisty" aria-hidden="true"><Icon name={row.expanded ? 'chevronDown' : 'chevron'} size={14} /></span>
+          {s.kind === 'script' && <Icon name="warning" size={13} className="tree-script-icon" />}
           <span className="tree-title">{s.label}</span>
           {s.meta && <span className="tree-section-meta mono">{s.meta}</span>}
+          {s.note && <span className="tree-section-note">{s.note}</span>}
           {groupList && <Grip {...dragHandle('groups', s.group!)} />}
         </div>
         {row.expanded && <div role="group">{s.nodes.map(n => renderThread(n, true, list))}</div>}

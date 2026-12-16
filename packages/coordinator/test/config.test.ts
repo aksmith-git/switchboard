@@ -10,7 +10,7 @@ describe('coordinator config', () => {
   it('fills in the defaults', () => {
     const c = parseCoordinatorConfig(minimal);
     expect(c.listen).toBe('127.0.0.1:7700');
-    expect(c.limits).toEqual({ maxTasksPerMachine: 4, maxAutoHandoffs: 5, idleStopMinutes: 30, heldTaskHours: 24 });
+    expect(c.limits).toEqual({ maxTasksPerMachine: 4, maxAutoHandoffs: 5, maxChildTasks: 5, maxTaskDepth: 2, idleStopMinutes: 30, heldTaskHours: 24 });
     expect(c.vapid).toBeNull();
     expect(c.dataDir).toBeNull();
     expect(c.defaultModel).toBeNull();

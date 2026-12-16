@@ -1,5 +1,6 @@
 import type { ApprovalInfo, ApprovalState, AttachmentRecord, Source, StoredEvent, TaskEventBody, TaskState, ThreadEventBody } from '@switchboard/protocol';
 import { plainText } from './format.ts';
+import { sourceName } from './taskOrigin.ts';
 
 // What the task and thread views show, built from their stored events. Pure (transcript.test.ts).
 
@@ -20,7 +21,8 @@ export type TaskEntry =
   | { kind: 'status'; seq: number; text: string; tone: Tone };
 
 export type ThreadEntry =
-  | { kind: 'user'; seq: number; at: string; text: string; target: string | null; bypass: boolean; attachments: AttachmentRecord[] }
+  /** source script: a REST call without the app's client header sent it, not the user. */
+  | { kind: 'user'; seq: number; at: string; text: string; target: string | null; bypass: boolean; attachments: AttachmentRecord[]; source?: 'script' }
   | { kind: 'router'; seq: number; at: string; text: string }
   /** A file the router shared (its share_file tool): the same card as a task's. */
   | { kind: 'file'; seq: number; shareId: string; name: string; mime: string; size: number; inline: boolean; expiresAt: string }
@@ -36,7 +38,18 @@ const STATE_NOTES: Partial<Record<TaskState, { text: string; tone: Tone }>> = {
   expired: { text: 'Expired: the machine stayed offline too long', tone: 'warn' },
 };
 
-const by = (source: Source) => (source === 'user' ? 'you' : 'the router');
+const by = (source: Source) => sourceName(source);
+
+/**
+ * A thread's task_created line in words: "Started task …" for the user's and the router's; for another task's
+ * (start_task) and a script's, who started it.
+ */
+export function taskCreatedText(t: { title: string; machine: string; project: string; source: Source }, quotes: readonly [string, string] = ['“', '”']): string {
+  const what = `task ${quotes[0]}${t.title}${quotes[1]} on ${t.machine} · ${t.project}`;
+  if (t.source === 'task') return `Another task started ${what}`;
+  if (t.source === 'script') return `A script started ${what}`;
+  return `Started ${what}`;
+}
 
 /**
  * The task's transcript. A tool call and its result are one entry. An approval shows its live state from `approvals`
@@ -159,7 +172,7 @@ export function threadEntries(events: readonly StoredEvent<ThreadEventBody>[]): 
     switch (b.type) {
       // The machine chip shows the target, so the @machine prefix is left out of the text.
       case 'user_message':
-        out.push({ kind: 'user', seq, at, text: b.target ? b.text.replace(PREFIX, '') : b.text, target: b.target, bypass: b.bypass, attachments: b.attachments ?? [] });
+        out.push({ kind: 'user', seq, at, text: b.target ? b.text.replace(PREFIX, '') : b.text, target: b.target, bypass: b.bypass, attachments: b.attachments ?? [], ...(b.source === 'script' ? { source: 'script' as const } : {}) });
         break;
       case 'router_text': out.push({ kind: 'router', seq, at, text: b.text }); break;
       case 'file_shared': out.push({ kind: 'file', seq, shareId: b.shareId, name: b.name, mime: b.mime, size: b.size, inline: b.inline, expiresAt: b.expiresAt }); break;

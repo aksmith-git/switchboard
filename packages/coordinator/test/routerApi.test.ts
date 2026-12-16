@@ -20,7 +20,7 @@ async function setup() {
   const call = async <T>(method: string, path: string, body?: unknown, login: string | null = TEST_LOGIN) => {
     const res = await fetch(`${c.apiUrl}${path}`, {
       method,
-      headers: { ...(login ? { 'tailscale-user-login': login } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { ...(login ? { 'tailscale-user-login': login, 'x-switchboard-client': 'web' } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();

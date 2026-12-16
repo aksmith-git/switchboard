@@ -3,6 +3,7 @@ import type {
   TaskEventBody, TaskInfo, TaskMode, ThreadEventBody, ThreadInfo, UploadInfo, UsageInfo,
 } from '@switchboard/protocol';
 import type { BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo } from '@switchboard/protocol';
+import { CLIENT_HEADER, WEB_CLIENT } from '@switchboard/protocol';
 import { shortName } from './attachments.ts';
 
 /** What PATCH /api/threads/:id changes (any of these, at least one). */
@@ -13,9 +14,15 @@ export interface ThreadChanges {
   archived?: boolean;
   taskModel?: string | null;
   taskEffort?: Effort | null;
+  /** user: keeps a thread a script started as one of the user's own (it leaves "Started by a script"). */
+  startedBy?: 'user';
 }
 
 // The coordinator's REST API (docs/notes/api.md). Same origin: tailscale serve adds the login header to every request.
+// Every call also sends CLIENT_HEADER, so the coordinator can tell the app from a script (which it labels).
+
+/** The headers every request from the app carries (CLIENT_HEADER: without it, threads and messages count as a script's). */
+export const clientHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({ [CLIENT_HEADER]: WEB_CLIENT, ...extra });
 
 export class ApiError extends Error {
   readonly status: number;
@@ -44,7 +51,7 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetchFn(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: clientHeaders(body === undefined ? {} : { 'content-type': 'application/json' }),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (res.status === 204) return undefined as T;
@@ -189,6 +196,7 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
         // The coordinator takes names of up to 200 characters.
         x.open('POST', `/api/uploads?${q({ thread: threadId, name: shortName(name, 200) })}`);
         x.setRequestHeader('content-type', file.type || 'application/octet-stream');
+        x.setRequestHeader(CLIENT_HEADER, WEB_CLIENT);
         x.upload.onprogress = e => { watch(); if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total); };
         x.onload = () => {
           clearTimeout(timer);

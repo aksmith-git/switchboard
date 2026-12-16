@@ -9,6 +9,10 @@ const RunnerUrl = z.string().regex(/^wss?:\/\/[^\s/]+$/, 'use ws://host:port wit
 const Limits = z.strictObject({
   maxTasksPerMachine: z.number().int().min(1).max(32).default(4),
   maxAutoHandoffs: z.number().int().min(0).max(50).default(5),
+  /** How many tasks one task may start with its start_task tool (each needs the user's OK); 0 turns the tool off. */
+  maxChildTasks: z.number().int().min(0).max(50).default(5),
+  /** How deep tasks started by tasks may nest: 1 lets a task start tasks that cannot start any themselves. */
+  maxTaskDepth: z.number().int().min(1).max(5).default(2),
   idleStopMinutes: z.number().min(1).max(24 * 60).default(30),
   heldTaskHours: z.number().min(1).max(24 * 7).default(24),
 });

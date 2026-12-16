@@ -446,7 +446,7 @@ describe('TaskService: turns that do not match the messages sent', () => {
     expect(c.tasks.info(t.id).backgroundJobs).toEqual([{ id: expect.stringMatching(/^bg/), description: 'sleep 60' }]);
     expect(c.tasks.info(t.id).subagents).toBeUndefined();
     expect(c.live.some(m => m.kind === 'task' && m.task.id === t.id && m.task.backgroundJobs?.length === 1)).toBe(true);
-    const listed = (await c.app!.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { 'tailscale-user-login': TEST_LOGIN } })).json() as { tasks: { backgroundJobs?: unknown[] }[] };
+    const listed = (await c.app!.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { 'tailscale-user-login': TEST_LOGIN, 'x-switchboard-client': 'web' } })).json() as { tasks: { backgroundJobs?: unknown[] }[] };
     expect(listed.tasks[0].backgroundJobs).toHaveLength(1);
     // Well past idleStopMs: the process stays up while the job runs.
     await new Promise(r => setTimeout(r, 900));
@@ -476,7 +476,7 @@ describe('TaskService: subagents', () => {
     ]);
     expect(c.tasks.info(t.id).subagents?.[0]).toMatchObject({ agentType: 'Explore', background: true, toolUses: 2 });
     // The task list and the live messages carry them too.
-    const listed = (await c.app!.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { 'tailscale-user-login': TEST_LOGIN } })).json() as { tasks: { subagents?: unknown[] }[] };
+    const listed = (await c.app!.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { 'tailscale-user-login': TEST_LOGIN, 'x-switchboard-client': 'web' } })).json() as { tasks: { subagents?: unknown[] }[] };
     expect(listed.tasks[0].subagents).toHaveLength(2);
     expect(c.live.some(m => m.kind === 'task' && m.task.id === t.id && m.task.subagents?.length === 2)).toBe(true);
     // Well past idleStopMs: the process stays up while its subagents run.

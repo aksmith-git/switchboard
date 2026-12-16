@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { TASK_MCP_TOOLS } from '@switchboard/protocol';
 import type {
   ApprovalInfo, AttachmentRecord, BackgroundJobInfo, Effort, ImportedFrom, SessionMessage, Source, SpawnResult, SubagentInfo, TaskEventBody, TaskInfo, TaskMode, TaskState, ThreadEventBody,
 } from '@switchboard/protocol';
@@ -6,7 +7,7 @@ import { ApprovalService, type Decision } from '../approvals.ts';
 import type { Bus, TaskOutcomeKind } from '../bus.ts';
 import { fromNames, recordTaskCommands } from '../commands.ts';
 import { clipInput, looksLikeLoginError, oneLine, retryPrompt, summarizeTool, toTaskEvents } from '../claude/events.ts';
-import { clip, parseLine, userLine, type ClaudeLine } from '../claude/lines.ts';
+import { allowLine, clip, parseLine, userLine, type ClaudeLine } from '../claude/lines.ts';
 import { ApiError } from '../errors.ts';
 import { LinkError } from '../machines/link.ts';
 import type { Machines } from '../machines/registry.ts';
@@ -529,25 +530,36 @@ export class TaskService {
    * the user allows it; false when they deny it, or the task's process ends first. Waits at most waitMs (default 30 min).
    */
   async askToShare(taskId: string, what: { path: string; name?: string; size: number }, waitMs = 30 * 60_000, pollMs = 500): Promise<boolean> {
+    return (await this.askUser(taskId, 'mcp__switchboard__share_file', { path: what.path, ...(what.name ? { name: what.name } : {}), size: what.size },
+      'This file is outside the task\'s project, so it needs your OK to be shared.', waitMs, pollMs)).allowed;
+  }
+
+  /**
+   * An approval card on the task for one of its Switchboard tools (share_file outside the project, start_task), answered
+   * here: the decision never goes to Claude's process. Resolves true when the user allows it; false when they deny it,
+   * the task's process ends first, or waitMs passes (the card is then cancelled). note: what the user typed with a No.
+   */
+  async askUser(
+    taskId: string, toolName: string, input: Record<string, unknown>, reason: string, waitMs = 30 * 60_000, pollMs = 500,
+  ): Promise<{ allowed: boolean; note: string | null }> {
     const task = this.#need(taskId);
-    const row = this.approvals.open(task, `share-${randomUUID()}`, {
-      subtype: 'can_use_tool', toolName: 'mcp__switchboard__share_file', toolUseId: null, description: null, suggestions: null,
-      input: { path: what.path, ...(what.name ? { name: what.name } : {}), size: what.size },
-      decisionReason: 'This file is outside the task\'s project, so it needs your OK to be shared.',
+    const prefix = toolName.replace(/^mcp__switchboard__/, '').replace(/_/g, '-');
+    const row = this.approvals.open(task, `${prefix}-${randomUUID()}`, {
+      subtype: 'can_use_tool', toolName, toolUseId: null, description: null, suggestions: null, input, decisionReason: reason,
     });
-    if (!row) return false;
+    if (!row) return { allowed: false, note: null };
     this.#o.store.updateApproval(row.id, { sent: true });
     this.#transition(taskId, 'approval_opened', null);
     this.approvals.announce(row, this.#o.store.getTask(taskId) ?? task);
     const until = Date.now() + waitMs;
     for (;;) {
       const now = this.#o.store.getApproval(row.id);
-      if (!now || now.state !== 'pending') return now?.state === 'allowed';
+      if (!now || now.state !== 'pending') return { allowed: now?.state === 'allowed', note: now?.note ?? null };
       if (Date.now() >= until) {
         this.approvals.cancel(taskId, row.requestId);
         const t = this.#o.store.getTask(taskId);
         if (t?.state === 'waiting' && this.approvals.pendingCount(taskId) === 0) this.#transition(taskId, 'approvals_cleared', null);
-        return false;
+        return { allowed: false, note: null };
       }
       await new Promise(r => setTimeout(r, pollMs));
     }
@@ -806,6 +818,13 @@ export class TaskService {
         return true;
       }
       case 'can_use_tool': {
+        // Switchboard's own task tools never need Claude Code's permission: start_task and share_file outside the project
+        // ask on their own card. A runner from before a tool was added does not allow it up front, so it is allowed here.
+        if (TASK_MCP_TOOLS.includes(line.request.toolName)) {
+          const reply = allowLine(line.requestId, line.request.input);
+          after.push(() => { this.#channels.get(task.id)?.send(reply).catch(() => {}); });
+          return false;
+        }
         const row = this.approvals.open(task, line.requestId, line.request);
         if (!row) return false;
         this.#transitionIn(task, 'approval_opened', null, after);

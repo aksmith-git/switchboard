@@ -15,6 +15,33 @@ adds the `Tailscale-User-Login` header. Every request, including the `/ws` upgra
 The exceptions are `/mcp` and `/mcp/task`, which router and task sessions call directly (below). They need no login
 header, only their own token.
 
+**What the login check does not stop.** `tailscale serve` sets the header for requests from the tailnet, but the
+coordinator cannot tell those from a process on the hub itself that calls `127.0.0.1:7700` and sets the header on its
+own. And a process on any of the owner's devices (the PC included) that calls the app address gets the owner's login from
+`tailscale serve`, like the app does. So a script, or a Claude task running one, can use the whole API as the owner.
+
+### Scripts and the client header
+
+The web app (and the installed app, which is the same page) sends `X-Switchboard-Client: web` (`CLIENT_HEADER`,
+`WEB_CLIENT` in `client.ts`) on every request. A call without it is taken to come from a **script**:
+
+- `POST /api/threads` makes a thread with `startedBy: "script"` (`ThreadInfo.startedBy`, absent for the user's threads).
+  The app lists such threads apart, under **Started by a script**, never among the user's own. With `reuseEmpty`, a
+  script reuses only an empty thread a script made. `PATCH /api/threads/:id` with `startedBy: "user"` keeps one as the
+  user's own thread; only the web app may send it (`403 forbidden` otherwise).
+- A task it starts (`POST /api/threads/:id/tasks`, an `@machine` message, `POST /api/import`,
+  `POST /api/sessions/:id/continue`) has `source: "script"`, and so has its `task_created` event; a message it sends to a
+  task is a `user_message` with `source: "script"`, and a thread message it posts has `source: "script"`. A mode change,
+  stop, resume or approval decision it makes is recorded in the audit log with source `script`.
+- A message it posts to the router reaches the router with a note that it came from a script, not from the owner, and
+  the router's notices about a script's task say a script started it.
+
+**This is a label, not a security boundary.** Any process that can reach the API can send the header too. It is there
+so that work a script or a task started through the API is not mistaken for the owner's own, and so that well-behaved
+tasks (which are told to use `start_task` instead, below) stand out when they do not. The smoke scripts stand in for the
+app against their own coordinator, so they send the header; `npm run test:live:deploy` does not, so its "Deploy check"
+thread is listed under Started by a script.
+
 ## The web app
 
 The coordinator also serves the built web app (`npm run build:web` writes `packages/web/dist`), behind the same login
@@ -405,6 +432,10 @@ JSON-only Streamable HTTP as `/mcp`.
 | `rename_task` | `title` | Renames this task |
 | `rename_thread` | `title` | Renames the task's thread |
 | `share_file` | `path, name?` | Shares a file on the task's machine with the user: `path` is absolute or relative to the project; `name` is a display name for the card (its extension is kept from the file when it has none). Answers `{ link, downloadLink, name, size, expiresAt }` (see Shared files) and adds a `file_shared` event to the task |
+| `start_task` | `machine, project, prompt, title?, mode?, model?, effort?` | Asks the user to start a new task in this thread (below). Waits for the answer (up to 30 minutes); answers the new task (`started: true`, its id, state …) or `started: false` |
+| `child_tasks` | | The tasks this task started: id, title, machine, project, state, mode and a snippet of the last result |
+| `child_task_result` | `taskId, waitSeconds?` | One of them: `state`, `done` and the final reply of its last turn. `waitSeconds` (0–600) waits while it is queued, held, starting or working |
+| `stop_child_task` | `taskId` | Stops one of them |
 
 - **The address** (`taskMcpUrlFor` in the coordinator's `config.ts`): a machine whose runner the coordinator reaches on
   127.0.0.1 (the Mac) gets `http://<listen>/mcp/task`; any other (the PC) gets the app's address plus `/mcp/task`:
@@ -414,7 +445,31 @@ JSON-only Streamable HTTP as `/mcp`.
   `--mcp-config <file> --allowedTools mcp__switchboard__rename_task,mcp__switchboard__rename_thread,mcp__switchboard__share_file`, without
   `--strict-mcp-config`: the task keeps the user's own MCP servers, and the tools never raise a permission card.
 - **Old runners:** the coordinator sends `mcp` in a task spawn only to a runner whose hello lists the `task-mcp`
-  feature. A resumed or restarted task gets a new token with each new process.
+  feature. A resumed or restarted task gets a new token with each new process. A runner from before a tool was added
+  does not allow it up front; the coordinator answers Claude's permission request for any of these tools (`TASK_MCP_TOOLS`
+  in `client.ts`) with allow itself, without a card.
+- **The instructions** (`taskInstructions`) tell the task to start other tasks with `start_task` and never through the
+  REST API (curl, scripts), which would skip the user's approval and is labelled as a script.
+
+### Tasks that start tasks (`start_task`)
+
+- **The card.** `start_task` opens an approval card on the asking task (`kind: "permission"`, `toolName:
+  "mcp__switchboard__start_task"`, `START_TASK_TOOL`), and the task waits (`waiting`) like for any card. Its `input` is a
+  `StartTaskRequest`: `machine`, `project`, `mode`, `prompt`, `title`, `model`, `effort`, `parent` (the asking task's
+  id, title, machine, project and mode) and `depth`; its `reason` says the machine, project and mode in words, and for
+  Bypass that the task would run every command without asking. Yes starts the task, No refuses (with what the user typed in the task's box as
+  `note` in the answer). The card has no Always. The answer never goes to Claude's process. When
+  nobody answers in 30 minutes, or the asking task's process ends, the card is cancelled and nothing starts.
+- **The new task** is in the asking task's thread with `source: "task"` and `parentTaskId` = the asking task (a handoff
+  also has `parentTaskId`, with `source: "router"`). It is checked (machine, project, online) before the card opens.
+- **No more permission than its parent:** `mode: "bypass"` is refused unless the asking task runs in Bypass itself
+  (checked again when the user says yes).
+- **Limits** (coordinator config `limits`): a task may start at most `maxChildTasks` tasks (default 5, counting cards still
+  open; 0 turns the tool off), and tasks started by tasks nest at most `maxTaskDepth` deep (default 2: a task the user
+  started may start tasks, and those may start tasks, which may not).
+- **Results:** the asking task reads them with `child_task_result` (waiting if it likes) or `child_tasks`; it is not sent a
+  message when one finishes. The thread's router is told when the new task finishes a turn, fails or needs the user, as
+  for a task the user started directly (held while the router is not running), naming the task that started it.
 
 ## Shared files
 
@@ -529,7 +584,7 @@ the lines are in the stream the coordinator already reads.
 Each thread and each task has its own event log with `seq` from 1 and no gaps. Task events: `user_message`,
 `assistant_text`, `tool_use`, `tool_result`, `approval_requested`, `approval_decided`, `auto_blocked`, `turn_done`,
 `state`, `mode`, `notice`. Thread events: `user_message` (with `target`: the machine of an `@` message, or null for
-the router, and `bypass`), `router_text`, `router_state` (when the router fails), `task_created`, `task_state`,
+the router, `bypass`, and `source: "script"` when a script posted it), `router_text`, `router_state` (when the router fails), `task_created`, `task_state`,
 `task_deleted` (`taskId`, `title`), `notice`. Shapes: `TaskEventBody` and `ThreadEventBody` in `client.ts`. A `user_message` with files (task or thread)
 also has `attachments` (see Attachments). A `user_message` or `assistant_text` with `imported: true` came from an
 imported session (see Importing chats); `sentAt` is when it was sent there.

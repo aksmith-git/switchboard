@@ -10,7 +10,7 @@ afterEach(async () => {
 });
 
 const post = (c: TestCoordinator, path: string, body: unknown = {}) =>
-  fetch(`${c.apiUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'tailscale-user-login': TEST_LOGIN }, body: JSON.stringify(body) });
+  fetch(`${c.apiUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'tailscale-user-login': TEST_LOGIN, 'x-switchboard-client': 'web' }, body: JSON.stringify(body) });
 
 describe('Claude accounts per machine', () => {
   it('shows each machine\'s account in its status, and that the runner can manage it', async () => {

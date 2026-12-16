@@ -77,7 +77,9 @@ function Row({ row, threadId, openTaskId }: { row: ThreadRow; threadId: string; 
     case 'user':
       return (
         <UserMessage paneKey={`thread:${threadId}`} seq={row.seq} at={row.at} text={row.text} attachments={row.attachments}
-          chip={row.target ? <span className={`msg-target mono${row.bypass ? ' bypass' : ''}`}>@{row.target}{row.bypass ? '!' : ''}</span> : undefined} />
+          chip={row.target
+            ? <>{row.source === 'script' && <span className="msg-target msg-script">from a script</span>}<span className={`msg-target mono${row.bypass ? ' bypass' : ''}`}>@{row.target}{row.bypass ? '!' : ''}</span></>
+            : row.source === 'script' ? <span className="msg-target msg-script">from a script</span> : undefined} />
       );
     case 'router':
       return <div className="msg msg-router" data-key={row.seq}><Markdown text={row.text} /><MessageTime at={row.at} /></div>;

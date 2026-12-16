@@ -82,6 +82,11 @@ coordinator.
 - When a task the router started finishes a turn, fails, needs the user or pauses, the router is told and can chain
   the next step. It is told about tasks the user started directly (`@machine …`) too; while the router is not running,
   those notices wait (without starting it) and go with its next message.
+- **Tasks can start tasks** with their own `start_task` tool (the task MCP server), only after the user approves a card
+  that shows the machine, project, mode and prompt. The new task appears in the same thread, marked with the task that
+  started it; it never gets more permission than that task (no Bypass from an Auto task), and the coordinator caps how
+  many a task may start and how deep they nest. The asking task reads the result with `child_task_result`; the router is
+  told as for the user's own tasks.
 - **Prefixes skip the router:** `@machine …` goes straight to that machine's current task in the thread (or starts
   one), `@machine/project …` picks the project, and `!` after the prefix asks for Bypass mode (the app confirms first).
 - A **handoff** brief carries the user's instructions, the source task's final result and any branch, commit or file
@@ -105,7 +110,12 @@ keeps the Codex session id (`importedFrom`) so running Codex itself can be added
 - **Bypass** is per task only, never a global default: it needs a confirmation, shows a badge, and is written to the
   audit log. A mode change applies from the next message.
 - Every task start, mode change, approval decision, stop and handoff is recorded in the audit log with the machine and
-  the source (the user or the router).
+  the source (the user, the router, a task, or a script).
+- **Scripts are labelled, not stopped.** Anything that can reach the API with the owner's login can use all of it: a
+  process on the hub calling 127.0.0.1, or one on any of the owner's devices calling the app address. The web app sends
+  its own client header; a thread or task made without it is recorded as started by a script and listed apart in the
+  app ("Started by a script"). That is a label, not a boundary (docs/notes/api.md, "Scripts and the client header").
+  Tasks are told to use `start_task`, which asks the owner, instead.
 
 ## Shared files
 

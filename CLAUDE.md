@@ -24,8 +24,11 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   titles (src/titles.ts: after a thread's first message, a runner asks haiku for a short title in the background), REST
   API and `/ws` behind the `tailscale serve` login header, the per-thread router (src/router/: prefix parsing, the router
   service, its MCP server at `/mcp` and tools, handoff briefs), the task MCP server at `/mcp/task` (src/tasks/tools.ts:
-  a task renames itself or its thread, or hands a file to the user with `share_file`: src/shares/, served at
-  `/api/files/:id` from the runner's src/shares.ts), existing sessions, uploads
+  a task renames itself or its thread, hands a file to the user with `share_file`: src/shares/, served at
+  `/api/files/:id` from the runner's src/shares.ts, or starts another task in its thread with `start_task` after the
+  user approves a card, then reads it with `child_task_result`), the client header (src/api/server.ts `requester`:
+  threads and tasks made through the API without the web app's `X-Switchboard-Client: web` are labelled as started by
+  a script; a label, not a boundary), existing sessions, uploads
   (src/uploads/: kept per thread, copied into a task's project through the runner, blocks for Claude) (src/main.ts:
   `node packages/coordinator/src/main.ts [config path]`). API contract: docs/notes/api.md. It also serves the built
   web app from packages/web/dist.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApprovalInfo, StoredEvent, TaskEventBody, ThreadEventBody } from '@switchboard/protocol';
-import { currentCall, lastQuestion, openCards, pendingApprovals, questionText, scrolledPast, taskEntries, threadEntries, threadRows } from '../src/transcript.ts';
+import { currentCall, lastQuestion, openCards, pendingApprovals, questionText, scrolledPast, taskCreatedText, taskEntries, threadEntries, threadRows } from '../src/transcript.ts';
 
 const at = '2026-12-08T00:00:00.000Z';
 const ev = <T>(bodies: T[]): StoredEvent<T>[] => bodies.map((body, i) => ({ seq: i + 1, at, body }));
@@ -77,6 +77,30 @@ describe('task transcript', () => {
   it('shows a notice as plain text: Claude writes markdown in them (as recorded from a live model switch)', () => {
     const entries = taskEntries(ev<TaskEventBody>([{ type: 'notice', text: 'Set model to `sonnet (claude-sonnet-5-5)`' }]), {});
     expect(entries).toEqual([{ kind: 'status', seq: 1, text: 'Set model to sonnet (claude-sonnet-5-5)', tone: 'muted' }]);
+  });
+});
+
+describe('another task and a script', () => {
+  it('say who switched a mode', () => {
+    const entries = taskEntries(ev<TaskEventBody>([
+      { type: 'mode', mode: 'auto', source: 'task' },
+      { type: 'mode', mode: 'bypass', source: 'script' },
+      { type: 'mode', mode: 'auto', source: 'router' },
+    ]), {});
+    expect(entries.map(e => (e.kind === 'status' ? e.text : ''))).toEqual(['Switched to Auto by another task', 'Switched to Bypass by a script', 'Switched to Auto by the router']);
+  });
+
+  it('mark a script\'s message to the thread, and say who started a task', () => {
+    const entries = threadEntries(ev<ThreadEventBody>([
+      { type: 'user_message', text: 'from cron', target: null, bypass: false, source: 'script' },
+      { type: 'user_message', text: 'mine', target: null, bypass: false },
+    ]));
+    expect(entries[0]).toMatchObject({ kind: 'user', source: 'script' });
+    expect(entries[1]).not.toHaveProperty('source');
+    const t = { title: 'Docs', machine: 'pc', project: 'demo' };
+    expect(taskCreatedText({ ...t, source: 'router' })).toBe('Started task “Docs” on pc · demo');
+    expect(taskCreatedText({ ...t, source: 'task' })).toBe('Another task started task “Docs” on pc · demo');
+    expect(taskCreatedText({ ...t, source: 'script' }, ['"', '"'])).toBe('A script started task "Docs" on pc · demo');
   });
 });
 
