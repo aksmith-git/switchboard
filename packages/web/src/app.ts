@@ -9,7 +9,8 @@ import { historyMode, parseRoute, routePath, type Route } from './route.ts';
 import type { AppState, Store } from './store.ts';
 import type { Monitor, MonitorState } from './monitor.ts';
 import type { Sync } from './sync.ts';
-import { selectedMachine, usageFor } from './usageBars.ts';
+import { useActivePane } from './activePane.ts';
+import { activeMachine, usageFor } from './usageBars.ts';
 
 // The services every component reaches through context, and the hooks that read the store, the route and the window.
 
@@ -135,15 +136,17 @@ export function useRoute(): Route {
 }
 
 /**
- * The usage reading for where the user is: the open task's machine (the router's for the Router tab), else the most
- * recently read machine. Each machine can be on its own Claude account, so the reading says which machine it is for.
+ * The usage reading for where the user is: the machine of the task being worked on (in a split workspace, the focused
+ * pane's), or of the thread's router; else the most recently read machine. Each machine can be on its own Claude
+ * account, so the reading says which machine it is for, and a machine with no reading yet gets an empty one.
  */
 export function useUsage(): UsageInfo | null {
   const route = useRoute();
+  const panes = useActivePane();
   const all = useApp(s => s.usage);
   const tasks = useApp(s => s.tasks);
   const threads = useApp(s => s.threads);
-  return useMemo(() => usageFor(all, selectedMachine(route, tasks, threads)), [route, all, tasks, threads]);
+  return useMemo(() => usageFor(all, activeMachine({ route, ...panes }, tasks, threads)), [route, panes, all, tasks, threads]);
 }
 
 interface ViewportWithSegments { segments?: readonly Segment[] | null }

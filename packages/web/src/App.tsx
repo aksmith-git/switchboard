@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { clearFocusedPane, setWorkspacePanes } from './activePane.ts';
 import { useApp, useKeyboardInset, useLayout, useRoute, useServices } from './app.ts';
 import { errorText } from './api.ts';
 import { companionPlace } from './layout.ts';
@@ -68,6 +69,11 @@ export function App() {
   const view = viewFor(shown, layout.kind);
   const split = view === 'workspace' && (layout.kind === 'wide' || layout.kind === 'desktop');
   const ws = useWorkspace(shown, split);
+  // The Usage view follows the pane being worked in (activePane.ts): the task group's task, and a new route clears the
+  // pane last used.
+  useEffect(() => setWorkspacePanes(split, ws.taskId), [split, ws.taskId]);
+  const routeKey = JSON.stringify(shown);
+  useEffect(() => clearFocusedPane(), [routeKey]);
   const frame = frameFor(layout, view, ws.tab === ROUTER_TAB ? 'router' : 'task');
 
   // The phone slides between the tree and a thread or page (navAnim.ts), and a swipe from the left edge drags the

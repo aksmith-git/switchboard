@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { useApp, useMonitor, useUsage } from '../app.ts';
+import { useApp, useMonitor, useNow, useUsage } from '../app.ts';
 import { statusUsage } from '../format.ts';
 import { spendText, taskCounts } from '../metrics.ts';
+import { currentLimits } from '../usageBars.ts';
 import { pendingApprovals } from '../transcript.ts';
 import { useOpenTask } from '../ui.ts';
 import { RunningGlyph, StateGlyph } from './Glyphs.tsx';
@@ -19,7 +20,9 @@ export function OverviewStrip({ onUsage }: { onUsage: () => void }) {
   const openTask = useOpenTask();
   const counts = useMemo(() => taskCounts(Object.values(tasks)), [tasks]);
   const waiting = useMemo(() => pendingApprovals(approvals), [approvals]);
-  const weekly = usage ? statusUsage(usage.limits) : null;
+  const now = useNow();
+  const limits = currentLimits(usage?.limits ?? [], now);
+  const weekly = limits.length ? statusUsage(limits) : null;
   const first = waiting[0];
   // The name starts with what the strip shows, word for word (WCAG 2.5.3).
   const shows = [

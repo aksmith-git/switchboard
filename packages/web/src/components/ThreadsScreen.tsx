@@ -1,6 +1,7 @@
-import { useApp, useUsage } from '../app.ts';
+import { useApp, useNow, useUsage } from '../app.ts';
 import { statusUsage } from '../format.ts';
 import type { Page } from '../route.ts';
+import { currentLimits } from '../usageBars.ts';
 import { OverviewStrip } from './OverviewStrip.tsx';
 import { SideView, ViewLink } from './SideView.tsx';
 import { ThreadListMenu, ThreadsViewActions, ThreadTree, type TreeSelection } from './ThreadTree.tsx';
@@ -22,7 +23,9 @@ export function ThreadsScreen({ selection, onSearch, onNew, onPage, onHome, over
 }) {
   const count = useApp(s => s.threads.length);
   const usage = useUsage();
-  const weekly = usage ? statusUsage(usage.limits) : null;
+  const now = useNow();
+  const limits = currentLimits(usage?.limits ?? [], now);
+  const weekly = limits.length ? statusUsage(limits) : null;
   return (
     <div className="threads-screen">
       <ThreadsTopBar onSearch={onSearch} onNew={onNew} onHome={onHome} more={overview ? <ThreadListMenu /> : undefined} />

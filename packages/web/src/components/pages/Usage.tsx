@@ -1,7 +1,7 @@
 import type { UsageInfo, UsageLimit } from '@switchboard/protocol';
 import { useApp, useNow, useUsage } from '../../app.ts';
 import { resetText } from '../../format.ts';
-import { asOfText, barTone, barValue, splitLimits } from '../../usageBars.ts';
+import { asOfText, barTone, barValue, limitReset, resetNote, splitLimits } from '../../usageBars.ts';
 import { SideView } from '../SideView.tsx';
 
 // The usage bar (HANDOFF-B §5 "Usage bar"): the label and a mono % on one line, a 4 px track, the reset time below in
@@ -9,6 +9,23 @@ import { SideView } from '../SideView.tsx';
 // USAGE view and the full Usage page (§9). The status bar keeps its gauge and weekly %, as png/05 draws it.
 
 export function UsageBar({ limit, now }: { limit: UsageLimit; now: number }) {
+  // Its window has reset since the reading: the old percentage is not shown as current.
+  if (limitReset(limit, now)) {
+    const note = resetNote(limit);
+    return (
+      <div className="ubar ubar-muted ubar-stale" data-limit={limit.limit}>
+        <div className="ubar-top">
+          <span className="ubar-label">{limit.label}</span>
+          <span className="ubar-pct mono">Reset</span>
+        </div>
+        <div className="ubar-track" role="progressbar" aria-label={`${limit.label} usage`} aria-valuemin={0} aria-valuemax={100}
+          aria-valuetext={note}>
+          <span style={{ width: '0%' }} />
+        </div>
+        <div className="ubar-reset">{note}</div>
+      </div>
+    );
+  }
   const value = barValue(limit.percent);
   const reset = resetText(limit.resetsAt, now);
   return (
@@ -31,11 +48,23 @@ const NO_READING = 'No reading yet. It arrives with the next Claude turn.';
 /** Which machine's account a reading is for; a reading saved before they were kept per machine has none. */
 export const machineLabel = (u: UsageInfo): string => u.machine ?? 'Earlier reading (machine unknown)';
 
-/** The sidebar's USAGE view: every limit of the machine you are working on (the most recently read one when none is open). */
+/**
+ * The sidebar's USAGE view: every limit of the machine you are working on (the focused pane's task, or the thread's
+ * router), the most recently read one when nothing open says.
+ */
 export function UsagePanel() {
   const usage = useUsage();
   const now = useNow();
-  if (!usage || usage.limits.length === 0) return <p className="usage-none">{NO_READING}</p>;
+  if (!usage) return <p className="usage-none">{NO_READING}</p>;
+  // The machine being worked on has no reading of its own yet: say so, rather than show another machine's.
+  if (usage.limits.length === 0) {
+    return (
+      <div className="usage-view" data-machine={usage.machine ?? undefined}>
+        {usage.machine && <p className="usage-machine">{usage.machine}</p>}
+        <p className="usage-none">{usage.machine ? `No reading for the ${usage.machine} yet. It arrives with its next Claude turn.` : NO_READING}</p>
+      </div>
+    );
+  }
   const { plan, models } = splitLimits(usage.limits);
   return (
     <div className="usage-view" data-machine={usage.machine ?? undefined}>

@@ -10,7 +10,7 @@ import type { Sample } from '../monitor.ts';
 import { offlineText } from '../offline.ts';
 import { fitStatus, formKey, parseStatusItems, sameFit, statusPlan, type StatusPart, type StatusSlot } from '../statusFit.ts';
 import { needsTotal } from '../tree.ts';
-import { splitLimits } from '../usageBars.ts';
+import { currentLimits, splitLimits } from '../usageBars.ts';
 import { statusItems, usePref } from '../ui.ts';
 import { MachineGlyph, RunningGlyph, StateGlyph } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
@@ -76,10 +76,11 @@ export function StatusBar({ part, kind, actions }: { part: StatusPart; kind: Lay
   const online = conn === 'online';
   const needs = useMemo(() => needsTotal(approvals), [approvals]);
   const counts = useMemo(() => taskCounts(Object.values(tasks)), [tasks]);
-  const limits = usage?.limits ?? [];
+  // A limit whose window has reset since the reading waits for the next one (usageBars.ts limitReset).
+  const limits = currentLimits(usage?.limits ?? [], now);
   const fiveHour = limits.find(l => l.limit === 'five_hour') ?? null;
-  const weekly = usage ? statusUsage(usage.limits) : null;
-  const models = useMemo(() => splitLimits(usage?.limits ?? []).models, [usage]);
+  const weekly = limits.length ? statusUsage(limits) : null;
+  const models = splitLimits(limits).models;
 
   // Slots with nothing to say stay out of the plan: no stats yet, no usage reading, no machines.
   const has: Record<StatusSlot, boolean> = {

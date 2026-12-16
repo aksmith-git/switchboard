@@ -29,6 +29,7 @@ import { installExternalLinks, iosMajor, isStandalone, isWindowsInstalledApp } f
 import { headItem, viewer } from './viewer.ts';
 import { applyAppearance } from './appearance.ts';
 import { applyTheme, readThemeChoice, safeStorage } from './theme.ts';
+import { installPaneFocus } from './activePane.ts';
 import { installSpinSync } from './spinSync.ts';
 import { isCatTestPath } from './companion/catTest.ts';
 
@@ -148,6 +149,8 @@ textSizePref.subscribe(appearance);
 trackStatusBar();
 // Every spinner turns in step (spinSync.ts).
 installSpinSync();
+// The Usage view follows the pane being worked in (activePane.ts).
+installPaneFocus();
 // Links in chat open outside the app, in Safari from the iOS home-screen app (links.ts).
 const ios = iosMajor(navigator.userAgent, navigator.maxTouchPoints);
 // The app installed on a Windows PC: its links open in the PC's default browser, through the runner there.
