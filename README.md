@@ -107,9 +107,9 @@ That one command checks Node, Claude Code and Tailscale and says how to fix anyt
 computer only (in `~/.switchboard`, readable by you only), builds the web app if you cloned, starts Switchboard and
 prints the address: **http://127.0.0.1:7700**. Open it in a browser on the same computer.
 
-- Your projects are the folders in `~/switchboard-projects` (made for you). To use another folder, run the first setup
-  with `--project-root ~/code` (every folder in it becomes a project; keep it narrow). `--owner "Sam"` tells Claude
-  your name.
+- Your projects are the folders in `~/switchboard-projects` (made for you). To choose, run the first setup as
+  `npm run setup -- --project-root ~/code --owner "Sam"`: every folder in `~/code` becomes a project (keep it narrow),
+  and Claude is told your name.
 - `Ctrl-C` stops it and `npm start` starts it again. `npm run setup -- service install` keeps it running at login
   (launchd on macOS, `systemctl --user` on Linux).
 - Running `npm run setup` again is safe: it never replaces your configs or your data.
