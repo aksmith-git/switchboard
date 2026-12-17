@@ -35,6 +35,53 @@ export function buildAnswers(questions: readonly Question[], picks: Readonly<Rec
   return out;
 }
 
+/**
+ * A question card's unsent picks, as kept in the store's drafts (questionDraftKey) so they survive the card being
+ * unmounted (another thread or tab) and a reload. Anything malformed reads as nothing picked.
+ */
+export function readPicks(raw: string | undefined): Record<string, Pick> {
+  if (!raw) return {};
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const out: Record<string, Pick> = {};
+    for (const [q, p] of Object.entries(v as Record<string, unknown>)) {
+      const { selected, other } = (p ?? {}) as { selected?: unknown; other?: unknown };
+      if (!Array.isArray(selected) || typeof other !== 'string') continue;
+      out[q] = { selected: selected.filter((s): s is string => typeof s === 'string'), other };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** The picks to keep as a draft: '' (no draft) when nothing is picked or typed. */
+export function writePicks(picks: Readonly<Record<string, Pick>>): string {
+  const kept = Object.entries(picks).filter(([, p]) => p.selected.length > 0 || p.other !== '');
+  return kept.length ? JSON.stringify(Object.fromEntries(kept)) : '';
+}
+
+/** The key event of Return in a question's own-answer box (not while an input method composes, nor a held key). */
+export interface ReturnKey { key: string; isComposing: boolean; keyCode: number; repeat: boolean; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }
+
+export const isAnswerKey = (e: ReturnKey): boolean =>
+  e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && !e.repeat && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+/**
+ * What Return in question `from`'s own-answer box does: nothing while that question has no answer; answers the card
+ * when every question has one; otherwise moves to the next question still without one (after `from`, wrapping).
+ */
+export function onReturn(questions: readonly Question[], picks: Readonly<Record<string, Pick | undefined>>, from: string):
+  { kind: 'none' } | { kind: 'answer' } | { kind: 'next'; question: string } {
+  const answered = buildAnswers(questions, picks);
+  if (!(from in answered)) return { kind: 'none' };
+  const i = questions.findIndex(q => q.question === from);
+  const rest = [...questions.slice(i + 1), ...questions.slice(0, Math.max(i, 0))];
+  const next = rest.find(q => !(q.question in answered));
+  return next ? { kind: 'next', question: next.question } : { kind: 'answer' };
+}
+
 /** An ExitPlanMode input's plan text. */
 export const planOf = (input: unknown): string => str((input as { plan?: unknown } | null)?.plan) ?? '';
 

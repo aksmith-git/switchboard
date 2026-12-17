@@ -27,7 +27,10 @@ export interface AppState {
   settings: Settings | null;
   threadLogs: Record<string, EventLog<ThreadEventBody>>;
   taskLogs: Record<string, EventLog<TaskEventBody>>;
-  /** Composer text per thread and per task (draftKey), kept across layout changes and reloads. */
+  /**
+   * Composer text per thread and per task (draftKey), and a question card's unsent picks (questionDraftKey, JSON),
+   * kept across layout changes and reloads.
+   */
   drafts: Record<string, string>;
   /** The composer's attachment chips per draft key (plan 9). Not kept across reloads. */
   chips: Record<string, Chip[]>;
@@ -52,6 +55,30 @@ export const initialState = (drafts: Record<string, string> = {}): AppState => (
 });
 
 export const draftKey = (kind: 'thread' | 'task', id: string): string => `${kind}:${id}`;
+
+/** A question card's draft: its picks and typed answers, per task and approval, while the question is pending. */
+export const questionDraftKey = (taskId: string, approvalId: string): string => `question:${taskId}:${approvalId}`;
+
+/** Whether a draft key belongs to the task: its composer draft or one of its question drafts. */
+const taskDraft = (k: string, taskId: string) => k === draftKey('task', taskId) || k.startsWith(`question:${taskId}:`);
+
+/** The approval a question draft key is for, or null for a composer draft. */
+const questionOf = (k: string): string | null => (k.startsWith('question:') ? k.slice(k.lastIndexOf(':') + 1) : null);
+
+/** Drops the question drafts whose approval is no longer pending (`settled` says which). */
+function withoutSettledQuestions(s: AppState, settled: (approvalId: string) => boolean): AppState {
+  const gone = Object.keys(s.drafts).filter(k => { const id = questionOf(k); return id !== null && settled(id); });
+  if (gone.length === 0) return s;
+  const drafts = { ...s.drafts };
+  for (const k of gone) delete drafts[k];
+  return { ...s, drafts };
+}
+
+/** One approval, new or changed (a live message, or this device's decision): a decided question's draft goes. */
+export function withApproval(s: AppState, a: ApprovalInfo): AppState {
+  const next = { ...s, approvals: { ...s.approvals, [a.id]: a } };
+  return a.state === 'pending' ? next : withoutSettledQuestions(next, id => id === a.id);
+}
 
 const byActivity = (a: ThreadInfo, b: ThreadInfo) => b.updatedAt.localeCompare(a.updatedAt);
 
@@ -99,7 +126,7 @@ export function withoutThread(s: AppState, threadId: string): AppState {
   if (!s.threads.some(t => t.id === threadId) && gone.size === 0 && !s.threadLogs[threadId]) return s;
   const keep = <T>(r: Record<string, T>, drop: (k: string, v: T) => boolean) =>
     Object.fromEntries(Object.entries(r).filter(([k, v]) => !drop(k, v)));
-  const ownDraft = (k: string) => k === draftKey('thread', threadId) || [...gone].some(id => k === draftKey('task', id));
+  const ownDraft = (k: string) => k === draftKey('thread', threadId) || [...gone].some(id => taskDraft(k, id));
   return {
     ...s,
     threads: s.threads.filter(t => t.id !== threadId),
@@ -158,7 +185,7 @@ export function withDeleteUndone(s: AppState, before: AppState, threadId: string
 export function withoutTask(s: AppState, taskId: string): AppState {
   const deletedTasks = s.deletedTasks.includes(taskId) ? s.deletedTasks : [...s.deletedTasks, taskId];
   const draft = draftKey('task', taskId);
-  const held = taskId in s.tasks || taskId in s.taskLogs || draft in s.drafts || draft in s.chips
+  const held = taskId in s.tasks || taskId in s.taskLogs || Object.keys(s.drafts).some(k => taskDraft(k, taskId)) || draft in s.chips
     || Object.values(s.approvals).some(a => a.taskId === taskId);
   if (!held) return deletedTasks === s.deletedTasks ? s : { ...s, deletedTasks };
   const keep = <T>(r: Record<string, T>, drop: (k: string, v: T) => boolean) =>
@@ -169,7 +196,7 @@ export function withoutTask(s: AppState, taskId: string): AppState {
     tasks: keep(s.tasks, k => k === taskId),
     approvals: keep(s.approvals, (_k, a) => a.taskId === taskId),
     taskLogs: keep(s.taskLogs, k => k === taskId),
-    drafts: keep(s.drafts, k => k === draft),
+    drafts: keep(s.drafts, k => taskDraft(k, taskId)),
     chips: keep(s.chips, k => k === draft),
   };
 }
@@ -195,7 +222,7 @@ export function withTaskDeleteUndone(s: AppState, before: AppState, taskId: stri
     tasks,
     approvals: back(s.approvals, before.approvals, (_k, a) => a.taskId === taskId),
     taskLogs: back(s.taskLogs, before.taskLogs, k => k === taskId),
-    drafts: back(s.drafts, before.drafts, k => k === draft),
+    drafts: back(s.drafts, before.drafts, k => taskDraft(k, taskId)),
     chips: back(s.chips, before.chips, k => k === draft),
   };
 }
@@ -255,7 +282,8 @@ export function withPendingApprovals(s: AppState, pending: readonly ApprovalInfo
   const approvals: Record<string, ApprovalInfo> = {};
   for (const a of Object.values(s.approvals)) if (a.state !== 'pending' || arrived.has(a.id)) approvals[a.id] = a;
   for (const a of pending) if (!approvals[a.id] && !s.deleting.includes(a.threadId) && !s.deletedTasks.includes(a.taskId)) approvals[a.id] = a;
-  return { ...s, approvals };
+  // The list is every pending approval: a question draft for anything else is for a question decided or gone.
+  return withoutSettledQuestions({ ...s, approvals }, id => approvals[id]?.state !== 'pending');
 }
 
 export function withThreadPage(s: AppState, threadId: string, page: { events: StoredEvent<ThreadEventBody>[]; lastSeq: number }): AppState {
@@ -333,7 +361,7 @@ export function applyLive(s: AppState, m: LiveMessage): { state: AppState; gaps:
       return { state: { ...s, machines: [...s.machines.filter(x => x.name !== m.machine.name), m.machine].sort((a, b) => a.name.localeCompare(b.name)) }, gaps: [] };
     case 'approval':
       if (s.deleting.includes(m.approval.threadId) || s.deletedTasks.includes(m.approval.taskId)) return { state: s, gaps: [] };
-      return { state: { ...s, approvals: { ...s.approvals, [m.approval.id]: m.approval } }, gaps: [] };
+      return { state: withApproval(s, m.approval), gaps: [] };
     case 'usage':
       return { state: { ...s, usage: withUsage(s.usage, m.usage) }, gaps: [] };
     case 'cat':
