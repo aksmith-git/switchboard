@@ -6,10 +6,11 @@ import { OverviewStrip } from './OverviewStrip.tsx';
 import { SideView, ViewLink } from './SideView.tsx';
 import { ThreadListMenu, ThreadsViewActions, ThreadTree, type TreeSelection } from './ThreadTree.tsx';
 import { ThreadsTopBar } from './TopBar.tsx';
+import { useUpdateDot } from './UpdateNotice.tsx';
 
 // The threads tree as a screen (png/01): the Compact home, the Medium sidebar, the left half of Wide without a thread,
 // and the Wide drawer. The top bar, the THREADS view with its sort and group menus, and at its foot Recent sessions,
-// Usage and Settings, which open those screens (D13).
+// Usage and Settings, which open those screens (D13). Settings carries the update dot (UpdateNotice.tsx).
 
 export function ThreadsScreen({ selection, onSearch, onNew, onPage, onHome, overview = false }: {
   selection: TreeSelection;
@@ -26,6 +27,7 @@ export function ThreadsScreen({ selection, onSearch, onNew, onPage, onHome, over
   const now = useNow();
   const limits = currentLimits(usage?.limits ?? [], now);
   const weekly = limits.length ? statusUsage(limits) : null;
+  const updateDot = useUpdateDot();
   return (
     <div className="threads-screen">
       <ThreadsTopBar onSearch={onSearch} onNew={onNew} onHome={onHome} more={overview ? <ThreadListMenu /> : undefined} />
@@ -39,7 +41,7 @@ export function ThreadsScreen({ selection, onSearch, onNew, onPage, onHome, over
         <ViewLink title="Recent sessions" onOpen={() => onPage('sessions')} />
         <ViewLink title="Import chats" onOpen={() => onPage('import')} />
         <ViewLink title="Usage" meta={weekly ? `${weekly.percent}%` : undefined} onOpen={() => onPage('usage')} />
-        <ViewLink title="Settings" onOpen={() => onPage('settings')} />
+        <ViewLink title="Settings" dot={updateDot ? 'update available' : undefined} onOpen={() => onPage('settings')} />
       </nav>
     </div>
   );

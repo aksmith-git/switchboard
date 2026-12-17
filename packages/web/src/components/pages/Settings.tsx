@@ -13,7 +13,7 @@ import { MachineGlyph } from '../Glyphs.tsx';
 import { Icon } from '../Icons.tsx';
 import { SideView } from '../SideView.tsx';
 import { updateStatusText } from '../../updateNotice.ts';
-import { UpdateNoticeView, useUpdateInfo } from '../UpdateNotice.tsx';
+import { UpdateNoticeView, useMarkUpdateSeen, useUpdateInfo } from '../UpdateNotice.tsx';
 import { SetRow, Switch } from './SettingsControls.tsx';
 import { AccountsSection } from './Accounts.tsx';
 import { AboutSection, AppearanceSection, DataSection, DefaultsSection, ShortcutsSection, StatusBarSection, ThreadsSection } from './SettingsSections.tsx';
@@ -107,6 +107,7 @@ export function SettingsPage() {
 function UpdatesSection({ settings, save }: { settings: Settings | null; save: (patch: Partial<Settings>) => Promise<void> }) {
   const info = useUpdateInfo();
   const now = useNow();
+  useMarkUpdateSeen(info);
   return (
     <div className="page-section-body">
       <UpdateNoticeView info={info} />

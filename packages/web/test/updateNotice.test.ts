@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UpdateInfo } from '@switchboard/protocol';
-import { isRepoLink, updateNotice, updateStatusText } from '../src/updateNotice.ts';
+import { isRepoLink, parseSeenVersion, releaseToMarkSeen, showUpdateDot, updateNotice, updateStatusText } from '../src/updateNotice.ts';
 
 const RELEASE = 'https://github.com/aksmith-git/switchboard/releases/tag/v0.2.0';
 const UPGRADE = 'https://github.com/aksmith-git/switchboard#upgrade';
@@ -56,5 +56,36 @@ describe('updateStatusText', () => {
     expect(updateStatusText(info({ latest: null, checkedAt: null }), now)).toBe('Not checked yet. This hub runs Switchboard 0.1.0.');
     expect(updateStatusText(info(), now)).toBe('0.2.0 is available (this hub runs 0.1.0). Checked 2 h ago.');
     expect(updateStatusText(info({ latest: '0.1.0', available: false }), now)).toBe('Up to date: 0.1.0. Checked 2 h ago.');
+  });
+});
+
+describe('the Settings dot', () => {
+  it('shows while a newer release has not been seen in Settings on this device', () => {
+    expect(showUpdateDot(info(), null)).toBe(true);
+    expect(showUpdateDot(info(), '0.1.0')).toBe(true);
+    expect(showUpdateDot(info(), '0.2.0')).toBe(false);
+    // A newer release than the one seen brings it back.
+    expect(showUpdateDot(info({ latest: '0.3.0' }), '0.2.0')).toBe(true);
+    // Only runners behind still counts as something to see.
+    expect(showUpdateDot(info({ current: '0.2.0', available: false, machinesBehind: ['pc'] }), null)).toBe(true);
+  });
+
+  it('never shows when the check is off, nothing is newer, or the answer is not in yet', () => {
+    expect(showUpdateDot(null, null)).toBe(false);
+    expect(showUpdateDot(info({ enabled: false }), null)).toBe(false);
+    expect(showUpdateDot(info({ available: false }), null)).toBe(false);
+    expect(showUpdateDot(info({ latest: null, available: false }), null)).toBe(false);
+  });
+
+  it('marks only a release the notice shows as seen', () => {
+    expect(releaseToMarkSeen(info())).toBe('0.2.0');
+    expect(releaseToMarkSeen(info({ available: false }))).toBeNull();
+    expect(releaseToMarkSeen(info({ enabled: false }))).toBeNull();
+    expect(releaseToMarkSeen(null)).toBeNull();
+  });
+
+  it('reads back only a plain version', () => {
+    expect(parseSeenVersion('0.2.0')).toBe('0.2.0');
+    for (const bad of [undefined, null, 2, '', 'v0.2.0', '0.2', '0.2.0-rc.1', {}]) expect(parseSeenVersion(bad)).toBeNull();
   });
 });

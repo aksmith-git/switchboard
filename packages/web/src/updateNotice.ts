@@ -56,3 +56,21 @@ export function updateStatusText(info: UpdateInfo | null, now: number): string {
     ? `${info.latest} is available (this hub runs ${info.current}). Checked ${when}.`
     : `Up to date: ${info.current}. Checked ${when}.`;
 }
+
+// The dot on the Settings link (the phone's foot link and the Desktop rail's gear): shown while the notice has something
+// to say about a release this device has not yet seen in Settings. Opening Settings marks that release seen (per
+// device, in localStorage); a newer release brings the dot back. Off, or nothing newer: no dot.
+
+/** The stored "seen" release: a plain x.y.z, else null. */
+export function parseSeenVersion(raw: unknown): string | null {
+  return typeof raw === 'string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(raw) ? raw : null;
+}
+
+export function showUpdateDot(info: UpdateInfo | null, seen: string | null): boolean {
+  return updateNotice(info) !== null && info!.latest !== seen;
+}
+
+/** The release to remember as seen once Settings shows the notice; null: nothing to remember. */
+export function releaseToMarkSeen(info: UpdateInfo | null): string | null {
+  return updateNotice(info) ? info!.latest : null;
+}

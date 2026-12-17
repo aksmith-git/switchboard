@@ -537,3 +537,9 @@
 .tree-child-mark { flex: none; width: 12px; margin-right: -4px; color: var(--sb-fg-muted); }
 .tree-task[style*="--child-depth"] { padding-left: calc(var(--task-indent) + var(--child-depth) * 14px - 12px); }
 .tree-task.nested[style*="--child-depth"] { padding-left: calc(var(--task-indent) + var(--nest) + var(--child-depth) * 14px - 12px); }
+
+/* The update dot (UpdateNotice.tsx): on the Desktop rail's Settings gear and the threads screen's Settings link. */
+.update-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--sb-accent); }
+.rail-btn { position: relative; }
+.rail-btn .update-dot { position: absolute; top: 10px; right: 11px; box-shadow: 0 0 0 2px var(--sb-bg-side); }
+.view-link .update-dot { margin-left: 6px; }
