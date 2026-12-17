@@ -108,7 +108,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   companion-shots.ts (screenshots of the cat in a dev-only preview), setup.mjs (the entry of `npm run setup` and
   `npm start`: checks Node, runs npm ci in a clone when needed, links the workspace packages; plain JS so old Node gets a
   clear message) and setup.ts (the quick start: checks, a local-only config, the web build, start; tailnet, hub,
-  add-machine, join, doctor, service install|remove; `--dir`/ports for a separate test install; tested by
+  add-machine, join, projects (the project wizard, terminal only: packages/deploy/src/projectWizard.ts, tested in
+  projectWizard.test.ts), doctor, service install|remove; `--dir`/ports for a separate test install; tested by
   packages/deploy/test/setup.test.ts), package.ts (`npm run package`: the release package in release/) and
   package-test.ts (`npm run package:test`: installs and starts it in a temp folder), deploy.ts (`npm run deploy`: releases on a Mac hub, over
   SSH or `--local`), live-check.ts (`npm run test:live:deploy`), mac/install-agents.ts and mac/install-release.sh (run

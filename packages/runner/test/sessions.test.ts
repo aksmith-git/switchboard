@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  createSessionStore, encodeProjectDir, findSessionDirs, readSessionMessages, summarizeSession,
+  createSessionStore, encodeProjectDir, findSessionDirs, readSessionMessages, sessionFolders, summarizeSession,
 } from '../src/sessions.ts';
 
 const line = (o: object) => JSON.stringify(o);
@@ -126,5 +126,46 @@ describe('createSessionStore', () => {
     expect(msgs[2].text).toContain('more characters not shown');
     expect(msgs[2].text.length).toBeLessThan(21_000);
     expect(readFileSync(file).equals(before)).toBe(true);
+  });
+});
+
+describe('sessionFolders', () => {
+  it('finds each folder from the cwd its newest sessions record, newest first, leaving out missing folders and mismatches', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sb-sf-'));
+    const projects = join(root, 'projects');
+    const app = join(root, 'my app');
+    const lib = join(root, 'lib');
+    mkdirSync(app);
+    mkdirSync(lib);
+    const put = (folder: string, dirName: string, id: string, cwd: string | null, daysAgo: number) => {
+      mkdirSync(join(projects, dirName), { recursive: true });
+      const file = join(projects, dirName, `${id}.jsonl`);
+      writeFileSync(file, (cwd === null ? '' : line({ type: 'user', cwd, message: { content: 'hi' } })) + '\n');
+      const t = new Date(Date.now() - daysAgo * 86_400_000);
+      utimesSync(file, t, t);
+    };
+    put(app, encodeProjectDir(app), 'a', app, 3);
+    put(app, encodeProjectDir(app), 'b', null, 1);
+    put(lib, encodeProjectDir(lib), 'c', lib, 2);
+    put(lib, 'some-other-name', 'd', lib, 0);
+    put(join(root, 'gone'), encodeProjectDir(join(root, 'gone')), 'e', join(root, 'gone'), 0);
+    mkdirSync(join(projects, 'empty'));
+    const found = await sessionFolders(projects, process.platform);
+    expect(found.map(f => [f.folder, f.sessions])).toEqual([[app, 2], [lib, 1]]);
+    expect(Date.parse(found[0].lastActivity)).toBeGreaterThan(Date.now() - 2 * 86_400_000);
+    expect(await sessionFolders(join(root, 'missing'), process.platform)).toEqual([]);
+  });
+
+  it('matches the folder name in any case on Windows only', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sb-sfw-'));
+    const projects = join(root, 'projects');
+    mkdirSync(join(projects, 'c--work-demo'), { recursive: true });
+    writeFileSync(join(projects, 'c--work-demo', 'a.jsonl'), line({ type: 'user', cwd: root }) + '\n');
+    // The recorded cwd must encode to the folder's name: on Windows in any case.
+    const name = encodeProjectDir(root);
+    mkdirSync(join(projects, name.toUpperCase() === name ? name.toLowerCase() : name.toUpperCase()));
+    writeFileSync(join(projects, name.toUpperCase() === name ? name.toLowerCase() : name.toUpperCase(), 'b.jsonl'), line({ type: 'user', cwd: root }) + '\n');
+    expect((await sessionFolders(projects, 'win32')).map(f => f.folder)).toEqual([root]);
+    expect((await sessionFolders(projects, 'linux')).map(f => f.folder)).toEqual([]);
   });
 });

@@ -135,6 +135,15 @@ prints the address: **http://127.0.0.1:7700**. Open it in a browser on the same 
 - Your projects are the folders in `~/switchboard-projects` (made for you). To choose, run the first setup as
   `npm run setup -- --project-root ~/code --owner "Sam"`: every folder in `~/code` becomes a project (keep it narrow),
   and Claude is told your name.
+- To add folders you already work in, at any time: `npm run setup -- projects`, in a terminal on that machine. It
+  lists the folders where you have used Claude Code (with how many sessions and when) and usual places for code such
+  as `~/code`, and asks which to add as projects or as project roots (every folder inside becomes a project); you can
+  also type a folder. It looks only in Claude Code's own session list and one level of a few folders in your home
+  folder, ticks nothing for you, warns before your whole home folder or a disk, and refuses settings and key folders.
+  It shows exactly what will change and writes `runner.json` only after you say yes, keeping a copy first; Ctrl-C
+  changes nothing, and running it again adds no duplicates. It says when the runner needs a restart (it never restarts
+  it). Your earlier chats in those folders are then in the app under **Recent sessions** and **Import chats**. Folders
+  are chosen only on the machine: the app cannot add them.
 - `Ctrl-C` stops it and `npm start` starts it again. `npm run setup -- service install` keeps it running at login
   (launchd on macOS, `systemctl --user` on Linux).
 - Running `npm run setup` again is safe: it never replaces your configs or your data.
