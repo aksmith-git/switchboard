@@ -4,6 +4,7 @@ import { useApp, useNow, useServices } from '../../app.ts';
 import { errorText } from '../../api.ts';
 import { machineStateLabel, timeAgo } from '../../format.ts';
 import { parseRecord, Pref, withEntry } from '../../prefs.ts';
+import { needsHelp } from '../../machineHelp.ts';
 import { machineProjects } from '../../projects.ts';
 import { disablePush, enablePush, pushState, type PushState } from '../../push.ts';
 import { memoryText, rootCounts, uptimeText } from '../../settingsData.ts';
@@ -11,6 +12,7 @@ import { safeStorage } from '../../theme.ts';
 import { collapsedViews, usePref } from '../../ui.ts';
 import { MachineGlyph } from '../Glyphs.tsx';
 import { Icon } from '../Icons.tsx';
+import { MachineHelpView } from '../MachineHelp.tsx';
 import { SideView } from '../SideView.tsx';
 import { SetRow, Switch } from './SettingsControls.tsx';
 import { AccountsSection } from './Accounts.tsx';
@@ -161,7 +163,7 @@ function MachineRow({ m, online, open, now, onToggle }: { m: MachineStatus; onli
       </button>
       {open && (
         <div className="machine-body" id={id}>
-          {m.detail && <p className="machine-detail">{m.detail}</p>}
+          {needsHelp(m, online) ? <MachineHelpView m={m} now={now} online={online} /> : m.detail && <p className="machine-detail">{m.detail}</p>}
           {m.stats && (
             <div className="machine-stats" role="group" aria-label={`${m.name} load`}>
               <span>Tasks <span className="mono">{m.stats.busy}/{m.stats.slots}</span></span>

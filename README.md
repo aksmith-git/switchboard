@@ -275,6 +275,10 @@ To keep a custom model across checkouts and deploys without ever committing it, 
 
 ## Troubleshooting
 
+- **In the app:** a machine that is not online has its own help in **Settings → Machines** (the status bar's machine
+  dot and the Home card lead there): what its state means, what the hub knows, what to check, and the commands for
+  that machine's system, each with a Copy button. It only explains: it never starts or changes anything. An offline
+  machine cannot report anything, so its help lists what to check rather than guessing a cause.
 - **`npm run setup -- doctor`** on any machine checks Node, Claude Code and its sign-in, Tailscale and the configs,
   and says what to fix.
 - **"Already listening on 127.0.0.1:7700":** Switchboard is already running (perhaps as the service). `--port` on the first

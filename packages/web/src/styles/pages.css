@@ -175,6 +175,25 @@
 .machine-facts dt { color: var(--sb-fg-muted); }
 .machine-facts dd { margin: 0; color: var(--sb-fg-body); overflow-wrap: anywhere; }
 .machine-projects { display: flex; flex-wrap: wrap; gap: 4px; }
+/* A machine's help (MachineHelp.tsx): only while it is not online. Commands wrap on a phone; Copy stays beside them. */
+.machine-help {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 4px;
+  border: 1px solid var(--sb-border); border-left: 3px solid var(--sb-warn); border-radius: var(--sb-radius-lg);
+  background: var(--sb-bg-raised); color: var(--sb-fg-body);
+}
+.machine-help p { margin: 0; }
+.machine-help h3 { margin: 0; font-size: 1em; font-weight: 600; color: var(--sb-fg); }
+.machine-help h4 { margin: 6px 0 0; font-size: var(--sb-fs-meta); font-weight: 600; color: var(--sb-fg-muted); }
+.machine-help ul, .machine-help ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.machine-help-steps li > p + .machine-help-cmd { margin-top: 4px; }
+.machine-help-cmd { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-width: 0; }
+.machine-help-cmd code {
+  flex: 1; min-width: 0; padding: 3px 6px; overflow-wrap: anywhere;
+  font-size: var(--sb-fs-meta); background: var(--sb-bg-inset); border: 1px solid var(--sb-border); border-radius: var(--sb-radius);
+}
+.machine-help-cmd .btn { flex: none; }
+.machine-help-os { flex: none; min-width: 4.5em; font-size: var(--sb-fs-caption); color: var(--sb-fg-muted); }
+.machine-help-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; font-size: var(--sb-fs-meta); }
 .chip-mono {
   font-family: var(--sb-font-mono); font-size: 11.5px; line-height: 18px;
   padding: 0 6px; border-radius: var(--sb-radius);
