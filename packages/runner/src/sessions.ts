@@ -192,3 +192,43 @@ export function createSessionStore(opts: {
     },
   };
 }
+
+export interface SessionFolder { folder: string; sessions: number; lastActivity: string }
+
+const CWD = /"cwd":"((?:[^"\\]|\\.)*)"/;
+
+/**
+ * The folders Claude Code has sessions for (the setup's project wizard), newest first: each folder under projectsDir
+ * (one level, never following a link) names its working folder only by an encoding that loses characters, so the real
+ * folder comes from the `cwd` the newest session files record, and counts only when it encodes back to that name.
+ * Reads at most `head` bytes of at most three files per folder. Folders that no longer exist are left out.
+ */
+export async function sessionFolders(projectsDir: string, platform: NodeJS.Platform, head = 64 * 1024): Promise<SessionFolder[]> {
+  const norm = (s: string) => (platform === 'win32' ? s.toLowerCase() : s);
+  const out: SessionFolder[] = [];
+  const dirs = await readdir(projectsDir, { withFileTypes: true }).catch(() => []);
+  for (const d of dirs) {
+    if (!d.isDirectory()) continue;
+    const dir = join(projectsDir, d.name);
+    const files: Array<{ file: string; mtimeMs: number; size: number }> = [];
+    for (const name of await readdir(dir).catch(() => [] as string[])) {
+      if (!name.endsWith('.jsonl')) continue;
+      const st = await stat(join(dir, name)).catch(() => null);
+      if (st?.isFile()) files.push({ file: join(dir, name), mtimeMs: st.mtimeMs, size: st.size });
+    }
+    if (files.length === 0) continue;
+    files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    let folder: string | null = null;
+    for (const f of files.slice(0, 3)) {
+      const text = await readHeadTail(f.file, Math.min(f.size, head), head).catch(() => ({ head: '', tail: '' }));
+      const m = CWD.exec(text.head);
+      if (!m) continue;
+      let cwd: unknown;
+      try { cwd = JSON.parse(`"${m[1]}"`); } catch { continue; }
+      if (typeof cwd === 'string' && norm(encodeProjectDir(cwd)) === norm(d.name)) { folder = cwd; break; }
+    }
+    if (folder === null || !existsSync(folder)) continue;
+    out.push({ folder, sessions: files.length, lastActivity: new Date(files[0].mtimeMs).toISOString() });
+  }
+  return out.sort((a, b) => Date.parse(b.lastActivity) - Date.parse(a.lastActivity));
+}

@@ -15,6 +15,9 @@
 //   npm run setup -- add-machine <name> [--host <tailscale machine name>]
 //       On the hub: adds a machine with a fresh token and writes <dir>/join-<name>.json for it.
 //   npm run setup -- join --file <join file>   On the new machine: its runner's config, letting in only the hub.
+//   npm run setup -- projects        in a terminal on this machine: offers the folders where you used Claude Code and
+//       the usual places for code, adds the ones you pick as projects or project roots to runner.json after showing the
+//       changes (safe to run again; Ctrl-C changes nothing). Never from the network, never without a terminal.
 //   npm run setup -- doctor          checks Node, Claude Code, Tailscale and the configs. Prints what to fix.
 //   npm run setup -- service install|remove
 //       Starts Switchboard at login from this folder: launchd on macOS, systemd --user on Linux, a Startup shortcut plus
@@ -26,6 +29,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
+import { createInterface } from 'node:readline/promises';
 import { homedir, hostname, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -37,6 +41,7 @@ import {
 } from '../packages/deploy/src/configs.ts';
 import { agentPath, switchboardAgents, type Role } from '../packages/deploy/src/launchd.ts';
 import { encodePowerShell, pcRemoveScript, pcStartupScript, pcStopScript } from '../packages/deploy/src/pcStartup.ts';
+import { runProjectWizard } from '../packages/deploy/src/projectWizard.ts';
 import { appAddress, backupName, machineNameFrom, webBuildStale } from '../packages/deploy/src/quickstart.ts';
 import { switchboardUnits } from '../packages/deploy/src/systemd.ts';
 import { defaultTailscalePath } from '../packages/runner/src/auth.ts';
@@ -224,6 +229,7 @@ function firstRunConfigs(): void {
   writeSecret(files.runner, runner);
   ok(`wrote ${files.coordinator} and runner.json: machine "${name}", this computer only (no Tailscale needed)`);
   ok(`projects: every folder in ${projectRoots.map(r => r.path).join(', ')}`);
+  note(`to add folders you already work in: npm run setup -- projects${dirArg}`);
 }
 
 async function quickstart(): Promise<void> {
@@ -413,6 +419,40 @@ function joinHub(): void {
   console.log(`\nNext: npm run setup -- service install, then delete ${values.file}.`);
 }
 
+// ---- the project wizard ----
+
+/** Asks in this terminal which folders to add to runner.json (packages/deploy/src/projectWizard.ts). */
+async function projects(): Promise<void> {
+  if (!existsSync(files.runner)) throw new Error(`no ${files.runner}: run npm run setup first (or setup -- join on a machine linked to a hub)`);
+  if (!process.stdin.isTTY) {
+    throw new Error('the project wizard asks questions, so it runs only in a terminal: nothing was changed. Without one, give '
+      + `--project/--project-root on a first setup, or edit ${files.runner} (config/README.md)`);
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const stop = new AbortController();
+  rl.on('SIGINT', () => stop.abort());
+  rl.on('close', () => stop.abort());
+  try {
+    const result = await runProjectWizard({
+      configFile: files.runner,
+      home,
+      platform: process.platform,
+      claudeProjectsDir: join(process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'), 'projects'),
+      dataDir: (readJson(files.runner).dataDir as string | undefined) ?? defaultDir,
+      cwd: process.cwd(),
+      runnerRunning: lockPort => portInUse(lockPort),
+      print: line => console.log(line),
+      ask: async question => {
+        if (stop.signal.aborted) return null;
+        try { return await rl.question(question, { signal: stop.signal }); } catch { return null; }
+      },
+    });
+    if (result === 'cancelled' && stop.signal.aborted) process.exitCode = 130;
+  } finally {
+    rl.close();
+  }
+}
+
 // ---- doctor ----
 
 async function doctor(): Promise<void> {
@@ -526,10 +566,11 @@ try {
     case 'hub': hub(); break;
     case 'add-machine': addMachine(); break;
     case 'join': joinHub(); break;
+    case 'projects': await projects(); break;
     case 'doctor': await doctor(); break;
     case 'service': service(); break;
     default:
-      console.log('usage: npm run setup [-- tailnet | hub | add-machine <name> | join --file <file> | doctor | service install|remove]');
+      console.log('usage: npm run setup [-- tailnet | hub | add-machine <name> | join --file <file> | projects | doctor | service install|remove]');
       console.log('       npm start          (the comment at the top of scripts/setup.ts explains each)');
       process.exitCode = 1;
   }

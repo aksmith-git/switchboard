@@ -90,7 +90,7 @@ export function scanRoots(roots: ProjectRoot[]): FoundFolder[] {
 }
 
 /** The saved names (path → name); empty when the file is missing or not a JSON object of strings. */
-function readNames(file: string): Map<string, string> {
+export function readNames(file: string): Map<string, string> {
   try {
     const data: unknown = JSON.parse(readFileSync(file, 'utf8'));
     if (typeof data !== 'object' || data === null || Array.isArray(data)) return new Map();

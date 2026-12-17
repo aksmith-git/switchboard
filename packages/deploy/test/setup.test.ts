@@ -50,6 +50,7 @@ describe('npm run setup', () => {
       '--claude', FAKE_CLAUDE, '--no-build', '--no-start', '--owner', 'Sam']);
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).toMatch(/this computer only/);
+    expect(first.stdout).toMatch(/npm run setup -- projects --dir/);
     const co = JSON.parse(readFileSync(join(home, 'coordinator.json'), 'utf8')) as Record<string, unknown>;
     const runner = JSON.parse(readFileSync(join(home, 'runner.json'), 'utf8')) as Record<string, unknown>;
     expect(co).toMatchObject({ access: 'local', listen: `127.0.0.1:${port}`, dataDir: home, owner: { name: 'Sam' } });
@@ -85,6 +86,21 @@ describe('npm run setup', () => {
     expect(doctor.stdout).toMatch(/not needed: this Switchboard is for this computer only/);
     expect(doctor.stdout).toMatch(/coordinator config: this computer only/);
     expect(doctor.stdout).not.toMatch(/FIX {3}Tailscale/);
+  });
+
+  it('the project wizard never asks without a terminal: in a script or CI it stops and changes nothing', async () => {
+    const home = tempHome();
+    const noConfig = spawnSync(process.execPath, [SETUP, 'projects', '--dir', home], { encoding: 'utf8', input: '1\ny\n', timeout: 60_000 });
+    expect(noConfig.status).toBe(1);
+    expect(noConfig.stderr).toMatch(/run npm run setup first/);
+    expect(setup(['--dir', home, '--port', String(await freePort()), '--runner-port', String(await freePort()), '--lock-port', String(await freePort()),
+      '--claude', FAKE_CLAUDE, '--no-build', '--no-start']).status).toBe(0);
+    const before = hashes(home);
+    const r = spawnSync(process.execPath, [SETUP, 'projects', '--dir', home], { encoding: 'utf8', input: '1\n1\n\ny\n', timeout: 60_000 });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/runs only in a terminal: nothing was changed/);
+    expect(r.stdout).not.toMatch(/Add which/);
+    expect(hashes(home)).toEqual(before);
   });
 
   it('refuses services for a folder other than ~/.switchboard, so a try-out never replaces the real ones', () => {
