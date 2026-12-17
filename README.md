@@ -134,13 +134,14 @@ prints the address: **http://127.0.0.1:7700**. Open it in a browser on the same 
 
 - Your projects are the folders in `~/switchboard-projects` (made for you). To choose, run the first setup as
   `npm run setup -- --project-root ~/code --owner "Sam"`: every folder in `~/code` becomes a project (keep it narrow),
-  and Claude is told your name. Already have projects and Claude Code sessions? See
-  [Carry on with work you already started](docs/continue-existing-work.md).
+  and Claude is told your name.
 - `Ctrl-C` stops it and `npm start` starts it again. `npm run setup -- service install` keeps it running at login
   (launchd on macOS, `systemctl --user` on Linux).
 - Running `npm run setup` again is safe: it never replaces your configs or your data.
 - This try-out needs no Tailscale and answers only this computer: it refuses other machines, anything that comes
   through a proxy (including `tailscale serve`), and pages from other web sites. Use it on a computer only you use.
+- Already have projects and Claude Code sessions? See
+  [Carry on with work you already started](docs/continue-existing-work.md).
 
 ### Use it from your phone and other machines
 
