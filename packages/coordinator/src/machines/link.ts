@@ -69,6 +69,7 @@ export class MachineLink extends EventEmitter<{ state: [LinkState]; ready: []; o
   #attempt = 0;
   #alive = false;
   #heartbeat: NodeJS.Timeout | null = null;
+  #silence: NodeJS.Timeout | null = null;
   #retry: NodeJS.Timeout | null = null;
   #refusal: Refusal | null = null;
   #stopped = true;
@@ -231,9 +232,8 @@ export class MachineLink extends EventEmitter<{ state: [LinkState]; ready: []; o
       this.#attempt = 0;
       this.#alive = true;
       this.#heartbeat = setInterval(() => {
-        if (!this.#alive) { ws.terminate(); return; }
-        this.#alive = false;
-        ws.ping();
+        if (this.#alive) { this.#alive = false; ws.ping(); return; }
+        if (!this.#silence) this.#confirmSilence(ws);
       }, this.#heartbeatMs);
       this.#setState('online');
       this.emit('ready');
@@ -243,6 +243,23 @@ export class MachineLink extends EventEmitter<{ state: [LinkState]; ready: []; o
       }
       ws.terminate();
     }
+  }
+
+  /**
+   * No pong since the last ping. That alone does not mean the runner is gone: timers run before socket reads, so when
+   * this process's own event loop was blocked (a slow synchronous spawn on Windows, a busy machine, waking from sleep)
+   * the heartbeat fires with the pong still waiting unread. So the link waits a short grace period first, and ends the
+   * socket only if the grace timer ran on time (the loop was free to read a pong) and still no pong came.
+   */
+  #confirmSilence(ws: WebSocket): void {
+    const grace = Math.max(50, Math.round(this.#heartbeatMs / 5));
+    const armed = performance.now();
+    this.#silence = setTimeout(() => {
+      this.#silence = null;
+      if (this.#alive || this.#ws !== ws) return;
+      if (performance.now() - armed > grace * 2) { this.#confirmSilence(ws); return; }
+      ws.terminate();
+    }, grace);
   }
 
   #onMessage(text: string): void {
@@ -279,6 +296,8 @@ export class MachineLink extends EventEmitter<{ state: [LinkState]; ready: []; o
     this.#ws = null;
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     this.#heartbeat = null;
+    if (this.#silence) clearTimeout(this.#silence);
+    this.#silence = null;
     for (const p of this.#pending.values()) {
       clearTimeout(p.timer);
       p.reject(new LinkError('offline', `the connection to ${this.name} dropped`));
