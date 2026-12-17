@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveMessage, TaskInfo, ThreadInfo } from '@switchboard/protocol';
 import {
-  cleanGroupName, compareThreads, dropChanges, existingGroups, isScriptThread, filterLabel, filterThreads, lastActivity, latestTask, moveBy, moveTo, parseGroupBy, parseSort, sectionOpen,
+  cleanGroupName, compareThreads, dropChanges, dropPlaces, existingGroups, isScriptThread, filterLabel, filterThreads, lastActivity, latestTask, moveBy, moveTo, parseGroupBy, parseSort, sectionOpen,
   sectionRowId, sortThreads, treeSections,
 } from '../src/threadOrder.ts';
 import { applyLive, initialState, withTasks, withThread, withThreads, type AppState } from '../src/store.ts';
@@ -274,6 +274,26 @@ describe('manual order, group order and pins', () => {
     expect(dropChanges(t({ startedBy: 'script' }), 'group:A', 'group')).toBeNull();
     expect(dropChanges(t({}), 'script', 'group')).toBeNull();
     expect(dropChanges(t({ startedBy: 'user' }), 'pinned', 'group')).toEqual({ pinned: true });
+  });
+
+  it('always offers a labelled No group place while a thread from Pinned or a group is dragged, however many are ungrouped', () => {
+    type By = 'group' | 'none';
+    const places = (nodes: TreeThread[], from: string, by: By = 'group') =>
+      dropPlaces(treeSections(nodes, { sort: 'manual', groupBy: by }), by, from).map(p => `${p.key}=${p.label}`);
+    const g = (id: string) => node(thread(id, { group: 'Work' }));
+    const loose = (id: string) => node(thread(id));
+    const pin = (id: string) => node(thread(id, { pinned: true }));
+    // Zero, one and several ungrouped threads: the place is there each time (the loose list itself has no heading).
+    expect(places([g('a'), g('b')], 'group:Work')).toEqual(['pinned=Pin', 'loose=No group']);
+    expect(places([g('a'), loose('x')], 'group:Work')).toEqual(['pinned=Pin', 'loose=No group']);
+    expect(places([g('a'), loose('x'), loose('y'), loose('z')], 'group:Work')).toEqual(['pinned=Pin', 'loose=No group']);
+    // From Pinned too; Pin is not offered while the Pinned section is on screen.
+    expect(places([pin('p'), g('a'), loose('x')], 'pinned')).toEqual(['loose=No group']);
+    // A thread already in no group is offered only Pin (it reorders among the loose threads).
+    expect(places([g('a'), loose('x')], 'loose')).toEqual(['pinned=Pin']);
+    expect(places([pin('p'), loose('x')], 'loose')).toEqual([]);
+    // Not grouping by group: the place unpins.
+    expect(places([pin('p'), loose('x')], 'pinned', 'none')).toEqual(['loose=Unpin']);
   });
 });
 

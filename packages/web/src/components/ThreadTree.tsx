@@ -6,7 +6,7 @@ import { withEntry } from '../prefs.ts';
 import { withPositions, withThread } from '../store.ts';
 import { runningSubagents, settledSubagents, shownState } from '../subagents.ts';
 import {
-  dropChanges, filterLabel, filterThreads, GROUPINGS, moveBy, sectionOpen, sectionRowId, SORTS, treeSections, type ThreadGroupBy, type TreeSection,
+  dropChanges, dropPlaces, filterLabel, filterThreads, GROUPINGS, moveBy, sectionOpen, sectionRowId, SORTS, treeSections, type ThreadGroupBy, type TreeSection,
 } from '../threadOrder.ts';
 import { buildTree, sectionRows, threadExpanded, treeKey, type TreeRow, type TreeThread } from '../tree.ts';
 import {
@@ -132,8 +132,9 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
     store.set(s => withThread(s, { ...before, ...changes }));
     api.patchThread(id, changes).then(t => store.set(s => withThread(s, t)), e => { store.set(s => withThread(s, before)); say(e); });
   };
-  const [dragging, setDragging] = useState(false);
-  const dragHandle = useReorder({ onDrop: dropped, onMove: moveThread, onActive: setDragging });
+  // The list the dragged thread came from, while a thread is dragged.
+  const [dragging, setDragging] = useState<string | null>(null);
+  const dragHandle = useReorder({ onDrop: dropped, onMove: moveThread, onActive: (active, list) => setDragging(active ? list : null) });
   const reorderable = (s: TreeSection) => canReorder && (s.kind === 'pinned' || s.kind === 'group' || s.kind === 'loose');
   const movesOf = (threadId: string): ThreadMoves => {
     const s = sections.find(x => reorderable(x) && x.nodes.some(n => n.thread.id === threadId));
@@ -292,7 +293,7 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
             {sections.map(renderSection)}
           </div>
         )}
-      {dragging && canReorder && <DropPlaces sections={sections} groupBy={groupBy} />}
+      {dragging && canReorder && <DropPlaces sections={sections} groupBy={groupBy} from={dragging} />}
       {menu && <RowMenu key={`${menu.kind}:${menu.id}`} target={menu} section={byRow.get(menu.id)} moves={menu.kind === 'thread' ? movesOf(menu.id) : groupMoves(byRow.get(menu.id)?.group ?? null)}
         onClose={() => setMenu(m => (m ? { ...m, at: null } : m))} />}
       {error && <div className="toast" role="alert" onClick={() => setError(null)}>{error}</div>}
@@ -330,14 +331,15 @@ function GroupMenu({ section, moves, at, onClose }: { section: TreeSection | und
 
 /**
  * While a thread is dragged, a strip at the bottom of the list with a place for each target that has no section on
- * screen: Pinned when nothing is pinned, and (no group, or Unpin when not grouping) when every thread is in a group or pinned.
+ * screen: Pinned when nothing is pinned, and always No group (Unpin when not grouping) unless the thread is already there:
+ * the threads in no group have no heading, so this is the one place labelled for it (threadOrder.ts dropPlaces).
  */
-function DropPlaces({ sections, groupBy }: { sections: readonly TreeSection[]; groupBy: ThreadGroupBy }) {
-  const has = (kind: string) => sections.some(s => s.kind === kind);
+function DropPlaces({ sections, groupBy, from }: { sections: readonly TreeSection[]; groupBy: ThreadGroupBy; from: string }) {
   return (
     <div className="drop-places" aria-hidden="true">
-      {!has('pinned') && <div className="drop-place" data-drop-section="pinned"><Icon name="pin" size={14} /> Pin</div>}
-      {!has('loose') && <div className="drop-place" data-drop-section="loose">{groupBy === 'group' ? 'No group' : 'Unpin'}</div>}
+      {dropPlaces(sections, groupBy, from).map(p => (
+        <div key={p.key} className="drop-place" data-drop-section={p.key}>{p.key === 'pinned' && <Icon name="pin" size={14} />}{p.label}</div>
+      ))}
     </div>
   );
 }

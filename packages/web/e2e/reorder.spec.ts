@@ -144,7 +144,7 @@ test('drags a thread into Pinned and a group, and back out, with the grip or the
     await expect(section(page, /^Pinned/)).toBeVisible();
     await expect(page).not.toHaveURL(/\/thread\//);
 
-    // Into the group (grip), then out again (the "No group" place when nothing else is ungrouped, else the loose list).
+    // Into the group (grip), then out again (onto the ungrouped threads; the labelled No group place is tested below).
     await dragTo(page, 'Dd A', section(page, /Dd folder/));
     await expect.poll(async () => { const t = await info(page, a); return [t.group, t.pinned]; }).toEqual(['Dd folder', false]);
     // The mouse, on the row itself.
@@ -161,3 +161,68 @@ test('drags a thread into Pinned and a group, and back out, with the grip or the
     await page.request.post('/api/thread-groups/delete', { data: { name: 'Dd folder' } });
   }
 });
+
+/** Starts dragging `title` by its grip (mouse, or one finger through CDP) and answers move and release. */
+async function startDrag(page: Page, title: string, by: 'mouse' | 'touch') {
+  const grip = row(page, title).locator('.tree-grip');
+  await grip.scrollIntoViewIfNeeded();
+  const g = (await grip.boundingBox())!;
+  let at = { x: g.x + g.width / 2, y: g.y + g.height / 2 };
+  const cdp = by === 'touch' ? await page.context().newCDPSession(page) : null;
+  if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  else { await page.mouse.move(at.x, at.y); await page.mouse.down(); }
+  const move = async (x: number, y: number) => {
+    const from = at;
+    for (let i = 1; i <= 10; i++) {
+      at = { x: from.x + ((x - from.x) * i) / 10, y: from.y + ((y - from.y) * i) / 10 };
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at] });
+      else await page.mouse.move(at.x, at.y);
+      await page.waitForTimeout(16);
+    }
+  };
+  await move(at.x, at.y + 12);
+  return {
+    move,
+    release: () => (cdp ? cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) : page.mouse.up()),
+  };
+}
+
+for (const [name, by, viewport] of [
+  ['desktop, mouse', 'mouse', { width: 1440, height: 900 }],
+  ['phone, touch', 'touch', { width: 375, height: 812 }],
+] as const) {
+  test.describe(name, () => {
+  test.use({ viewport, hasTouch: by === 'touch', isMobile: by === 'touch' });
+  test(`a labelled No group place is there while dragging even when other threads are ungrouped, and the move persists (${name})`, async ({ page }) => {
+    const folder = `Ng folder ${by}`;
+    const moved = await newThread(page, `Ng moved ${by}`);
+    await newThread(page, `Ng loose ${by}`); // at least one thread already in no group
+    await page.request.post('/api/thread-groups/create', { data: { name: folder } });
+    try {
+      await page.request.patch(`/api/threads/${moved}`, { data: { group: folder } });
+      await page.goto('/');
+      await expect(section(page, new RegExp(folder))).toBeVisible();
+      await expect(row(page, `Ng loose ${by}`)).toBeVisible();
+
+      const drag = await startDrag(page, `Ng moved ${by}`, by);
+      const place = page.locator('.drop-place[data-drop-section="loose"]');
+      await expect(place).toHaveText('No group');
+      const p = (await place.boundingBox())!;
+      await drag.move(p.x + p.width / 2, p.y + p.height / 2);
+      await expect(place).toHaveClass(/drop-target/);
+      // Over a drop place no line shows (the thread is not going to land inside its group).
+      await expect(tree(page).locator('.reorder-before, .reorder-after')).toHaveCount(0);
+      await drag.release();
+      await expect.poll(async () => (await info(page, moved)).group).toBeNull();
+
+      await page.reload();
+      await expect(row(page, `Ng moved ${by}`)).toBeVisible();
+      expect((await info(page, moved)).group).toBeNull();
+      // Its group, now empty, no longer holds it.
+      await expect(section(page, new RegExp(folder)).locator('xpath=..').getByRole('treeitem', { name: /^Ng moved/ })).toHaveCount(0);
+    } finally {
+      await page.request.post('/api/thread-groups/delete', { data: { name: folder } });
+    }
+  });
+  });
+}

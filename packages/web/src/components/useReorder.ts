@@ -38,7 +38,7 @@ export interface ReorderOptions {
   /** A thread was dropped into another section. */
   onMove?: (id: string, section: string) => void;
   /** A drag of a thread began or ended (the tree shows drop places for sections that are not on screen while it lasts). */
-  onActive?: (active: boolean) => void;
+  onActive?: (active: boolean, list: string) => void;
 }
 
 export function useReorder(opts: ReorderOptions): ((list: string, id: string) => DragHandlers) & { row: (list: string, id: string) => { onPointerDown: (e: PointerEvent<HTMLElement>) => void } } {
@@ -68,7 +68,7 @@ export function useReorder(opts: ReorderOptions): ((list: string, id: string) =>
     handle.setPointerCapture(e.pointerId);
     root.classList.add('reorder-dragging');
     tree.classList.add('reorder-active');
-    if (list !== 'groups') cb.current.onActive?.(true);
+    if (list !== 'groups') cb.current.onActive?.(true, list);
 
     const mark = (el: HTMLElement | null) => {
       if (el === marked) return;
@@ -109,7 +109,7 @@ export function useReorder(opts: ReorderOptions): ((list: string, id: string) =>
       mark(null);
       for (const r of others) r.classList.remove('reorder-before', 'reorder-after');
       stop.current = null;
-      if (list !== 'groups') cb.current.onActive?.(false);
+      if (list !== 'groups') cb.current.onActive?.(false, list);
       if (!commit) return;
       if (target) cb.current.onMove?.(id, target);
       else if (index !== ids.indexOf(id)) cb.current.onDrop(list, [...moveTo(ids, id, index)]);

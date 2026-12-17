@@ -207,6 +207,18 @@ function sectionFor(n: TreeThread, by: ThreadGroupBy): Omit<TreeSection, 'header
 export const isDropSection = (key: string): boolean => key === 'pinned' || key === 'loose' || key.startsWith('group:');
 
 /**
+ * The labelled places at the bottom of the list while a thread is dragged out of the list `from`: Pin while there is no
+ * PINNED section to drop on, and the threads in no group ("Unpin" when not grouping by group) whenever the thread is not
+ * already one of them. That list never has a heading, so without this place there would be nothing saying "No group".
+ */
+export function dropPlaces(sections: readonly Pick<TreeSection, 'kind'>[], groupBy: ThreadGroupBy, from: string): { key: string; label: string }[] {
+  const places: { key: string; label: string }[] = [];
+  if (from !== 'pinned' && !sections.some(s => s.kind === 'pinned')) places.push({ key: 'pinned', label: 'Pin' });
+  if (from !== 'loose') places.push({ key: 'loose', label: groupBy === 'group' ? 'No group' : 'Unpin' });
+  return places;
+}
+
+/**
  * What dragging a thread into the section `key` changes, or null when it is already there. The two ideas are separate
  * on a thread (pinned, group) but the tree shows a pinned thread only under PINNED, so a drop into a group or the
  * ungrouped threads also unpins, and a drop into PINNED keeps the group (Unpin puts it back).
