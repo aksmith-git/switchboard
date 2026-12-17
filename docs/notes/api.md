@@ -122,8 +122,9 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `GET /api/usage` | | `UsageInfo[]`, one per machine with a reading (each machine can be on its own Claude account): `{ machine, limits: [{ limit, label, percent, resetsAt, status }], readAt }`; `machine` is null only for a reading saved before readings were per machine |
 | `GET /api/ping` | | `{ serverTime }`: for the status bar's round trip |
 | `GET /api/stats` | | `CoordinatorStats`: `{ costToday, costWeek, turnsToday, running, queued, waiting }` (below) |
-| `GET /api/settings` | | `Settings`: `{ usageAlerts, notifyTurnDone, taskModel, taskEffort, routerModel, routerEffort, routerMachine, autoArchiveDays, quietWhileOnDesktop }` (`routerMachine`: the default router machine or null; 400 `unknown_machine` for a name that is not a machine) (below; `quietWhileOnDesktop`: Push and presence) |
+| `GET /api/settings` | | `Settings`: `{ usageAlerts, notifyTurnDone, taskModel, taskEffort, routerModel, routerEffort, routerMachine, autoArchiveDays, quietWhileOnDesktop, updateCheck }` (`routerMachine`: the default router machine or null; 400 `unknown_machine` for a name that is not a machine) (below; `quietWhileOnDesktop`: Push and presence) |
 | `PUT /api/settings` | any of the fields | the settings after the change |
+| `GET /api/update` | | `UpdateInfo`: `{ enabled, current, latest, available, releaseUrl, upgradeUrl, checkedAt, machinesBehind }`, the update notice. While `updateCheck` is on, the coordinator asks GitHub for the latest release at most once a day (an hour after a failure), anonymously; `latest` is null until a check succeeds or while it is off. `releaseUrl` and `upgradeUrl` always point at Switchboard's own GitHub repository. Nothing is ever installed |
 | `GET /api/push/key` | | `{ publicKey }` (null when push is not set up) |
 | `POST /api/push/subscribe` | `PushSubscription.toJSON()` | `204` |
 | `POST /api/push/unsubscribe` | `{ endpoint }` | `204` |

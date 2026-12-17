@@ -30,7 +30,7 @@ export function webPushSender(vapid: { publicKey: string; privateKey: string; su
 
 export const DEFAULT_SETTINGS: Settings = {
   usageAlerts: false, notifyTurnDone: true, taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, machineDefaults: {}, routerMachine: null, autoArchiveDays: 0,
-  quietWhileOnDesktop: true,
+  quietWhileOnDesktop: true, updateCheck: true,
 };
 
 export function readSettings(store: Store): Settings {

@@ -8,6 +8,7 @@ import {
 import { parseSafariLinks } from './links.ts';
 import { parseRecents } from './projects.ts';
 import { parseStatusItems } from './settingsData.ts';
+import { parseSeenVersion } from './updateNotice.ts';
 import { ROUTER_TAB } from './route.ts';
 import { parseClosed, withClosed, withReopened, type ClosedTabs } from './tabs.ts';
 import { safeStorage } from './theme.ts';
@@ -29,6 +30,8 @@ export const threadSort = new Pref(storage, 'switchboard.threadSort', parseSort)
 export const threadGroupBy = new Pref(storage, 'switchboard.threadGroupBy', parseGroupBy);
 /** Tree sections (Pinned, groups, Archived) opened or closed by hand, by section key: true is open. */
 export const treeSections = new Pref(storage, 'switchboard.treeSections', parseRecord<boolean>('boolean'));
+/** The newest release whose update notice this device has seen in Settings (the Settings dot clears; updateNotice.ts). */
+export const updateSeen = new Pref<string | null>(storage, 'switchboard.updateSeen', parseSeenVersion);
 /** The breadcrumb's filter on the tree; for this page only. */
 export const treeFilter = new Pref<TreeFilter | null>(null, 'switchboard.treeFilter', () => null, null);
 /** The thread being renamed inline in the tree; for this page only. */

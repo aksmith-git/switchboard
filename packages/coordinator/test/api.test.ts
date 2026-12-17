@@ -206,11 +206,11 @@ describe('client API', () => {
   it('serves usage, settings and push subscriptions', async () => {
     const c = await setup();
     expect((await call('GET', '/api/usage')).body).toEqual([]);
-    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, machineDefaults: {}, routerMachine: null, autoArchiveDays: 0, quietWhileOnDesktop: true };
+    const defaults = { taskModel: null, taskEffort: null, routerModel: null, routerEffort: null, machineDefaults: {}, routerMachine: null, autoArchiveDays: 0, quietWhileOnDesktop: true, updateCheck: true };
     expect((await call('GET', '/api/settings')).body).toEqual({ usageAlerts: false, notifyTurnDone: true, ...defaults });
     expect((await call('PUT', '/api/settings', { usageAlerts: true })).body).toEqual({ usageAlerts: true, notifyTurnDone: true, ...defaults });
     expect((await call('PUT', '/api/settings', { bogus: 1 })).status).toBe(400);
-    const all = { taskModel: 'haiku', taskEffort: 'low', routerModel: 'sonnet', routerEffort: 'max', machineDefaults: {}, routerMachine: null, autoArchiveDays: 14, quietWhileOnDesktop: false };
+    const all = { taskModel: 'haiku', taskEffort: 'low', routerModel: 'sonnet', routerEffort: 'max', machineDefaults: {}, routerMachine: null, autoArchiveDays: 14, quietWhileOnDesktop: false, updateCheck: false };
     expect((await call('PUT', '/api/settings', all)).body).toEqual({ usageAlerts: true, notifyTurnDone: true, ...all });
     expect((await call('PUT', '/api/settings', { taskModel: null, taskEffort: null })).body).toMatchObject({ taskModel: null, taskEffort: null, routerModel: 'sonnet' });
     for (const bad of [{ autoArchiveDays: 5 }, { autoArchiveDays: '7' }, { taskEffort: 'huge' }, { routerModel: 'Bad Model' }, { taskModel: '' }, { quietWhileOnDesktop: 'yes' }]) {
@@ -224,6 +224,9 @@ describe('client API', () => {
     expect((await call('PUT', '/api/settings', { machineDefaults: { pc: { model: null, effort: null } } })).body?.machineDefaults).toEqual({});
     expect((await call('PUT', '/api/settings', { machineDefaults: { nowhere: { model: 'haiku', effort: null } } })).status).toBe(400);
     expect((await call('PUT', '/api/settings', { machineDefaults: { pc: { model: 'Bad Model', effort: null } } })).status).toBe(400);
+    expect((await call('PUT', '/api/settings', { updateCheck: 'yes' })).status).toBe(400);
+    // The update notice: tests give the coordinator no way to reach GitHub, so it reports the check as off.
+    expect((await call('GET', '/api/update')).body).toMatchObject({ enabled: false, latest: null, available: false, machinesBehind: [] });
     expect((await call('GET', '/api/push/key')).body).toEqual({ publicKey: 'BPublicKey' });
     const sub = { endpoint: 'https://web.push.apple.com/abc', expirationTime: null, keys: { p256dh: 'p', auth: 'a' } };
     expect((await call('POST', '/api/push/subscribe', sub)).status).toBe(204);

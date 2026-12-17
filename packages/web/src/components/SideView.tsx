@@ -44,11 +44,13 @@ export function SideView({ id, title, count, meta, grow, actions, closedByDefaul
 }
 
 /** A header that opens a screen instead of folding (the foot of the phone's tree: Recent sessions, Usage, Settings). */
-export function ViewLink({ title, meta, onOpen }: { title: string; meta?: ReactNode; onOpen: () => void }) {
+/** dot: a small dot after the title, and these words after the title in its accessible name (Settings' update dot). */
+export function ViewLink({ title, meta, dot, onOpen }: { title: string; meta?: ReactNode; dot?: string; onOpen: () => void }) {
   return (
-    <button type="button" className="sideview-head view-link" onClick={onOpen}>
+    <button type="button" className="sideview-head view-link" aria-label={dot ? `${title}, ${dot}` : undefined} onClick={onOpen}>
       <Icon name="chevron" size={14} />
       <span className="sideview-title">{title}</span>
+      {dot && <span className="update-dot" aria-hidden="true" data-update-dot />}
       {meta !== undefined && <span className="sideview-meta mono">{meta}</span>}
     </button>
   );

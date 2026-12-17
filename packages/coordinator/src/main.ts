@@ -33,6 +33,7 @@ const coordinator = createCoordinator({
   mcpUrl: mcpUrlFor(config),
   taskMcpUrl: taskMcpUrlFor(config),
   version,
+  updateFetch: fetch,
   log,
 });
 const webDir = webDirFor(config, resolve(import.meta.dirname, '../../web/dist'));

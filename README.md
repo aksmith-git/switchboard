@@ -198,6 +198,14 @@ Update every machine to the same version: the hub and its runners talk a version
 The database is upgraded when the coordinator starts; [docs/notes/deploy.md](docs/notes/deploy.md#updating) shows how to
 back it up first.
 
+**Update notice.** About once a day the hub asks GitHub for Switchboard's latest release. When it is newer than the
+version the hub runs, Home and **Settings → Updates** say so, name any machine whose runner is older, and link to the
+release and to these steps. A dot on the Settings link (the gear on a desktop) points you there, and clears once
+Settings has shown you that release on that device. The request is anonymous: no sign-in, and nothing about you, your machines or your projects.
+Offline or rate limited, it quietly tries again later. It only tells you: nothing is downloaded, installed or restarted.
+To turn it off, switch off **Settings → Updates → Check for updates**; the hub then makes no request at all. It is on by
+default, and the first check waits five minutes after the hub starts, so you can turn it off before then.
+
 ### Uninstall
 
 ```sh

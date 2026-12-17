@@ -340,8 +340,11 @@ export async function buildApi(c: Coordinator, o: ApiOptions): Promise<FastifyIn
       for (const [m, d] of Object.entries(merged)) if (!d.model && !d.effort) delete merged[m];
       patch.machineDefaults = merged;
     }
-    return writeSettings(c.store, patch);
+    const saved = writeSettings(c.store, patch);
+    if (patch.updateCheck) void c.updates.checkIfDue();
+    return saved;
   });
+  app.get('/api/update', async () => c.updates.info(c.machines.list()));
   app.get('/api/push/key', async () => ({ publicKey: o.vapidPublicKey }));
   app.post('/api/push/subscribe', async (req, reply) => {
     const sub = PushSubscribeBody.parse(req.body);

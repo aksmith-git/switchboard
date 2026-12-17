@@ -316,6 +316,31 @@ export interface Settings {
    * device gets every push. (The name predates the rule, which once covered only desktops.)
    */
   quietWhileOnDesktop: boolean;
+  /**
+   * Now and then the coordinator asks GitHub for Switchboard's latest release (no sign-in, nothing about this install), so
+   * the app can say when a newer one is out (GET /api/update). Off: no request at all. It never installs anything.
+   */
+  updateCheck: boolean;
+}
+
+/** GET /api/update: whether a newer Switchboard release is out than the coordinator (and which runners are behind it). */
+export interface UpdateInfo {
+  /** Settings' updateCheck: false = no check, and latest is null. */
+  enabled: boolean;
+  /** The coordinator's own version. */
+  current: string;
+  /** The latest release's version (x.y.z), when a check has succeeded; null: unknown or off. */
+  latest: string | null;
+  /** latest is newer than current. */
+  available: boolean;
+  /** That release on GitHub (built from the version, only ever on Switchboard's own repository); null without latest. */
+  releaseUrl: string | null;
+  /** The README's upgrade steps. */
+  upgradeUrl: string;
+  /** When the last successful check was; null: none yet. */
+  checkedAt: string | null;
+  /** Machines whose runner reports a version older than latest (offline machines: their last known version). */
+  machinesBehind: string[];
 }
 
 /** GET /api/stats: today and this week are the coordinator's local day and week (from Monday). */
@@ -569,6 +594,7 @@ export const SettingsBody = z.strictObject({
   routerMachine: MachineName.nullable().optional(),
   autoArchiveDays: z.literal(AUTO_ARCHIVE_DAYS).optional(),
   quietWhileOnDesktop: z.boolean().optional(),
+  updateCheck: z.boolean().optional(),
 });
 
 export const EventsQuery = z.strictObject({

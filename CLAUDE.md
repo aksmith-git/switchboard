@@ -20,7 +20,9 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
   thread titles (src/titles.ts: the `title` op, one tool-less haiku turn)
   (src/main.ts starts it: `node packages/runner/src/main.ts [config path]`).
 - packages/coordinator: SQLite store, runner links, Claude control-protocol driver, task states, approvals, Web Push,
-  usage, presence (src/presence.ts: while Switchboard is in use on any device, phone included, no pushes go out), thread
+  usage, presence (src/presence.ts: while Switchboard is in use on any device, phone included, no pushes go out), the
+  update notice (src/updates.ts: an anonymous daily look at GitHub's latest release, Settings' updateCheck turns it off,
+  GET /api/update; web: updateNotice.ts, components/UpdateNotice.tsx; it never installs anything), thread
   titles (src/titles.ts: after a thread's first message, a runner asks haiku for a short title in the background), REST
   API and `/ws` behind the `tailscale serve` login header (or, with `"access": "local"`, the one-computer try-out:
   only direct requests from this computer, src/api/auth.ts `checkLocal`; config.ts keeps it all on loopback), the per-thread router (src/router/: prefix parsing, the router

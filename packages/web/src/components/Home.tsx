@@ -12,6 +12,7 @@ import { StateGlyph } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
 import { MachineHead, MachineStatsList } from './Meters.tsx';
 import { NeedsYouList } from './NeedsYou.tsx';
+import { UpdateNotice } from './UpdateNotice.tsx';
 import { machineLabel, UsageBar } from './pages/Usage.tsx';
 
 // Home (plan 7, P7): the main area at `/` on Wide and Desktop, a dashboard at VS Code welcome-page density. Quick
@@ -43,6 +44,7 @@ export function Home({ actions }: { actions: HomeActions }) {
             <button type="button" className="btn btn-sm" onClick={actions.onSettings}><Icon name="gear" size={14} />Settings</button>
           </div>
         </header>
+        <UpdateNotice />
         <TodayPanel />
         <div className="home-grid">
           <MachinesPanel onMachine={actions.onMachine} />
