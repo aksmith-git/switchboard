@@ -27,7 +27,7 @@ Switchboard just connects them and puts them in your pocket.
 - **Live transcripts.** Streaming output, tool calls with diffs, subagents, a task tree, and tabs for the router and
   each task. The app catches up after a dropped connection without losing anything.
 - **Existing sessions.** Browse the Claude Code sessions already on each machine (including ones started in an IDE)
-  and continue or fork them.
+  and carry on with them, as a copy (Continue) or in place (Resume).
 - **Import chats.** Bring earlier chats from Claude Code (CLI or VS Code) or Codex into a thread, newest first and
   searchable. The earlier conversation shows in the task, and nothing runs until you reply: Claude chats continue as a
   fork, Codex chats continue as a Claude task given the conversation. The original files are never changed.
@@ -134,7 +134,8 @@ prints the address: **http://127.0.0.1:7700**. Open it in a browser on the same 
 
 - Your projects are the folders in `~/switchboard-projects` (made for you). To choose, run the first setup as
   `npm run setup -- --project-root ~/code --owner "Sam"`: every folder in `~/code` becomes a project (keep it narrow),
-  and Claude is told your name.
+  and Claude is told your name. Already have projects and Claude Code sessions? See
+  [Carry on with work you already started](docs/continue-existing-work.md).
 - `Ctrl-C` stops it and `npm start` starts it again. `npm run setup -- service install` keeps it running at login
   (launchd on macOS, `systemctl --user` on Linux).
 - Running `npm run setup` again is safe: it never replaces your configs or your data.
@@ -229,6 +230,7 @@ More: running releases on a Mac hub, every config option, and a manual setup in
 - Approve, deny or "always allow" from the cards (or the notification). Stop, resume, or change a task's mode, model
   and effort from its menu.
 - Pick up an existing Claude Code session from **Recent sessions**, or bring in several (Codex's too) with **Import chats**.
+  [Carry on with work you already started](docs/continue-existing-work.md) walks through it.
 
 ## Security
 
