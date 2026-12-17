@@ -4,6 +4,7 @@ import { useApp, useMonitor, useNow, useUsage } from '../app.ts';
 import { lastSync } from '../decisions.ts';
 import { resetText, statusUsage } from '../format.ts';
 import { machineGlyph } from '../glyphs.ts';
+import { needsHelp } from '../machineHelp.ts';
 import type { LayoutKind } from '../layout.ts';
 import { countdownTo, gbText, memPercent, percentText, pingText, shortLimit, spendText, taskCounts } from '../metrics.ts';
 import type { Sample } from '../monitor.ts';
@@ -225,7 +226,7 @@ export function StatusBar({ part, kind, actions }: { part: StatusPart; kind: Lay
           <MachineStatsList machine={popMachine} history={history[popMachine.name] ?? EMPTY} />
           <div className="pop-foot">
             <button type="button" className="link-btn" onClick={() => { setPop(null); actions.onMachines(popMachine.name); }}>
-              Open {popMachine.name} in Settings
+              {needsHelp(popMachine, online) ? "What’s wrong and how to fix it" : `Open ${popMachine.name} in Settings`}
             </button>
           </div>
         </Popover>

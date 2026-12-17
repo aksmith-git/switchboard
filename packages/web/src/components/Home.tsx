@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import type { TaskInfo } from '@switchboard/protocol';
 import { useApp, useMonitor, useNow } from '../app.ts';
 import { timeAgo } from '../format.ts';
+import { needsHelp } from '../machineHelp.ts';
 import { elapsedText, modelEffort, runningTasks, spendText, todayCounts } from '../metrics.ts';
 import type { Sample } from '../monitor.ts';
 import { buildTree } from '../tree.ts';
@@ -112,7 +113,9 @@ function MachinesPanel({ onMachine }: { onMachine: (m: string) => void }) {
             <article key={m.name} className="home-machine" data-machine={m.name} aria-label={m.name}>
               <div className="home-machine-head">
                 <MachineHead machine={m} online={online} />
-                <button type="button" className="link-btn" onClick={() => onMachine(m.name)} aria-label={`Open ${m.name} in Settings`}>Settings</button>
+                {needsHelp(m, online)
+                  ? <button type="button" className="link-btn" onClick={() => onMachine(m.name)} aria-label={`What’s wrong with the ${m.name}, and how to fix it`}>How to fix</button>
+                  : <button type="button" className="link-btn" onClick={() => onMachine(m.name)} aria-label={`Open ${m.name} in Settings`}>Settings</button>}
               </div>
               <MachineStatsList machine={online ? m : { ...m, stats: null }} history={history[m.name] ?? EMPTY} />
             </article>
