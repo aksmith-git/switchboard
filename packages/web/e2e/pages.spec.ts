@@ -142,7 +142,7 @@ test.describe('phone', () => {
     await expect(meta).toHaveAttribute('content', '#1f1f1f');
   });
 
-  test('Continue forks a session into a new task and opens its tab; Resume is off while it is open elsewhere', async ({ page }) => {
+  test('Continue as a copy forks a session into a new task and opens its tab; Resume here is off while it is open elsewhere', async ({ page }) => {
     await page.goto('/sessions');
     await machinesOnline(page);
     const tree = page.getByRole('tree', { name: 'Recent sessions' });
@@ -152,18 +152,22 @@ test.describe('phone', () => {
     await expect(busy).toHaveAttribute('aria-expanded', 'true');
     const busyDetail = tree.getByRole('group', { name: /Look at the failing test: preview/ });
     await expect(busyDetail.locator('.pv-text')).toHaveText(['Look at the failing test']);
-    await expect(busyDetail.getByRole('button', { name: 'Resume' })).toBeDisabled();
+    await expect(busyDetail.getByRole('button', { name: 'Resume here', exact: true })).toBeDisabled();
     await expect(busyDetail.getByText(/probably open somewhere else/)).toBeVisible();
-    await expect(busyDetail.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    await expect(busyDetail.getByRole('button', { name: 'Continue as a copy', exact: true })).toBeEnabled();
+    // The longer names fit: neither button's text runs past its edge.
+    for (const b of await busyDetail.locator('.stree-actions .btn').all()) {
+      expect(await b.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+    }
 
     const readme = tree.getByRole('treeitem', { name: /Tidy the README/ });
     await readme.click();
     const detail = tree.getByRole('group', { name: /Tidy the README: preview/ });
     await expect(detail.locator('.pv-text')).toHaveText(['Tidy the README', 'Also fix the typo in the intro']);
-    await expect(detail.getByRole('button', { name: 'Resume' })).toBeEnabled();
+    await expect(detail.getByRole('button', { name: 'Resume here', exact: true })).toBeEnabled();
     const [res] = await Promise.all([
       page.waitForResponse(r => r.url().includes('/continue') && r.request().method() === 'POST'),
-      detail.getByRole('button', { name: 'Continue' }).click(),
+      detail.getByRole('button', { name: 'Continue as a copy', exact: true }).click(),
     ]);
     expect(res.status()).toBe(201);
     expect(JSON.parse(res.request().postData()!)).toEqual({ machine: 'pc', project: 'demo', fork: true });

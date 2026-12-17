@@ -15,7 +15,7 @@ import { Icon } from '../Icons.tsx';
 
 // Recent sessions (plan 6 WP4, HANDOFF-B §9): existing Claude Code sessions as a tree, machine → project → sessions,
 // newest first. A project's sessions load when it opens (again on every opening, showing the last list meanwhile). A
-// session opens in place to its preview, with Continue (a fork) and Resume (in place, off while the session is open
+// session opens in place to its preview, with Continue as a copy (a fork) and Resume here (in place, off while the session is open
 // elsewhere). Real tree semantics and the arrow keys (sessionTree.ts), like the threads tree. The Desktop sidebar view
 // when the rail is on Recent sessions, and the /sessions screen elsewhere (D13).
 
@@ -190,7 +190,7 @@ function loadPreview(api: Api, s: SessionInfo): void {
   previews.load(sessionKey(s), () => api.sessionPreview(s.sessionId, s.machine, s.project));
 }
 
-/** An open session: its last messages, then Continue and Resume. */
+/** An open session: its last messages, then Continue as a copy and Resume here. */
 function SessionDetail({ session: s, now }: { session: SessionInfo; now: number }) {
   const { api, store } = useServices();
   const openTask = useOpenTask();
@@ -235,9 +235,9 @@ function SessionDetail({ session: s, now }: { session: SessionInfo; now: number 
       </p>
       <div className="stree-actions">
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void go(true)}
-          title="Start a new session from this one (a fork)">Continue</button>
+          title="Carry on in a new copy of this session; the original is not changed">Continue as a copy</button>
         <button type="button" className="btn btn-sm" disabled={busy || !!blocked} aria-describedby={blocked ? reasonId : undefined}
-          onClick={() => void go(false)} title={blocked ?? 'Take over this session in place'}>Resume</button>
+          onClick={() => void go(false)} title={blocked ?? 'Carry on in this same session'}>Resume here</button>
         {busy && <span className="spinner" role="img" aria-label="Starting" />}
       </div>
       {blocked && <p id={reasonId} className="stree-why"><Icon name="warning" size={13} />{blocked}</p>}
@@ -251,7 +251,7 @@ export function SessionsPage() {
   return (
     <div className="page page-sessions">
       <SessionsTree variant="page" />
-      <p className="page-foot">Claude Code sessions on each machine, newest first. Continue starts a fork; Resume carries on in the same session.</p>
+      <p className="page-foot">Claude Code sessions on each machine, newest first. Continue as a copy leaves the original unchanged; Resume here carries on in the same session.</p>
     </div>
   );
 }

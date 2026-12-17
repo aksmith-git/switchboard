@@ -27,7 +27,7 @@ Switchboard just connects them and puts them in your pocket.
 - **Live transcripts.** Streaming output, tool calls with diffs, subagents, a task tree, and tabs for the router and
   each task. The app catches up after a dropped connection without losing anything.
 - **Existing sessions.** Browse the Claude Code sessions already on each machine (including ones started in an IDE)
-  and continue or fork them.
+  and carry on with them: **Continue as a copy** or **Resume here** (in place).
 - **Import chats.** Bring earlier chats from Claude Code (CLI or VS Code) or Codex into a thread, newest first and
   searchable. The earlier conversation shows in the task, and nothing runs until you reply: Claude chats continue as a
   fork, Codex chats continue as a Claude task given the conversation. The original files are never changed.
@@ -140,6 +140,8 @@ prints the address: **http://127.0.0.1:7700**. Open it in a browser on the same 
 - Running `npm run setup` again is safe: it never replaces your configs or your data.
 - This try-out needs no Tailscale and answers only this computer: it refuses other machines, anything that comes
   through a proxy (including `tailscale serve`), and pages from other web sites. Use it on a computer only you use.
+- Already have projects and Claude Code sessions? See
+  [Carry on with work you already started](docs/continue-existing-work.md).
 
 ### Use it from your phone and other machines
 
@@ -229,6 +231,7 @@ More: running releases on a Mac hub, every config option, and a manual setup in
 - Approve, deny or "always allow" from the cards (or the notification). Stop, resume, or change a task's mode, model
   and effort from its menu.
 - Pick up an existing Claude Code session from **Recent sessions**, or bring in several (Codex's too) with **Import chats**.
+  [Carry on with work you already started](docs/continue-existing-work.md) walks through it.
 
 ## Security
 
