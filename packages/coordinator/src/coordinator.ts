@@ -21,6 +21,7 @@ import { TaskService, type TaskMcpUrl } from './tasks/service.ts';
 import { buildTaskTools, taskInstructions } from './tasks/tools.ts';
 import { ThreadService } from './threads.ts';
 import { DEFAULT_TITLE_MODEL, ThreadNamer } from './titles.ts';
+import { UpdateChecker, type FetchLike } from './updates.ts';
 import { UsageMonitor } from './usage.ts';
 
 export interface CoordinatorOptions {
@@ -59,6 +60,8 @@ export interface CoordinatorOptions {
   /** Where a task on each machine reaches the task MCP server (can also be set later on tasks.mcpUrl); absent: none. */
   taskMcpUrl?: TaskMcpUrl | null;
   version?: string;
+  /** How the update check asks GitHub for the latest release (main.ts: fetch); absent: no update check (tests). */
+  updateFetch?: FetchLike;
   /** How often idle threads are auto-archived (default hourly; the Settings' autoArchiveDays decides which). */
   autoArchiveEveryMs?: number;
   /** How long deleting a thread or a task waits for a task still starting (default 30 s). */
@@ -96,6 +99,8 @@ export interface Coordinator {
   /** The task MCP server (/mcp/task): rename_task and rename_thread for a task's own Claude. */
   taskMcp: McpServer;
   usage: UsageMonitor;
+  /** The update notice: the latest Switchboard release, checked now and then while Settings' updateCheck is on. */
+  updates: UpdateChecker;
   notifier: Notifier;
   /** Which clients the user is using (their /ws presence), for the Notifier. */
   presence: Presence;
@@ -143,12 +148,18 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
   const taskMcp = new McpServer(buildTaskTools({
     tasks, threads, shares, store, machines, owner, maxChildTasks: o.maxChildTasks ?? 5, maxTaskDepth: o.maxTaskDepth ?? 2,
   }), { name: 'switchboard', version: o.version ?? '0.0.0' }, taskInstructions(owner));
+  const updateFetch = o.updateFetch;
+  const updates = new UpdateChecker({
+    store, current: o.version ?? '0.0.0', now: o.now,
+    fetch: updateFetch ?? (() => Promise.reject(new Error('no update check'))),
+    enabled: () => updateFetch !== undefined && readSettings(store).updateCheck,
+  });
   let archiveTimer: NodeJS.Timeout | null = null;
   let sweepTimer: NodeJS.Timeout | null = null;
   machines.on('online', name => log(`${name} is online`));
   machines.on('offline', name => log(`${name} is offline`));
   return {
-    store, bus, machines, accounts: new MachineAccounts(machines), urlOpener: new UrlOpener(machines, o.machines, o.openUrlDeps), tasks, sessions, routers, threads, namer, attachments, shares, commands, mcp, taskMcp, usage, notifier, presence,
+    store, bus, machines, accounts: new MachineAccounts(machines), urlOpener: new UrlOpener(machines, o.machines, o.openUrlDeps), tasks, sessions, routers, threads, namer, attachments, shares, commands, mcp, taskMcp, usage, updates, notifier, presence,
     start() {
       tasks.recover();
       routers.recover();
@@ -175,10 +186,12 @@ export function createCoordinator(o: CoordinatorOptions): Coordinator {
       sweep();
       sweepTimer = setInterval(sweep, 3_600_000);
       sweepTimer.unref();
+      if (updateFetch) updates.start();
     },
     async close() {
       if (archiveTimer) clearInterval(archiveTimer);
       if (sweepTimer) clearInterval(sweepTimer);
+      updates.stop();
       routers.shutdown();
       tasks.shutdown();
       await machines.stop();

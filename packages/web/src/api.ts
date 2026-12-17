@@ -2,7 +2,7 @@ import type {
   ApprovalInfo, CoordinatorStats, ImportResult, ImportSessionsBody, Effort, MachineStatus, MessageResult, ProjectInfo, SessionInfo, SessionMessage, Settings, StoredEvent,
   TaskEventBody, TaskInfo, TaskMode, ThreadEventBody, ThreadInfo, UploadInfo, UsageInfo,
 } from '@switchboard/protocol';
-import type { Agent, BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo } from '@switchboard/protocol';
+import type { Agent, BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo, UpdateInfo } from '@switchboard/protocol';
 import { CLIENT_HEADER, WEB_CLIENT } from '@switchboard/protocol';
 import { shortName } from './attachments.ts';
 
@@ -149,6 +149,8 @@ export function createApi(fetchFn: FetchLike = (u, i) => fetch(u, i), newXhr: ()
     stats: () => call<CoordinatorStats>('GET', '/api/stats'),
     settings: () => call<Settings>('GET', '/api/settings'),
     saveSettings: (s: Partial<Settings>) => call<Settings>('PUT', '/api/settings', s),
+    /** The update notice: whether a newer Switchboard release is out (the coordinator checks GitHub; never installs). */
+    update: () => call<UpdateInfo>('GET', '/api/update'),
     pushKey: () => call<{ publicKey: string | null }>('GET', '/api/push/key'),
     subscribePush: (sub: PushSubscriptionJSON) => call<void>('POST', '/api/push/subscribe', sub),
     unsubscribePush: (endpoint: string) => call<void>('POST', '/api/push/unsubscribe', { endpoint }),

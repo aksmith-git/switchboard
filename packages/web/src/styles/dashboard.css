@@ -186,3 +186,11 @@
 .ov-item { display: inline-flex; align-items: center; gap: 5px; }
 .ov-item.text-warn { color: var(--sb-warn); font-weight: 600; }
 .ov-go { flex: none; margin-left: auto; color: var(--sb-fg-faint); }
+
+/* The update notice (UpdateNotice.tsx): Home, above Today, and Settings → Updates. */
+.update-notice { border: 1px solid var(--sb-border); border-radius: 8px; background: var(--sb-bg-side); padding: 10px 14px; display: grid; gap: 4px; }
+.update-notice p { margin: 0; }
+.update-notice-head { color: var(--sb-fg-body); font-weight: 600; }
+.update-notice-behind { color: var(--sb-fg-muted); font-size: var(--sb-fs-meta); }
+.update-notice-links { display: flex; gap: 16px; flex-wrap: wrap; font-size: var(--sb-fs-meta); }
+.page-section-body > .update-notice { margin-bottom: 8px; }

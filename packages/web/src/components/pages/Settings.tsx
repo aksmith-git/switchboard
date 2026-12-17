@@ -12,12 +12,14 @@ import { collapsedViews, usePref } from '../../ui.ts';
 import { MachineGlyph } from '../Glyphs.tsx';
 import { Icon } from '../Icons.tsx';
 import { SideView } from '../SideView.tsx';
+import { updateStatusText } from '../../updateNotice.ts';
+import { UpdateNoticeView, useUpdateInfo } from '../UpdateNotice.tsx';
 import { SetRow, Switch } from './SettingsControls.tsx';
 import { AccountsSection } from './Accounts.tsx';
 import { AboutSection, AppearanceSection, DataSection, DefaultsSection, ShortcutsSection, StatusBarSection, ThreadsSection } from './SettingsSections.tsx';
 
 // Settings (HANDOFF-B §9, plan 7 P9): collapsible sections in the sidebar views' style, each remembering whether it is
-// open (SideView): Defaults, Threads, Appearance, Status bar, Notifications, Machines, Data, Keyboard shortcuts, About
+// open (SideView): Defaults, Threads, Appearance, Status bar, Notifications, Updates, Claude accounts, Machines, Data, Keyboard shortcuts, About
 // and Install. No plain form look: rows with a label, a muted line under it and the control on the right. The status
 // bar's connection item and machine dots open this page on a machine (revealMachine): its section and row open,
 // scroll into view and take focus.
@@ -85,6 +87,7 @@ export function SettingsPage() {
           </SetRow>
         </div>
       </SideView>
+      <SideView id="settings-updates" title="Updates"><UpdatesSection settings={settings} save={save} /></SideView>
       <SideView id="settings-accounts" title="Claude accounts"><AccountsSection /></SideView>
       <SideView id={MACHINES_VIEW} title="Machines"><Machines /></SideView>
       <SideView id="settings-data" title="Data" closedByDefault><DataSection /></SideView>
@@ -96,6 +99,23 @@ export function SettingsPage() {
           <p className="muted">On a desktop: use the install button in the address bar of Edge or Chrome.</p>
         </div>
       </SideView>
+    </div>
+  );
+}
+
+/** The update notice's switch and status. Turning it off stops the coordinator asking GitHub at all. */
+function UpdatesSection({ settings, save }: { settings: Settings | null; save: (patch: Partial<Settings>) => Promise<void> }) {
+  const info = useUpdateInfo();
+  const now = useNow();
+  return (
+    <div className="page-section-body">
+      <UpdateNoticeView info={info} />
+      <SetRow label="Check for updates" note={<>
+        {updateStatusText(info, now)} The hub asks GitHub for the latest release about once a day, sending nothing about you
+        or your machines. Nothing is ever installed for you.
+      </>}>
+        <Switch label="Check for updates" on={settings?.updateCheck ?? false} disabled={!settings} onChange={v => void save({ updateCheck: v })} />
+      </SetRow>
     </div>
   );
 }
