@@ -1,15 +1,16 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ApprovalInfo, StartTaskRequest } from '@switchboard/protocol';
 import { alwaysGrants } from '@switchboard/protocol/permissions';
-import { useApp } from '../app.ts';
+import { useApp, useServices } from '../app.ts';
 import {
-  buildAnswers, decisionText, inputPreview, isStartTask, planOf, questionsOf, startTaskAsker, startTaskDecision, startTaskName, startTaskOf, type Pick,
+  buildAnswers, decisionText, inputPreview, isAnswerKey, isStartTask, onReturn, planOf, questionsOf, readPicks, startTaskAsker, startTaskDecision,
+  startTaskName, startTaskOf, writePicks, type Pick,
 } from '../approvals.ts';
 import { orList } from '../composer.ts';
 import { useDecide } from '../decisions.ts';
 import { toolDiff } from '../diff.ts';
 import type { DecisionBody } from '../offline.ts';
-import { draftKey } from '../store.ts';
+import { draftKey, questionDraftKey, withDraft } from '../store.ts';
 import { composerId } from './Composer.tsx';
 import { Icon } from './Icons.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -214,11 +215,23 @@ function StartTaskCard({ approval, request: r, only }: { approval: ApprovalInfo;
   );
 }
 
+/**
+ * A question: its options and own-answer boxes. What is picked and typed is a draft in the store (questionDraftKey), so
+ * it survives going to another thread or tab and a reload; it goes once the question is decided (store.ts
+ * withApproval, withPendingApprovals). Return in an own-answer box answers, or moves on to a question still unanswered.
+ */
 function QuestionCard({ approval }: { approval: ApprovalInfo }) {
+  const { store } = useServices();
   const { busy, error, decide, queued } = useDecide(approval);
   const questions = questionsOf(approval.input);
-  const [picks, setPicks] = useState<Record<string, Pick>>({});
+  const draftId = questionDraftKey(approval.taskId, approval.id);
+  const raw = useApp(s => s.drafts[draftId]);
+  const picks = readPicks(raw);
   const [missing, setMissing] = useState(false);
+  // Set at once on Answer, so a second press (a double Return) before busy shows sends nothing more.
+  const sending = useRef(false);
+  const setPicks = (fn: (p: Record<string, Pick>) => Record<string, Pick>) =>
+    store.set(s => withDraft(s, draftId, writePicks(fn(readPicks(s.drafts[draftId])))));
   const pick = (q: string): Pick => picks[q] ?? { selected: [], other: '' };
   const toggle = (q: string, label: string, multi: boolean) => setPicks(p => {
     const cur = p[q] ?? { selected: [], other: '' };
@@ -226,13 +239,28 @@ function QuestionCard({ approval }: { approval: ApprovalInfo }) {
     return { ...p, [q]: { ...cur, selected } };
   });
   const answer = () => {
+    if (busy || sending.current) return;
     const answers = buildAnswers(questions, picks);
     if (Object.keys(answers).length < questions.length) { setMissing(true); return; }
     setMissing(false);
-    void decide({ decision: 'allow', answers });
+    sending.current = true;
+    void decide({ decision: 'allow', answers }).then(ok => { if (!ok) sending.current = false; });
+  };
+  const card = useRef<HTMLElement>(null);
+  const onOtherKey = (q: string, e: ReactKeyboardEvent<HTMLInputElement>) => {
+    // Return that ends an input method's composition is the input method's; Shift/Ctrl/Alt+Return are left alone.
+    const { key, keyCode, repeat, shiftKey, ctrlKey, metaKey, altKey } = e;
+    if (!isAnswerKey({ key, keyCode, repeat, shiftKey, ctrlKey, metaKey, altKey, isComposing: e.nativeEvent.isComposing })) return;
+    e.preventDefault();
+    const next = onReturn(questions, picks, q);
+    if (next.kind === 'answer') answer();
+    else if (next.kind === 'next') {
+      const i = questions.findIndex(x => x.question === next.question);
+      card.current?.querySelectorAll('fieldset.question')[i]?.querySelector<HTMLInputElement>('input')?.focus();
+    }
   };
   return (
-    <section className="card approval-card question-card" aria-label="Claude has a question">
+    <section ref={card} className="card approval-card question-card" aria-label="Claude has a question">
       <div className="card-kicker">
         <Icon name="question" size={14} className="text-warn" /><span>Claude has a question</span>
         <span className="card-spacer" />
@@ -255,8 +283,9 @@ function QuestionCard({ approval }: { approval: ApprovalInfo }) {
             );
           })}
           <input className="input option-other" placeholder={q.options.length ? 'Or type another answer' : 'Your answer'}
-            aria-label={`Your own answer to: ${q.question}`} value={pick(q.question).other}
-            onChange={e => setPicks(p => ({ ...p, [q.question]: { ...pick(q.question), other: e.target.value } }))} />
+            aria-label={`Your own answer to: ${q.question}`} value={pick(q.question).other} enterKeyHint={i === questions.length - 1 ? 'send' : 'next'}
+            onKeyDown={e => onOtherKey(q.question, e)}
+            onChange={e => { const other = e.target.value; setPicks(p => ({ ...p, [q.question]: { ...(p[q.question] ?? { selected: [] }), other } })); }} />
         </fieldset>
       ))}
       {(missing || error) && <div className="card-error" role="alert">{missing ? 'Answer every question first.' : error}</div>}

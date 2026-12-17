@@ -4,7 +4,7 @@ import { ApiError, errorText, type Api } from './api.ts';
 import { useServices } from './app.ts';
 import { flushPending, parsePending, RETRY_MS, SYNC_WRITE_MS, withoutPending, withPending, type DecisionBody, type PendingDecisions } from './offline.ts';
 import { Pref } from './prefs.ts';
-import { withDraft, withPendingApprovals, type Store } from './store.ts';
+import { withApproval, withDraft, withPendingApprovals, type Store } from './store.ts';
 import { safeStorage } from './theme.ts';
 import { usePref } from './ui.ts';
 
@@ -28,7 +28,8 @@ export function markSynced(force = false): void {
   lastSync.set(() => new Date(now).toISOString());
 }
 
-const decided = (store: Store, a: ApprovalInfo) => store.set(s => ({ ...s, approvals: { ...s.approvals, [a.id]: a } }));
+/** A decision went through: the approval as the coordinator has it now (a decided question's draft goes with it). */
+const decided = (store: Store, a: ApprovalInfo) => store.set(s => withApproval(s, a));
 
 /** The coordinator answered, so the decision will not reach it by trying again (decided elsewhere, cancelled, gone). */
 const refused = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500;

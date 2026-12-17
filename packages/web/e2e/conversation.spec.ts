@@ -53,8 +53,117 @@ const PLAN ='## Move task state into its own column\n\n1. Add a **state** column
 const QUESTION = { questions: [{ question: 'Which database?', header: 'Database', multiSelect: false, options: [
   { label: 'SQLite', description: 'One file next to the app' }, { label: 'Postgres', description: 'The shared server' }] }] };
 
+/** Goes to another screen inside the app (no reload), as a tap in the tree or a link would, at any window size. */
+async function visit(page: Page, path: string): Promise<void> {
+  await page.evaluate(p => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+}
+
+const TWO = { questions: [QUESTION.questions[0], { question: 'Which colours?', header: 'Colours', multiSelect: true, options: [
+  { label: 'Red', description: 'Warm' }, { label: 'Blue', description: 'Cool' }] }] };
+
+/** A task asking `input`, opened: its question card. */
+async function askedQuestion(page: Page, title: string, input: unknown): Promise<{ threadId: string; taskId: string; card: Locator }> {
+  const threadId = await newThread(page, title);
+  const taskId = await directTask(page, threadId, `tool AskUserQuestion ${JSON.stringify(input)}`);
+  await pendingFor(page, taskId);
+  await page.goto(`/thread/${threadId}/${taskId}`);
+  return { threadId, taskId, card: page.locator('section.pane-task').getByRole('region', { name: 'Claude has a question' }) };
+}
+
+const storedDrafts = (page: Page) => page.evaluate(() => localStorage.getItem('switchboard.drafts') ?? '');
+
+/** What the fake Claude got as the answers (its AskUserQuestion tool result). */
+async function answersSent(page: Page, taskId: string): Promise<string> {
+  await taskState(page, taskId, 'idle');
+  const row = page.locator('section.pane-task .tool-row').filter({ hasText: 'AskUserQuestion' }).last();
+  await row.locator('.tool-head').click();
+  return (await row.locator('.tool-body').textContent()) ?? '';
+}
+
+/**
+ * Unsent picks and typed answers on a question card survive another thread and coming back, the thread's Router tab
+ * and back, and a reload, and never show on another question; Answer sends them and the saved draft goes.
+ */
+async function questionKeepsDraft(page: Page): Promise<void> {
+  const otherId = await newThread(page, 'Somewhere else');
+  const { threadId, taskId, card } = await askedQuestion(page, 'Unsent answers', TWO);
+  const other = card.getByRole('textbox', { name: 'Your own answer to: Which database?' });
+  await card.getByRole('radio', { name: /SQLite/ }).check();
+  await other.fill('DuckDB');
+  await card.getByRole('checkbox', { name: /Blue/ }).check();
+  const asLeft = async () => {
+    await expect(other).toHaveValue('DuckDB');
+    await expect(card.getByRole('radio', { name: /SQLite/ })).toBeChecked();
+    await expect(card.getByRole('checkbox', { name: /Blue/ })).toBeChecked();
+    await expect(card.getByRole('checkbox', { name: /Red/ })).not.toBeChecked();
+  };
+
+  await visit(page, `/thread/${otherId}`);
+  await expect(card).toHaveCount(0);
+  await page.goBack();
+  await asLeft();
+  // The thread's Router tab (on a phone the task's pane goes; on a wide screen it can stay beside the Router).
+  await visit(page, `/thread/${threadId}`);
+  await visit(page, `/thread/${threadId}/${taskId}`);
+  await asLeft();
+  // Never on another question. (Opening it reloads the app: first give the draft its 300 ms to be saved, as main.tsx
+  // saves drafts 300 ms after the last change.)
+  await page.waitForTimeout(400);
+  const second = await askedQuestion(page, 'Another question', QUESTION);
+  await expect(second.card.getByRole('textbox')).toHaveValue('');
+  await expect(second.card.getByRole('radio', { name: /SQLite/ })).not.toBeChecked();
+
+  // Across a reload too, like the message box's draft.
+  await page.goto(`/thread/${threadId}/${taskId}`);
+  await asLeft();
+
+  await card.getByRole('button', { name: 'Answer' }).click();
+  await expect(card).toHaveCount(0);
+  expect(await answersSent(page, taskId)).toContain('"Which database?":"DuckDB","Which colours?":"Blue"');
+  await expect.poll(() => storedDrafts(page)).not.toContain(`question:${taskId}:`);
+}
+
+/**
+ * Return in the own-answer box: nothing while it is empty or an input method composes, moves to the next question
+ * while one is unanswered (never sending half the answers), then answers once, as Answer does, and the draft goes.
+ */
+async function returnAnswers(page: Page): Promise<void> {
+  const { taskId, card } = await askedQuestion(page, 'Return answers', TWO);
+  const first = card.getByRole('textbox', { name: 'Your own answer to: Which database?' });
+  const last = card.getByRole('textbox', { name: 'Your own answer to: Which colours?' });
+  await expect(first).toHaveAttribute('enterkeyhint', 'next');
+  await expect(last).toHaveAttribute('enterkeyhint', 'send');
+  let posts = 0;
+  page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/api/approvals/')) posts++; });
+
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(first).toBeFocused();
+  await first.fill('DuckDB');
+  // An input method finishing its text with Return: the box keeps the focus and nothing is sent.
+  await first.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+  await expect(first).toBeFocused();
+  // Return with the second question unanswered goes to it, and sends nothing.
+  await page.keyboard.press('Enter');
+  await expect(card.getByRole('checkbox', { name: /Red/ })).toBeFocused();
+  await last.fill('Green');
+  await page.waitForTimeout(400);
+  expect(await storedDrafts(page)).toContain(`question:${taskId}:`);
+  // A double Return sends once.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  expect(await answersSent(page, taskId)).toContain('"Which database?":"DuckDB","Which colours?":"Green"');
+  expect(posts).toBe(1);
+  await expect.poll(() => storedDrafts(page)).not.toContain(`question:${taskId}:`);
+}
+
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('a question card keeps unsent answers across threads, tabs and a reload', ({ page }) => questionKeepsDraft(page));
+  test('Return in a question\'s own-answer box answers, or moves to the next unanswered question', ({ page }) => returnAnswers(page));
 
   test('a card whose only suggestion is a mode change has no Always, and 3 does nothing', async ({ page }) => {
     const threadId = await newThread(page, 'Mode only');
@@ -173,6 +282,9 @@ test.describe('desktop', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test('a question card keeps unsent answers across threads, tabs and a reload', ({ page }) => questionKeepsDraft(page));
+  test('Return in a question\'s own-answer box answers, or moves to the next unanswered question', ({ page }) => returnAnswers(page));
 
   test('tool rows show the name once, the argument, the meta, and the diff of an edit', async ({ page }) => {
     const threadId = await newThread(page, 'Tool rows');
