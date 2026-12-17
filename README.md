@@ -27,7 +27,7 @@ Switchboard just connects them and puts them in your pocket.
 - **Live transcripts.** Streaming output, tool calls with diffs, subagents, a task tree, and tabs for the router and
   each task. The app catches up after a dropped connection without losing anything.
 - **Existing sessions.** Browse the Claude Code sessions already on each machine (including ones started in an IDE)
-  and carry on with them, as a copy (Continue) or in place (Resume).
+  and carry on with them: **Continue as a copy** or **Resume here** (in place).
 - **Import chats.** Bring earlier chats from Claude Code (CLI or VS Code) or Codex into a thread, newest first and
   searchable. The earlier conversation shows in the task, and nothing runs until you reply: Claude chats continue as a
   fork, Codex chats continue as a Claude task given the conversation. The original files are never changed.

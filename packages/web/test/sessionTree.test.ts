@@ -96,9 +96,9 @@ describe('helpers', () => {
     expect(openByDefault(sessionKey({ machine: 'pc', project: 'demo', sessionId: 'x' }))).toBe(false);
   });
 
-  it('Resume is blocked, with a reason, only when the session is open elsewhere', () => {
+  it('Resume here is blocked, with a reason, only when the session is open elsewhere', () => {
     expect(resumeBlocked({ openElsewhere: false })).toBeNull();
-    expect(resumeBlocked({ openElsewhere: true })).toMatch(/open somewhere else/);
+    expect(resumeBlocked({ openElsewhere: true })).toMatch(/open somewhere else\. Use Continue as a copy instead\.$/);
   });
 
   it('a title falls back to the last prompt, then to "Untitled session", on one line', () => {

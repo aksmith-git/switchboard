@@ -1,7 +1,7 @@
 import type { MachineStatus, SessionInfo } from '@switchboard/protocol';
 
 // Recent sessions as a tree (plan 6 WP4, HANDOFF-B §9): machine → project → sessions, newest first. A session row
-// opens in place to its preview with Continue and Resume. Pure (sessionTree.test.ts); SessionsTree draws it.
+// opens in place to its preview with Continue as a copy and Resume here. Pure (sessionTree.test.ts); SessionsTree draws it.
 // The protocol does not say where a session came from (CLI, VS Code or Switchboard), so rows carry no VS Code marker.
 
 export type SessionRowKind = 'machine' | 'project' | 'session';
@@ -93,9 +93,9 @@ export function sessionTreeKey(rows: readonly SessionTreeRow[], focusedId: strin
   }
 }
 
-/** Why Resume is off, or null when it is on. */
+/** Why Resume here is off, or null when it is on. */
 export function resumeBlocked(s: Pick<SessionInfo, 'openElsewhere'>): string | null {
-  return s.openElsewhere ? 'It changed in the last 2 minutes, so it is probably open somewhere else. Continue it as a fork instead.' : null;
+  return s.openElsewhere ? 'It changed in the last 2 minutes, so it is probably open somewhere else. Use Continue as a copy instead.' : null;
 }
 
 /** The row's title: the session's title, else its last prompt, else "Untitled session", on one line. */

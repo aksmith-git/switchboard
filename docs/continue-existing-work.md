@@ -30,15 +30,25 @@ npm run setup -- --project garden-planner=~/code/garden-planner  # just this one
 `join` (on an extra machine) takes the same two options. These options only apply the first time: once the configs
 exist, running setup again keeps them as they are and says so.
 
-**Later, for a folder outside every root**, edit that machine's `runner.json` and add it to `projects`, or add a new
-root to `projectRoots`:
+**Later, for a folder outside every root**, run this in a terminal on that machine:
+
+```sh
+npm run setup -- projects
+```
+
+It lists the folders where you have used Claude Code, with how many sessions each has, and some usual places for
+code. You pick which to add, as single projects or as roots, or type a folder yourself. It shows exactly what will
+change before it writes `runner.json`, and `Ctrl-C` changes nothing. Folders can only be added this way on the machine
+itself: the app cannot add them.
+
+Or edit that machine's `runner.json` by hand: add the folder to `projects`, or add a new root to `projectRoots`:
 
 ```json
 "projects": { "garden-planner": "/Users/sam/code/garden-planner" },
 "projectRoots": [{ "path": "/Users/sam/code", "tag": "code" }]
 ```
 
-Then restart that machine's runner: `Ctrl-C` and `npm start` if it runs in a terminal, or
+Either way, then restart that machine's runner (the wizard reminds you, but does not do it): `Ctrl-C` and `npm start` if it runs in a terminal, or
 `npm run setup -- service install` if it runs as a service. Restarting a runner interrupts any task running on that
 machine (Resume carries it on afterwards), so do it when nothing important is running.
 
@@ -54,8 +64,8 @@ in VS Code.
 a machine, then a project. Its sessions are listed newest first (the newest 50). Tap one to see its last messages,
 then choose:
 
-- **Continue** starts a *copy* (a fork) of the session and carries on in the copy.
-- **Resume** carries on *in the same session*. It is greyed out, with a warning, when the session's file changed in the
+- **Continue as a copy** starts a *copy* (a fork) of the session and carries on in the copy.
+- **Resume here** carries on *in the same session*. It is greyed out, with a warning, when the session's file changed in the
   last 2 minutes, because it is probably still open somewhere else.
 
 **Import chats**: the download icon in the left rail, or at the foot of the thread list on a phone. Pick the machine
@@ -70,16 +80,16 @@ in the task, only in the preview, but Claude still has the whole conversation.
 
 ## 3. What happens to the original session
 
-| | Continue (Recent sessions), Import chats | Resume (Recent sessions) |
+| | Continue as a copy (Recent sessions), Import chats | Resume here (Recent sessions) |
 |---|---|---|
 | Session | A new session, copied from the original | The same session |
 | The original | Never changed | Gets the new messages |
 | Safe while it is still open in VS Code or a terminal | Yes | No: close it there first |
 
-**Use Continue (or Import) when in doubt**, and always when the session is still open in VS Code or a terminal. The
+**Use Continue as a copy (or Import) when in doubt**, and always when the session is still open in VS Code or a terminal. The
 original stays exactly as it was, and the two copies go their own ways from that point.
 
-**Use Resume** when you have closed the session everywhere else and want one unbroken history. Only one program should
+**Use Resume here** when you have closed the session everywhere else and want one unbroken history. Only one program should
 write to a session at a time. The 2-minute warning is a guess based on when the file last changed, so a session left
 open but idle for longer than that is *not* flagged. Close it yourself first.
 
@@ -88,9 +98,9 @@ open but idle for longer than that is *not* flagged. Close it yourself first.
 Work started in Switchboard is an ordinary Claude Code session in the project folder, so you can carry on with it at
 the computer.
 
-- **After Resume**, it is the session you started with. Open it again from Claude Code's list of earlier sessions, or
+- **After Resume here**, it is the session you started with. Open it again from Claude Code's list of earlier sessions, or
   run `claude --resume` in the project folder and pick it.
-- **After Continue or Import**, it is a new session. In the task's **⋯** menu, **Copy session id** (it appears once
+- **After Continue as a copy or Import**, it is a new session. In the task's **⋯** menu, **Copy session id** (it appears once
   the task has run), then in the project folder run `claude --resume <session id>`.
 
 Switchboard keeps a task's Claude running for 30 minutes after its last reply (`limits.idleStopMinutes` in the hub's
@@ -102,7 +112,7 @@ its own.
 
 - **The project is not listed.** The folder is not in that machine's list. Check that it sits directly inside a
   project root (not deeper, and its name does not start with `.` or `_`), give a new folder up to a minute, or add it
-  as in step 1 and restart the runner. `npm run setup -- doctor` on that machine checks its configs.
+  as in step 1 (`npm run setup -- projects`) and restart the runner. `npm run setup -- doctor` on that machine checks its configs.
 - **The project is there but has no sessions.** Sessions belong to the exact folder Claude Code was started in. A
   session started in a parent folder or a subfolder belongs to that folder, not to the project. Add that folder
   instead, or start new work from the project folder.
