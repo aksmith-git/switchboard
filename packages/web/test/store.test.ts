@@ -7,7 +7,7 @@ import type { Chip } from '../src/attachments.ts';
 
 const at = (s: number) => `2026-12-08T00:00:${String(s).padStart(2, '0')}.000Z`;
 const thread = (id: string, s: number, extra: Partial<ThreadInfo> = {}): ThreadInfo => ({
-  id, title: id, createdAt: at(0), updatedAt: at(s), lastSeq: 0, routerState: 'none', routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null, ...extra,
+  id, title: id, createdAt: at(0), updatedAt: at(s), lastSeq: 0, routerState: 'none', routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null, ...extra,
 });
 const task = (id: string, extra: Partial<TaskInfo> = {}): TaskInfo => ({
   id, threadId: 'th1', machine: 'pc', project: 'demo', title: 't', mode: 'auto', model: null, effort: null, state: 'working', detail: null,

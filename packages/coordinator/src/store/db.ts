@@ -225,6 +225,13 @@ const MIGRATIONS: string[] = [
   `
   alter table tasks add column agent text not null default 'claude';
   `,
+  // The user's own word on a thread's work (issue #11): active, parked or done, and a parked thread's note (its next
+  // step and the day to look at it again, YYYY-MM-DD). Additions only, with defaults.
+  `
+  alter table threads add column work_status text not null default 'active';
+  alter table threads add column next_step text;
+  alter table threads add column review_on text;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

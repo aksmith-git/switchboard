@@ -37,6 +37,8 @@ Switchboard just connects them and puts them in your pocket.
   your Tailscale login and an unguessable link that expires after 7 days; HTML opens sandboxed, with no scripts. Files in the project, the temp folder or the share folder (`~/.switchboard/share` on each machine, created for you: drop a file there and Claude can always hand it over) go at once; one from your Downloads folder asks you first. Ask the router for a file or a download link and it asks the task that has it to share it, then points you to that task's tab.
 - **Slash commands, model and effort pickers**, per task.
 - **Usage meters** for your plan's 5-hour and weekly limits, read from Claude's own output at no extra cost.
+- **Thread status:** mark a thread Active, Parked or Done. Parking asks for the next step and an optional day to look
+  at it again, so set-aside work is easy to pick up.
 - **Thread housekeeping:** pin, group, sort, rename, archive and delete threads, one at a time or in bulk, plus a
   command palette and keyboard shortcuts on desktop.
 - **Works everywhere.** A home-screen app on iPhone and Android, a split-pane workbench on tablets and desktops,

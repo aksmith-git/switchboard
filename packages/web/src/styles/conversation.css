@@ -524,3 +524,22 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
 .start-task-bypass svg { flex: none; }
 .start-task-prompt-label { font-size: var(--sb-fs-caption); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sb-fg-muted); }
 .start-task-prompt { max-height: 40vh; }
+
+/* A parked or done thread's line over the Router tab (ParkNote.tsx): the status, the day to look again, the next step,
+   and the buttons that change it. Due: the warning colours. */
+.work-banner { flex: none; border-bottom: 1px solid var(--sb-border); background: var(--sb-bg-side); font-size: var(--sb-fs-meta); }
+.work-banner.due { background: var(--sb-warn-bg); border-bottom-color: var(--sb-warn-line); }
+.work-banner-inner { display: flex; align-items: center; gap: 12px; max-width: 880px; margin: 0 auto; padding: 8px var(--conv-pad-x); }
+.work-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--sb-fg); }
+.work-banner-when, .work-banner-label { color: var(--sb-fg-muted); }
+.work-banner.due .work-banner-when { color: var(--sb-warn); font-weight: 600; }
+.work-banner-step { overflow-wrap: anywhere; white-space: pre-wrap; }
+.work-banner-actions { flex: none; display: flex; gap: 6px; }
+@media (max-width: 480px) { .work-banner-inner { flex-direction: column; align-items: stretch; } .work-banner-actions { justify-content: flex-end; } }
+/* The park dialog's fields: a label over each control; the date with its shortcuts on one wrapping line. */
+.park-field { display: flex; flex-direction: column; gap: 6px; color: var(--sb-fg-body); font-size: var(--sb-fs-meta); }
+.park-field textarea.input { resize: vertical; font: inherit; color: var(--sb-fg); }
+.park-optional { color: var(--sb-fg-muted); }
+.park-day { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.park-day .input { width: auto; flex: 1 1 150px; color: var(--sb-fg); }
+.park-day .btn[aria-pressed="true"] { border-color: var(--sb-accent); }

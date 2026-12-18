@@ -85,6 +85,58 @@ describe('PATCH /api/threads/:id', () => {
   });
 });
 
+describe('PATCH /api/threads/:id: the work status and the parking note', () => {
+  it('parks a thread with its next step and a day to look again, edits the note, and clears it when the thread is active or done', async () => {
+    const { c } = await setup();
+    const t = c.store.createThread('Quote');
+    expect(t).toMatchObject({ workStatus: 'active', nextStep: null, reviewOn: null });
+
+    const parked = await call('PATCH', `/api/threads/${t.id}`, { workStatus: 'parked', nextStep: '  Ask Sam for the figures  ', reviewOn: '2027-01-12' });
+    expect(parked.status).toBe(200);
+    expect(parked.body).toMatchObject({ workStatus: 'parked', nextStep: 'Ask Sam for the figures', reviewOn: '2027-01-12', updatedAt: t.updatedAt });
+    expect(liveThreads(c).at(-1)).toEqual(parked.body);
+
+    // While parked, the note changes by itself: the next step, the day, or the day cleared.
+    expect((await call('PATCH', `/api/threads/${t.id}`, { nextStep: 'Send the quote' })).body).toMatchObject({ workStatus: 'parked', nextStep: 'Send the quote', reviewOn: '2027-01-12' });
+    expect((await call('PATCH', `/api/threads/${t.id}`, { reviewOn: null })).body).toMatchObject({ workStatus: 'parked', nextStep: 'Send the quote', reviewOn: null });
+    expect((await call('PATCH', `/api/threads/${t.id}`, { workStatus: 'parked', reviewOn: '2027-02-01' })).body).toMatchObject({ nextStep: 'Send the quote', reviewOn: '2027-02-01' });
+
+    // Done or active again: the note goes with the parking.
+    expect((await call('PATCH', `/api/threads/${t.id}`, { workStatus: 'done' })).body).toMatchObject({ workStatus: 'done', nextStep: null, reviewOn: null });
+    expect((await call('PATCH', `/api/threads/${t.id}`, { workStatus: 'parked', nextStep: 'Again' })).body).toMatchObject({ workStatus: 'parked', nextStep: 'Again', reviewOn: null });
+    expect((await call('PATCH', `/api/threads/${t.id}`, { workStatus: 'active' })).body).toMatchObject({ workStatus: 'active', nextStep: null, reviewOn: null });
+    expect(c.store.getThread(t.id)).toMatchObject({ workStatus: 'active', nextStep: null, reviewOn: null });
+  });
+
+  it('refuses parking without a next step, a note on a thread that is not parked, and bad values', async () => {
+    const { c } = await setup();
+    const t = c.store.createThread('x');
+    for (const bad of [
+      { workStatus: 'parked' }, { workStatus: 'parked', reviewOn: '2027-01-12' }, { nextStep: 'Later' }, { reviewOn: '2027-01-12' },
+      { workStatus: 'done', nextStep: 'Later' }, { workStatus: 'active', reviewOn: '2027-01-12' },
+      { workStatus: 'paused' }, { workStatus: null }, { workStatus: 'parked', nextStep: '   ' }, { workStatus: 'parked', nextStep: 'n'.repeat(501) },
+      { workStatus: 'parked', nextStep: 'ok', reviewOn: '12/01/2027' }, { workStatus: 'parked', nextStep: 'ok', reviewOn: '2027-02-30' },
+      { workStatus: 'parked', nextStep: null },
+    ]) {
+      const r = await call('PATCH', `/api/threads/${t.id}`, bad);
+      expect([r.status, errorCode(r.body)], JSON.stringify(bad)).toEqual([400, 'bad_request']);
+    }
+    expect(c.store.getThread(t.id)).toMatchObject({ workStatus: 'active', nextStep: null, reviewOn: null });
+    expect(liveThreads(c)).toEqual([]);
+  });
+
+  it('stops nothing and is not changed by messages: a parked thread stays parked while its task works', async () => {
+    const { c } = await setup();
+    const t = c.store.createThread('Busy');
+    const task = await newTask(t.id, `hold ${never()}`);
+    await waitUntil(() => stateOf(c, task.id) === 'working');
+    expect((await call('PATCH', `/api/threads/${t.id}`, { workStatus: 'parked', nextStep: 'Check the result' })).status).toBe(200);
+    expect(stateOf(c, task.id)).toBe('working');
+    expect((await call('POST', `/api/tasks/${task.id}/stop`)).status).toBe(200);
+    expect(c.store.getThread(t.id)).toMatchObject({ workStatus: 'parked', nextStep: 'Check the result' });
+  });
+});
+
 describe('POST /api/threads', () => {
   it('creates a thread and tells every client', async () => {
     const { c } = await setup();
@@ -530,7 +582,7 @@ describe('POST /api/threads/bulk', () => {
 describe('auto-archive', () => {
   const DAY = 86_400_000;
 
-  it('archives threads idle longer than autoArchiveDays with nothing running, never pinned ones', async () => {
+  it('archives threads idle longer than autoArchiveDays with nothing running, never pinned or parked ones', async () => {
     const now = Date.now() + 10 * DAY;
     const { c } = await setup({ now: () => now });
     const old = c.store.createThread('old');
@@ -540,6 +592,9 @@ describe('auto-archive', () => {
     const done = c.store.createThread('done');
     c.store.patchThread(pinned.id, { pinned: true });
     c.store.patchThread(done.id, { archivedAt: '2026-01-01T00:00:00.000Z' });
+    // A parked thread waits for the user to come back to it, however long that is.
+    const parked = c.store.createThread('parked');
+    c.store.patchThread(parked.id, { workStatus: 'parked', nextStep: 'Later' });
     c.store.insertTask({ threadId: running.id, machine: 'pc', project: 'demo', title: 'r', mode: 'auto', model: null, state: 'held', source: 'user' });
     c.store.insertTask({ threadId: old.id, machine: 'pc', project: 'demo', title: 'o', mode: 'auto', model: null, state: 'stopped', source: 'user' });
     c.store.db.prepare('update threads set updated_at = ? where id != ?').run(new Date(now - 8 * DAY).toISOString(), recent.id);
@@ -552,6 +607,7 @@ describe('auto-archive', () => {
     expect(c.store.getThread(old.id)!.archivedAt).toBe(new Date(now).toISOString());
     expect(c.live.slice(before)).toEqual([{ kind: 'thread', thread: c.store.getThread(old.id) }]);
     expect(c.store.getThread(done.id)!.archivedAt).toBe('2026-01-01T00:00:00.000Z');
+    expect(c.store.getThread(parked.id)!.archivedAt).toBeNull();
     writeSettings(c.store, { autoArchiveDays: 14 });
     c.store.patchThread(old.id, { archivedAt: null });
     expect(c.threads.autoArchive()).toEqual([]);

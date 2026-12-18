@@ -10,7 +10,7 @@ import { buildTree, type TreeThread } from '../src/tree.ts';
 const at = (h: number) => `2026-12-09T${String(h).padStart(2, '0')}:00:00.000Z`;
 const thread = (id: string, o: Partial<ThreadInfo> & { created?: number; updated?: number } = {}): ThreadInfo => ({
   id, title: o.title ?? id, createdAt: at(o.created ?? 0), updatedAt: at(o.updated ?? 0), lastSeq: 0, routerState: 'idle',
-  routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null, ...o,
+  routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null, ...o,
 });
 const task = (id: string, threadId: string, machine: string, project: string, updated: number): TaskInfo => ({
   id, threadId, machine, project, title: id, mode: 'auto', model: null, state: 'idle', detail: null, sessionId: null, procId: null,

@@ -3,7 +3,7 @@ import type { ApprovalInfo, TaskInfo, TaskState, ThreadInfo } from '@switchboard
 import { buildTree, needsTotal, sectionRows, threadExpanded, treeKey, treeRows, workspaceSubline } from '../src/tree.ts';
 
 const at = (h: number) => `2026-12-08T0${h}:00:00.000Z`;
-const thread = (id: string): ThreadInfo => ({ id, title: id, createdAt: at(0), updatedAt: at(0), lastSeq: 0, routerState: 'idle', routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null });
+const thread = (id: string): ThreadInfo => ({ id, title: id, createdAt: at(0), updatedAt: at(0), lastSeq: 0, routerState: 'idle', routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null });
 const task = (id: string, threadId: string, created: number, updated: number, state: TaskState): TaskInfo => ({
   id, threadId, machine: 'pc', project: 'demo', title: id, mode: 'auto', model: null, effort: null, state, detail: null, sessionId: null, procId: null,
   pausedUntil: null, lastAction: null, costUsd: 0, source: 'router', parentTaskId: null, commandsVersion: 0, createdAt: at(created), updatedAt: at(updated), lastSeq: 0,

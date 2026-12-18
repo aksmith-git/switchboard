@@ -1,6 +1,6 @@
 import type {
   ApprovalInfo, CoordinatorStats, ImportResult, ImportSessionsBody, Effort, MachineStatus, MessageResult, ProjectInfo, SessionInfo, SessionMessage, Settings, StoredEvent,
-  TaskEventBody, TaskInfo, TaskMode, ThreadEventBody, ThreadInfo, UploadInfo, UsageInfo,
+  TaskEventBody, TaskInfo, TaskMode, ThreadEventBody, ThreadInfo, ThreadWorkStatus, UploadInfo, UsageInfo,
 } from '@switchboard/protocol';
 import type { Agent, BulkThreadAction, BulkThreadsResult, CommandList, GroupInfo, UpdateInfo } from '@switchboard/protocol';
 import { CLIENT_HEADER, WEB_CLIENT } from '@switchboard/protocol';
@@ -12,6 +12,11 @@ export interface ThreadChanges {
   pinned?: boolean;
   group?: string | null;
   archived?: boolean;
+  /** The user's own word on the work. parked needs nextStep; active and done clear nextStep and reviewOn. */
+  workStatus?: ThreadWorkStatus;
+  /** A parked thread's next step (1–500 characters) and the day to look at it again (YYYY-MM-DD; null clears it). */
+  nextStep?: string;
+  reviewOn?: string | null;
   taskModel?: string | null;
   taskEffort?: Effort | null;
   /** user: keeps a thread a script started as one of the user's own (it leaves "Started by a script"). */

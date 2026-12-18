@@ -82,7 +82,7 @@ Every error is `{ "error": { "code": "...", "message": "..." } }`, with these co
 | `GET /api/threads` | | `ThreadInfo[]`, most recently active first |
 | `POST /api/threads` | `{ title?, reuseEmpty?: true }` | `201 ThreadInfo`. With `reuseEmpty`, the newest thread still called "New thread" that is not archived and has no events (no messages) and no tasks is answered instead with `200` (renamed to `title` if one is given). Every client gets a live `thread` message |
 | `GET /api/threads/:id` | | `{ thread: ThreadInfo, tasks: TaskInfo[] }` |
-| `PATCH /api/threads/:id` | any of `{ title, pinned, group, archived, taskModel, taskEffort }`, at least one (below) | `ThreadInfo`. Every client also gets a live `thread` message. `updatedAt` is unchanged, so the thread list does not reorder |
+| `PATCH /api/threads/:id` | any of `{ title, pinned, group, archived, workStatus, nextStep, reviewOn, taskModel, taskEffort }`, at least one (below) | `ThreadInfo`. Every client also gets a live `thread` message. `updatedAt` is unchanged, so the thread list does not reorder |
 | `DELETE /api/threads/:id?stop=1` | | `204`. Removes the thread (below). `stop` is `0` or `1` |
 | `POST /api/threads/bulk` | `{ action: "archive" \| "unarchive" \| "delete", ids: string[], stop?: boolean }` | `BulkThreadsResult`: `{ done: string[], skipped: { id, reason }[] }` (below) |
 | `POST /api/thread-groups/rename` | `{ from, to }`: group names (1–60 characters once trimmed); `to` null ungroups (and deletes the group) | `ThreadInfo[]`: the threads it changed (each also sent as a live `thread`); `[]` when no thread is in `from` |
@@ -271,13 +271,22 @@ Switchboard's own) and Codex sessions (OpenAI's Codex CLI, VS Code extension or 
 
 `ThreadInfo` has `pinned` (boolean), `group` (string or null), `position` (number or null: the thread's place in its own list, for
 manual order; null until the user places it, and again when it moves to another group or is pinned or unpinned), `archivedAt` (time or null), and the defaults for its new
-tasks, `taskModel` and `taskEffort` (null: none).
+tasks, `taskModel` and `taskEffort` (null: none). It also has the user's own word on the work, `workStatus`, with a parked
+thread's note in `nextStep` and `reviewOn` (below).
 
 - **`PATCH /api/threads/:id`** is strict and needs at least one field: `title` (1–200 once trimmed), `pinned`, `group`
   (1–60 once trimmed, or null), `archived` (true archives and keeps an earlier archive time; false unarchives),
   `taskModel` (alias or full name, or null), `taskEffort` (`low | medium | high | xhigh | max`, or null). Archiving
   stops nothing. Unarchiving records the time in the thread's `unarchived_at` column (not in `ThreadInfo`), for
   auto-archive.
+- **Work status** (issue #11): `workStatus` is `active` (the default), `parked` or `done`. Only the user sets it, with
+  `PATCH /api/threads/:id`; it stops and starts nothing, and messages, tasks and archiving never change it. A parked
+  thread has a note: `nextStep` (what to do first when picking it up again, 1–500 characters once trimmed) and
+  `reviewOn` (the day to look at it again, `YYYY-MM-DD` in the user's own calendar, or null). Parking needs
+  `nextStep` in the same request, unless the thread is already parked; while it is parked, `nextStep` and `reviewOn`
+  can be changed by themselves (`reviewOn: null` clears the day). Setting `active` or `done` clears both. `400
+  bad_request` for parking without a next step, and for `nextStep` or a `reviewOn` day on a thread that is not (and
+  is not becoming) parked. Both are null in `ThreadInfo` unless the thread is parked.
 - **An archived thread comes back** (`archivedAt` null, `unarchived_at` now, a live `thread` message) when the user posts
   a message to it, or when one of its tasks starts waiting for him.
 - **`DELETE /api/threads/:id`** is refused with `409 conflict` while any of its tasks is starting, working or waiting,
@@ -293,7 +302,7 @@ tasks, `taskModel` and `taskEffort` (null: none).
   records `thread_delete`, and every client gets `{ kind: "thread_deleted", threadId }`. A spawn that answers after its
   task is gone is ended at once.
 - **Auto-archive:** when the coordinator starts and then hourly, with the Settings' `autoArchiveDays` (0 = off, 7, 14 or
-  30): threads not archived, not pinned, with no activity (`updatedAt`) for that many days and not unarchived
+  30): threads not archived, not pinned, not parked, with no activity (`updatedAt`) for that many days and not unarchived
   (`unarchived_at`) in that time, no task queued, held, starting, working, waiting or paused, and a router that is not
   starting or working and has nothing queued.
 - **A client that missed `thread_deleted`** (it was offline) drops the thread on its next refresh: it is not in
@@ -632,7 +641,7 @@ server pings every 30 s and drops a client that does not answer.
 | `task_event` | `taskId`, `threadId`, `event` | An event is added to a task |
 | `task_delta` | `taskId`, `threadId`, `text` | Claude streams text (never stored; the full text arrives as `assistant_text`) |
 | `task` | `task: TaskInfo` | A task's card changes (state, detail, last action, cost, mode, `commandsVersion`) |
-| `thread` | `thread: ThreadInfo` | A thread is created, its router changes state or its queue changes, or it is renamed, pinned, grouped, archived (by hand or auto-archive) or given task defaults |
+| `thread` | `thread: ThreadInfo` | A thread is created, its router changes state or its queue changes, or it is renamed, pinned, grouped, archived (by hand or auto-archive), given a work status or parking note, or given task defaults |
 | `groups` | `groups: GroupInfo[]` | The user's groups changed (created, renamed, deleted, reordered, or a thread was put in a new one): the whole list in order |
 | `thread_deleted` | `threadId` | A thread was deleted, with its tasks, their events and approvals: drop them |
 | `thread_delta` | `threadId`, `text` | The router streams text (never stored; the full text arrives as `router_text`) |

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { ThreadInfo } from '@switchboard/protocol';
-import { useApp, useServices } from '../app.ts';
+import { useApp, useNow, useServices } from '../app.ts';
 import { errorText } from '../api.ts';
 import { withEntry } from '../prefs.ts';
 import { withPositions, withThread } from '../store.ts';
@@ -17,6 +17,7 @@ import { sectionBulkItems, useBulkMenuItems } from './BulkActions.tsx';
 import { anyWaiting, waitingJobs } from '../backgroundJobs.ts';
 import { JobBadge } from './BackgroundJobs.tsx';
 import { threadStatus } from '../threadStatus.ts';
+import { dayString, workMark } from '../park.ts';
 import { nestTasks, originShort } from '../taskOrigin.ts';
 import { StateGlyph, SubagentBadge } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
@@ -54,6 +55,8 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
   const openSections = usePref(sectionsPref);
   const filter = usePref(treeFilter);
   const renaming = usePref(renamingThread);
+  // The day, for the marks of parked threads (a thread becomes Due when its day comes).
+  const today = dayString(useNow(60_000));
   const openTask = useOpenTask();
   const openThread = useOpenThread();
   const nodes = useMemo(() => buildTree(threads, tasks, approvals), [threads, tasks, approvals]);
@@ -204,11 +207,12 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
     const row = rowById.get(n.thread.id);
     if (!row) return null;
     const current = n.thread.id === selection.threadId;
+    const mark = workMark(n.thread, today);
     return (
       <div key={n.thread.id} role="none" {...(list ? { 'data-reorder-list': list, 'data-reorder-id': n.thread.id } : {})}>
         <div role="treeitem" aria-level={row.level} aria-expanded={n.tasks.length ? row.expanded : undefined}
           aria-selected={selectedId === n.thread.id} aria-current={current && !selection.taskId ? 'page' : undefined}
-          className={`tree-row tree-thread${nested ? ' nested' : ''}${row.expanded ? ' open' : ''}${selectedId === n.thread.id ? ' selected' : ''}`}
+          className={`tree-row tree-thread${nested ? ' nested' : ''}${row.expanded ? ' open' : ''}${selectedId === n.thread.id ? ' selected' : ''}${mark ? ` work-${mark.tone}` : ''}`}
           onClick={e => onClick(e, row)} {...rowProps(n.thread.id)}
           {...(list ? { onPointerDown: (e: PointerEvent<HTMLElement>) => { press.onPointerDown(e); dragHandle.row(list, n.thread.id).onPointerDown(e); } } : {})}>
           <span className="tree-twisty" aria-hidden="true">
@@ -218,6 +222,7 @@ export function ThreadTree({ selection, label = 'Threads' }: { selection: TreeSe
             ? <InlineRename thread={n.thread} onError={e => setError(errorText(e))} />
             : <span className="tree-title">{n.thread.title}</span>}
           {n.thread.pinned && <Icon name="pin" size={13} className="tree-pin" label="Pinned" />}
+          {mark && <span className="tree-work" title={mark.detail}><span aria-hidden="true">{mark.label}</span><span className="visually-hidden">{mark.detail}</span></span>}
           {(() => {
             const st = threadStatus(n.needs, n.latest, anyWaiting(n.tasks), settledSubagents(n.tasks));
             if (st.kind === 'needs') return <span className="pill-count" aria-label={`${st.count} need${st.count === 1 ? 's' : ''} you`}>{st.count}</span>;

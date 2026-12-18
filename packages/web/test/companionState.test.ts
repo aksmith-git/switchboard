@@ -31,7 +31,7 @@ const tasks = (...list: TaskInfo[]): Record<string, TaskInfo> => Object.fromEntr
 
 const thread = (id: string, routerState: RouterState): ThreadInfo => ({
   id, title: `Thread ${id}`, createdAt: '2026-12-08T10:00:00.000Z', updatedAt: '2026-12-08T10:00:00.000Z', lastSeq: 0,
-  routerState, routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null,
+  routerState, routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null,
 });
 
 /** remember() with tasks only. */

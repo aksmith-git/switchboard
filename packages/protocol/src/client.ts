@@ -118,6 +118,14 @@ export interface ProjectInfo { name: string; machines: string[] }
  */
 export type RouterState = 'none' | 'starting' | 'working' | 'idle' | 'asleep' | 'failed';
 
+/**
+ * What the user says about the work in a thread, whatever its router and tasks are doing (issue #11). active: the
+ * default · parked: set aside on purpose, with a next step to pick it up again · done: finished. Only the user changes
+ * it; nothing is stopped or started by it.
+ */
+export const ThreadWorkStatusSchema = z.enum(['active', 'parked', 'done']);
+export type ThreadWorkStatus = z.infer<typeof ThreadWorkStatusSchema>;
+
 export interface ThreadInfo {
   id: string;
   title: string;
@@ -138,6 +146,12 @@ export interface ThreadInfo {
   position?: number | null;
   /** When the thread was archived (by hand or by auto-archive), or null. */
   archivedAt: string | null;
+  /** Active, parked or done: the user's own word on the work, separate from routerState and the tasks' states. */
+  workStatus: ThreadWorkStatus;
+  /** A parked thread's note: what to do first when picking it up again (1–500 characters). Null unless parked. */
+  nextStep: string | null;
+  /** A parked thread's day to look at it again (YYYY-MM-DD, the user's own calendar day), or null. Null unless parked. */
+  reviewOn: string | null;
   /** Defaults for new tasks in this thread (before the Settings defaults); null = no thread default. */
   taskModel: string | null;
   taskEffort: Effort | null;
@@ -469,12 +483,27 @@ export const Title = z.string().trim().min(1).max(200);
 export const RenameThreadBody = z.strictObject({ title: Title });
 /** A group name, trimmed: 1–60 characters. */
 export const GroupName = z.string().trim().min(1).max(60);
-/** Any of the fields, at least one. archived: true archives (keeping an earlier archive time), false unarchives. */
+/** A parked thread's next step, trimmed: 1–500 characters. */
+export const NextStep = z.string().trim().min(1).max(500);
+/** A calendar day, YYYY-MM-DD, that exists (no time and no zone: the user's own day). */
+export const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isDay, 'not a calendar day');
+function isDay(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+/**
+ * Any of the fields, at least one. archived: true archives (keeping an earlier archive time), false unarchives.
+ * workStatus parked needs nextStep (here, or already on the thread); nextStep and reviewOn are only for a thread that is
+ * (or becomes) parked, and both are cleared when it becomes active or done. reviewOn: null clears the day.
+ */
 export const PatchThreadBody = z.strictObject({
   title: Title.optional(),
   pinned: z.boolean().optional(),
   group: GroupName.nullable().optional(),
   archived: z.boolean().optional(),
+  workStatus: ThreadWorkStatusSchema.optional(),
+  nextStep: NextStep.optional(),
+  reviewOn: Day.nullable().optional(),
   taskModel: ModelAlias.nullable().optional(),
   taskEffort: EffortSchema.nullable().optional(),
   /** user: keep a thread a script started as one of the user's own (it leaves "Started by a script"). Only from the web app. */
