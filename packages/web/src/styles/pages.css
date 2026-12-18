@@ -122,6 +122,18 @@
 .set-label { font-size: var(--set-fs); color: var(--sb-fg); }
 .set-note { font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); }
 .set-control { flex: none; display: flex; align-items: center; }
+/* Recent changes (RecentChanges.tsx): in Settings → Updates, under the switch. A date column, then one line per change. */
+.recent-changes { display: grid; gap: 4px; padding-top: 12px; }
+.recent-changes-h { margin: 0; font-size: var(--set-fs); font-weight: 400; color: var(--sb-fg); }
+.recent-changes-list {
+  list-style: none; margin: 6px 0 0; padding: 0;
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px;
+  font-size: var(--sb-fs-meta);
+}
+.recent-changes-list li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.recent-changes-list time { color: var(--sb-fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.recent-changes-list span { color: var(--sb-fg-body); overflow-wrap: anywhere; }
+.recent-changes .link-btn { justify-self: start; min-height: var(--tap); }
 .install { display: flex; flex-direction: column; gap: 8px; font-size: var(--set-fs); color: var(--sb-fg-body); padding-top: 8px; }
 .install .muted { font-size: var(--sb-fs-meta); }
 

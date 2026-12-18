@@ -60,7 +60,10 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
     layout, panes, prefs, expanded, transcript, tools, diff, needs, offline, decisions, store, sync, precache, shell,
     modelEffort, projects, palette, statusFit, metrics, settingsData, taskMenu, clipboard, presence, machineHelp
     (a machine's help while it is not online, in Settings → Machines: components/MachineHelp.tsx; words only, no
-    actions; e2e/machineHelp.spec.ts), links
+    actions; e2e/machineHelp.spec.ts), changes (Recent changes in Settings → Updates, issue #21: the last commit
+    subjects, one line per merged branch, compiled into the app when it is built: vite.config.ts `__SB_CHANGES__`,
+    scripts/package.ts hands the list to a release package's build; components/RecentChanges.tsx;
+    e2e/recentChanges.spec.ts), links
     (links in chat open outside the app: the document click listener, the iOS hand-over to Safari, and in the app
     installed on a Windows PC, POST /api/open-url so the runner there opens them in the default browser), viewer
     (attachments open in the file viewer over the app, components/Viewer.tsx: Close, Escape, Back and swipes close it;

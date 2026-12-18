@@ -217,6 +217,12 @@ Offline or rate limited, it quietly tries again later. It only tells you: nothin
 To turn it off, switch off **Settings → Updates → Check for updates**; the hub then makes no request at all. It is on by
 default, and the first check waits five minutes after the hub starts, so you can turn it off before then.
 
+**Recent changes.** Under that switch, **Settings → Updates** lists what changed lately in the Switchboard you are
+running, newest first: the last 30 changes, a dated line each. The list is made when the web app is built, from the
+commit history of the folder it is built in (a release package carries its own), so it shows after a `git pull` and
+rebuild as well as after a new release. Nothing is fetched for it, and the switch above does not affect it. In a clone
+with your own commits, their first lines show there too.
+
 ### Uninstall
 
 ```sh
