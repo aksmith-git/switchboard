@@ -9,7 +9,7 @@ import { emptyLog } from '../src/logs.ts';
 const at = '2026-12-09T00:00:00.000Z';
 const thread = (id: string): ThreadInfo => ({
   id, title: id, createdAt: at, updatedAt: at, lastSeq: 0, routerState: 'none', routerDetail: null, routerQueued: 0,
-  pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null,
+  pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null,
 });
 const task = (id: string, threadId: string): TaskInfo => ({
   id, threadId, machine: 'pc', project: 'demo', title: id, mode: 'auto', model: null, effort: null, state: 'idle', detail: null,

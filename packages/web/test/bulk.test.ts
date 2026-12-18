@@ -8,7 +8,7 @@ import { initialState, withTasks, withThreads } from '../src/store.ts';
 const at = '2026-12-09T00:00:00.000Z';
 const thread = (id: string, over: Partial<ThreadInfo> = {}): ThreadInfo => ({
   id, title: id, createdAt: at, updatedAt: at, lastSeq: 0, routerState: 'none', routerDetail: null, routerQueued: 0,
-  pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null, ...over,
+  pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null, ...over,
 });
 const task = (id: string, threadId: string, state: TaskState): TaskInfo => ({
   id, threadId, machine: 'pc', project: 'demo', title: id, mode: 'auto', model: null, effort: null, state, detail: null,

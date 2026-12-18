@@ -9,10 +9,12 @@ import {
   choiceLabel, deleteFailure, DELETING_TEXT, EFFORTS, MODELS, opensLocally, projectPath, resumable, TASK_DELETING_TEXT, taskDeleteQuestion,
   threadBusy, threadLink, transcriptMarkdown, vscodeUrl,
 } from '../taskMenu.ts';
+import { workStatusLabel } from '../park.ts';
 import { cleanGroupName, existingGroups, GROUP_MAX, isScriptThread } from '../threadOrder.ts';
 import { renamingThread, useOpenTask } from '../ui.ts';
 import { Confirm } from './Confirm.tsx';
 import type { MenuItem } from './Menu.tsx';
+import { ParkDialog } from './ParkNote.tsx';
 
 // The action sets (plan 7, P8), shared by every place that offers them: a thread's ⋯ menu in the workspace and its
 // right-click or long-press menu in the tree; a task's ⋯ menu (and the tree's task rows); a group header's menu. Each
@@ -53,7 +55,7 @@ export function useThreadActions(threadId: string | null, moves: ThreadMoves = {
   const thread = useApp(s => (threadId ? s.threads.find(t => t.id === threadId) : undefined));
   const threads = useApp(s => s.threads);
   const groupList = useApp(s => s.groups);
-  const [dialog, setDialog] = useState<'rename' | 'newGroup' | null>(null);
+  const [dialog, setDialog] = useState<'rename' | 'newGroup' | 'park' | null>(null);
   const [toast, say] = useToast();
   if (!thread) return { items: [], dialog: toast };
 
@@ -66,6 +68,7 @@ export function useThreadActions(threadId: string | null, moves: ThreadMoves = {
   const groups = existingGroups(threads, groupList);
   // A script's thread (Started by a script) is kept out of Pinned and the groups until the user keeps it as theirs.
   const script = isScriptThread(thread);
+  const status = thread.workStatus;
   const items: MenuItem[] = [
     ...(script ? [{ label: 'Keep as my thread', note: 'Move it out of “Started by a script”', onSelect: () => void patch({ startedBy: 'user' }) }] : []),
     { label: 'Rename…', group: script, onSelect: () => { if (!startInlineRename(id)) setDialog('rename'); } },
@@ -80,6 +83,14 @@ export function useThreadActions(threadId: string | null, moves: ThreadMoves = {
         { label: 'No group', checked: group === null, onSelect: () => void patch({ group: null }) },
       ],
     }]),
+    {
+      label: 'Status', hint: workStatusLabel(status), note: 'Your own marker for this thread. It stops nothing.',
+      submenu: [
+        { label: 'Active', checked: status === 'active', onSelect: () => { if (status !== 'active') void patch({ workStatus: 'active' }); } },
+        { label: status === 'parked' ? 'Parked: edit note…' : 'Parked…', checked: status === 'parked', onSelect: () => setDialog('park') },
+        { label: 'Done', checked: status === 'done', onSelect: () => { if (status !== 'done') void patch({ workStatus: 'done' }); } },
+      ],
+    },
     {
       label: 'Defaults for new tasks', note: 'For the tasks this thread starts from now',
       submenu: [
@@ -106,6 +117,7 @@ export function useThreadActions(threadId: string | null, moves: ThreadMoves = {
             setDialog(null);
           }} />
       )}
+      {dialog === 'park' && <ParkDialog thread={thread} onClose={() => setDialog(null)} />}
       {dialog === 'newGroup' && (
         <PromptDialog title="New group" label="Group name" initial="" maxLength={GROUP_MAX} saveLabel="Move" onCancel={() => setDialog(null)}
           onSave={async name => {

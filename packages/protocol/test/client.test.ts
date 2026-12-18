@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateTaskBody, DecisionBody, EventsQuery, PushSubscribeBody, RenameThreadBody, SettingsBody, TaskMessageBody, ThreadMessageBody } from '../src/index.ts';
+import { CreateTaskBody, DecisionBody, EventsQuery, PatchThreadBody, PushSubscribeBody, RenameThreadBody, SettingsBody, TaskMessageBody, ThreadMessageBody } from '../src/index.ts';
 
 describe('client request bodies', () => {
   it('fills in the task defaults and rejects unknown fields', () => {
@@ -24,6 +24,17 @@ describe('client request bodies', () => {
     expect(() => RenameThreadBody.parse({ title: '   ' })).toThrow();
     expect(() => RenameThreadBody.parse({})).toThrow();
     expect(() => RenameThreadBody.parse({ title: 'a', pinned: true })).toThrow();
+  });
+
+  it('takes a thread\'s work status and parking note: a trimmed next step and a real calendar day', () => {
+    expect(PatchThreadBody.parse({ workStatus: 'parked', nextStep: '  Send the quote ', reviewOn: '2028-02-29' }))
+      .toEqual({ workStatus: 'parked', nextStep: 'Send the quote', reviewOn: '2028-02-29' });
+    expect(PatchThreadBody.parse({ reviewOn: null })).toEqual({ reviewOn: null });
+    expect(PatchThreadBody.parse({ nextStep: 'x'.repeat(500) }).nextStep).toHaveLength(500);
+    for (const bad of [
+      { workStatus: 'paused' }, { nextStep: '' }, { nextStep: '  ' }, { nextStep: 'x'.repeat(501) }, { nextStep: null },
+      { reviewOn: '2027-02-29' }, { reviewOn: '2027-13-01' }, { reviewOn: '2027-1-5' }, { reviewOn: '2027-01-12T00:00:00Z' }, { reviewOn: '' },
+    ]) expect(() => PatchThreadBody.parse(bad), JSON.stringify(bad)).toThrow();
   });
 
   it('coerces paging numbers from the query string', () => {

@@ -64,7 +64,7 @@ export type NewTask =
  * The thread fields the user changes (undefined: unchanged; null clears group, archivedAt and the defaults), and
  * unarchivedAt: when they last brought it back from the archive (not in ThreadInfo; auto-archive reads it).
  */
-export type ThreadPatch = Partial<Pick<ThreadInfo, 'title' | 'pinned' | 'group' | 'position' | 'archivedAt' | 'taskModel' | 'taskEffort' | 'startedBy'>>
+export type ThreadPatch = Partial<Pick<ThreadInfo, 'title' | 'pinned' | 'group' | 'position' | 'archivedAt' | 'workStatus' | 'nextStep' | 'reviewOn' | 'taskModel' | 'taskEffort' | 'startedBy'>>
   & { unarchivedAt?: string | null };
 
 export type TaskPatch =Partial<Omit<TaskRow, 'id' | 'threadId' | 'createdAt' | 'updatedAt'>>;
@@ -169,7 +169,7 @@ const TASK_JSON = ['pendingAttachments', 'importedFrom'];
 /** ThreadPatch field → its column. */
 const THREAD_COLUMNS: Record<keyof ThreadPatch, string> = {
   title: 'title', pinned: 'pinned', group: '"group"', position: 'position', archivedAt: 'archived_at', taskModel: 'task_model', taskEffort: 'task_effort',
-  startedBy: 'started_by', unarchivedAt: 'unarchived_at',
+  startedBy: 'started_by', unarchivedAt: 'unarchived_at', workStatus: 'work_status', nextStep: 'next_step', reviewOn: 'review_on',
 };
 const APPROVAL_COLUMNS = new Set(['state', 'note', 'response', 'sent', 'reminded', 'decidedAt']);
 const ROUTER_COLUMNS = new Set([
@@ -352,13 +352,14 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
   }
 
   /**
-   * Threads auto-archive may archive: not archived, not pinned, no activity since `before` and not unarchived since
-   * then, no task that is queued, held, starting, working, waiting or paused, and a router that is not starting or
-   * working and has nothing queued (held notices about direct tasks do not count).
+   * Threads auto-archive may archive: not archived, not pinned, not parked (a parked thread is waiting for the user to
+   * come back to it), no activity since `before` and not unarchived since then, no task that is queued, held,
+   * starting, working, waiting or paused, and a router that is not starting or working and has nothing queued (held
+   * notices about direct tasks do not count).
    */
   archivableThreads(before: string): string[] {
     return (this.db.prepare(`select t.id from threads t left join routers r on r.thread_id = t.id
-      where t.archived_at is null and t.pinned = 0 and t.updated_at < ? and (t.unarchived_at is null or t.unarchived_at < ?)
+      where t.archived_at is null and t.pinned = 0 and t.work_status <> 'parked' and t.updated_at < ? and (t.unarchived_at is null or t.unarchived_at < ?)
       and not exists (select 1 from tasks k where k.thread_id = t.id
         and k.state in ('queued', 'held', 'starting', 'working', 'waiting', 'paused'))
       and (r.thread_id is null or (r.state not in ('starting', 'working') and (select count(*) from json_each(r.queue) q where coalesce(json_extract(q.value, '$.hold'), 0) = 0) = 0))
@@ -394,7 +395,7 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
       (select coalesce(max(seq), 0) from events where stream = 'thread:' || t.id) as last_seq,
       coalesce(r.state, 'none') as router_state, r.detail as router_detail,
       coalesce((select count(*) from json_each(r.queue) q where coalesce(json_extract(q.value, '$.hold'), 0) = 0), 0) as router_queued, r.machine as router_machine,
-      t.pinned, t."group", t.position, t.archived_at, t.task_model, t.task_effort, t.started_by
+      t.pinned, t."group", t.position, t.archived_at, t.work_status, t.next_step, t.review_on, t.task_model, t.task_effort, t.started_by
       from threads t left join routers r on r.thread_id = t.id`;
   }
 

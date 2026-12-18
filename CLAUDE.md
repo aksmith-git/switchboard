@@ -60,7 +60,8 @@ point to), the design handoffs and mock-ups. New plans and specs written for thi
     layout, panes, prefs, expanded, transcript, tools, diff, needs, offline, decisions, store, sync, precache, shell,
     modelEffort, projects, palette, statusFit, metrics, settingsData, taskMenu, clipboard, presence, machineHelp
     (a machine's help while it is not online, in Settings → Machines: components/MachineHelp.tsx; words only, no
-    actions; e2e/machineHelp.spec.ts), links
+    actions; e2e/machineHelp.spec.ts), park (a thread's work status, Active, Parked or Done, and its parking note:
+    issue #11; components/ParkNote.tsx; e2e/park.spec.ts), links
     (links in chat open outside the app: the document click listener, the iOS hand-over to Safari, and in the app
     installed on a Windows PC, POST /api/open-url so the runner there opens them in the default browser), viewer
     (attachments open in the file viewer over the app, components/Viewer.tsx: Close, Escape, Back and swipes close it;

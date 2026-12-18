@@ -5,7 +5,7 @@ import { initialState, Store } from '../src/store.ts';
 import { Sync } from '../src/sync.ts';
 
 const at = '2026-12-08T00:00:00.000Z';
-const thread: ThreadInfo = { id: 'th1', title: 'T', createdAt: at, updatedAt: at, lastSeq: 0, routerState: 'none', routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null };
+const thread: ThreadInfo = { id: 'th1', title: 'T', createdAt: at, updatedAt: at, lastSeq: 0, routerState: 'none', routerDetail: null, routerQueued: 0, pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null };
 const task: TaskInfo = {
   id: 'k1', threadId: 'th1', machine: 'pc', project: 'demo', title: 't', mode: 'auto', model: null, effort: null, state: 'idle', detail: null,
   sessionId: null, procId: null, pausedUntil: null, lastAction: null, costUsd: 0, source: 'user', parentTaskId: null, commandsVersion: 0,

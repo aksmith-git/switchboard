@@ -9,6 +9,7 @@ import { Composer } from './Composer.tsx';
 import { Markdown } from './Markdown.tsx';
 import { MessageTime } from './MessageTime.tsx';
 import { ModelPill } from './ModelPill.tsx';
+import { WorkBanner } from './ParkNote.tsx';
 import { PinnedQuestion } from './PinnedQuestion.tsx';
 import { useSlashCommands } from './SlashCommands.tsx';
 import { TaskList } from './TaskList.tsx';
@@ -49,6 +50,7 @@ export function ThreadPane({ threadId, openTaskId }: { threadId: string; openTas
 
   return (
     <>
+      {thread && <WorkBanner thread={thread} />}
       <PinnedQuestion key={threadId} scroller={scroller} row={question} />
       <div className="pane-body" ref={scroller}>
         <div className="conversation">

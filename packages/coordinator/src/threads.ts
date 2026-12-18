@@ -73,6 +73,9 @@ export class ThreadService {
    * Changes the thread's title, pin, group, archive or task defaults. updatedAt stays, so the list does not reorder.
    * archived: true keeps the time of an earlier archive; archiving never stops anything. Unarchiving records the time,
    * so auto-archive leaves the thread for another autoArchiveDays.
+   * workStatus is the user's own word on the work (active, parked or done) and stops or starts nothing. A parked
+   * thread always has a next step: parking needs one, and it and the day to look again go when the thread is active
+   * or done again. 400 for a parked thread without a next step, or a next step or day on a thread that is not parked.
    */
   patch(threadId: string, body: ThreadChanges): ThreadInfo {
     const { store } = this.#o;
@@ -83,6 +86,15 @@ export class ThreadService {
     if (archived === false) {
       patch.archivedAt = null;
       if (thread.archivedAt) patch.unarchivedAt = this.#nowIso();
+    }
+    const status = patch.workStatus ?? thread.workStatus;
+    if (status === 'parked') {
+      if ((patch.nextStep ?? thread.nextStep) === null) throw new ApiError(400, 'bad_request', 'parking a thread needs its next step (nextStep)');
+    } else {
+      if (patch.nextStep !== undefined || (patch.reviewOn ?? null) !== null) {
+        throw new ApiError(400, 'bad_request', 'nextStep and reviewOn are only for a parked thread (workStatus: "parked")');
+      }
+      if (thread.workStatus === 'parked') { patch.nextStep = null; patch.reviewOn = null; }
     }
     // A thread that changes list (a group, the pinned section) has no place in the new one: it comes first there.
     if ((patch.group !== undefined && patch.group !== thread.group) || (patch.pinned !== undefined && patch.pinned !== thread.pinned)) patch.position = null;

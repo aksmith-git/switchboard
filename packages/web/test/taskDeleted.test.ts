@@ -16,7 +16,7 @@ import { threadEntries, threadRows } from '../src/transcript.ts';
 const at = (s: number) => `2026-12-10T00:00:${String(s).padStart(2, '0')}.000Z`;
 const thread = (id: string): ThreadInfo => ({
   id, title: id, createdAt: at(0), updatedAt: at(0), lastSeq: 0, routerState: 'none', routerDetail: null, routerQueued: 0,
-  pinned: false, group: null, archivedAt: null, taskModel: null, taskEffort: null,
+  pinned: false, group: null, archivedAt: null, workStatus: 'active', nextStep: null, reviewOn: null, taskModel: null, taskEffort: null,
 });
 const task = (id: string, threadId = 'a', created = 0, extra: Partial<TaskInfo> = {}): TaskInfo => ({
   id, threadId, machine: 'pc', project: 'demo', title: id, mode: 'auto', model: null, effort: null, state: 'idle', detail: null,
