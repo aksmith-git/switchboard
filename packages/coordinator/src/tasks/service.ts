@@ -554,6 +554,7 @@ export class TaskService {
     const prefix = toolName.replace(/^mcp__switchboard__/, '').replace(/_/g, '-');
     const row = this.approvals.open(task, `${prefix}-${randomUUID()}`, {
       subtype: 'can_use_tool', toolName, toolUseId: null, description: null, suggestions: null, input, decisionReason: reason,
+      agentId: null,
     });
     if (!row) return { allowed: false, note: null };
     this.#o.store.updateApproval(row.id, { sent: true });
@@ -837,7 +838,8 @@ export class TaskService {
           after.push(() => { this.#channels.get(task.id)?.send(reply).catch(() => {}); });
           return false;
         }
-        const row = this.approvals.open(task, line.requestId, line.request);
+        const agent = line.request.agentId ? this.#subagents.get(task.id)?.find(s => s.id === line.request.agentId) : undefined;
+        const row = this.approvals.open(task, line.requestId, line.request, agent?.description ?? null);
         if (!row) return false;
         this.#transitionIn(task, 'approval_opened', null, after);
         after.push(() => this.approvals.announce(row, this.#o.store.getTask(task.id) ?? task));

@@ -8,7 +8,9 @@ import { Store, taskStream, threadStream, type RouterRow } from '../src/store/st
 
 /** Undoes migration 12 (who made a thread), back to the imported sessions schema. */
 /** Undoes migration 13 (the agent that runs a task). */
-const TO_V12 = 'alter table tasks drop column agent;';
+/** Undoes migration 13 (subagent approvals), back to the version 13 schema. */
+const TO_V13 = 'alter table approvals drop column agent_id; alter table approvals drop column agent_name;';
+const TO_V12 = `${TO_V13} alter table tasks drop column agent;`;
 const TO_V11 = `${TO_V12} alter table threads drop column started_by;`;
 /** Undoes migration 11 (imported sessions), back to the shared files schema. */
 const TO_V10 = `${TO_V11} alter table tasks drop column imported_from; alter table tasks drop column import_context;`;
@@ -190,7 +192,7 @@ describe('Store', () => {
     old.db.exec(`${TO_V4} pragma user_version = 4`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(13);
+    expect(SCHEMA_VERSION).toBe(14);
     expect((upgraded.db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(SCHEMA_VERSION);
     expect(upgraded.taskInfo(upgraded.getTask(task.id)!)).toMatchObject({ id: task.id, commandsVersion: 0 });
     expect([upgraded.taskCommands(task.id), upgraded.projectCommands('pc', 'demo')]).toEqual([null, null]);
@@ -302,6 +304,21 @@ describe('uploads', () => {
     expect(upgraded.getSharedFile('sf_x')).toEqual(row);
   });
 
+  it('upgrades a version 13 database: its approvals are the tasks\' own (no subagent)', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'sb-db-')), 'c.db');
+    const old = new Store(openDb(file));
+    const task = addTask(old, old.createThread('A').id);
+    old.db.exec(`${TO_V13} pragma user_version = 13`);
+    old.db.prepare(`insert into approvals (id, task_id, request_id, kind, tool_name, input, summary, state, created_at)
+      values ('ap1', ?, 'r1', 'permission', 'Bash', '{}', 'Bash: ls', 'pending', '2026-12-08T00:00:00Z')`).run(task.id);
+    old.db.close();
+    const upgraded = new Store(openDb(file));
+    expect(upgraded.getApproval('ap1')).toMatchObject({ agentId: null, agentName: null });
+    const row = upgraded.insertApproval({ taskId: task.id, requestId: 'r2', kind: 'permission', toolName: 'Bash', input: {}, summary: 'Bash: ls', reason: null, agentId: 'a7', agentName: 'Look around' })!;
+    expect(upgraded.getApproval(row.id)).toMatchObject({ agentId: 'a7', agentName: 'Look around' });
+    upgraded.db.close();
+  });
+
   it('upgrades a version 12 database: every task is a Claude task', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'sb-db-')), 'c.db');
     const old = new Store(openDb(file));
@@ -347,7 +364,7 @@ describe('uploads', () => {
     old.db.exec(`${TO_V8} pragma user_version = 7`);
     old.db.close();
     const upgraded = new Store(openDb(file));
-    expect(SCHEMA_VERSION).toBe(13);
+    expect(SCHEMA_VERSION).toBe(14);
     expect([upgraded.getTask(task.id)!.source, upgraded.getTask(byRouter.id)!.source]).toEqual(['user', 'router']);
     expect(upgraded.db.prepare('select source from audit order by id').all()).toEqual([{ source: 'user' }, { source: 'router' }]);
     const events = upgraded.readEvents<TaskEventBody>(taskStream(task.id), 0, 10).map(e => e.body);

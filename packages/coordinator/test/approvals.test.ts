@@ -9,12 +9,12 @@ import { Notifier } from '../src/push.ts';
 import { openDb } from '../src/store/db.ts';
 import { Store, taskStream } from '../src/store/store.ts';
 
-const bash: CanUseTool = { subtype: 'can_use_tool', toolName: 'Bash', input: { command: 'git push' }, toolUseId: 't1', decisionReason: null, description: null, suggestions: null };
+const bash: CanUseTool = { subtype: 'can_use_tool', toolName: 'Bash', input: { command: 'git push' }, toolUseId: 't1', decisionReason: null, description: null, suggestions: null, agentId: null };
 // As real Claude Code 2.1.337 asked for `npm --version` (the plan 6 probe).
 const NPM_SUGGESTIONS = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm --version' }], behavior: 'allow', destination: 'localSettings' }];
 const npm: CanUseTool = { ...bash, input: { command: 'npm --version' }, suggestions: NPM_SUGGESTIONS };
 const question: CanUseTool = {
-  subtype: 'can_use_tool', toolName: 'AskUserQuestion', toolUseId: 't2', decisionReason: null, description: null, suggestions: null,
+  subtype: 'can_use_tool', toolName: 'AskUserQuestion', toolUseId: 't2', decisionReason: null, description: null, suggestions: null, agentId: null,
   input: { questions: [{ question: 'Tea or coffee?', header: 'Drink', options: [{ label: 'Tea' }, { label: 'Coffee' }], multiSelect: false }] },
 };
 
@@ -62,6 +62,23 @@ describe('ApprovalService', () => {
     approvals.announce(row, task);
     expect(live[0]).toMatchObject({ kind: 'approval', approval: { suggestions: NPM_SUGGESTIONS } });
     expect(approvals.info(approvals.open(task, 'r2', bash)!).suggestions).toBeNull();
+    approvals.stop();
+  });
+
+  it('says which subagent asked, on the approval, its event, its live message and the push', () => {
+    const { approvals, store, task, live, pushes } = setup();
+    const row = approvals.open(task, 'r1', { ...bash, agentId: 'a0000000000000007' }, 'Resume the docs fix')!;
+    expect(approvals.info(row)).toMatchObject({ agentId: 'a0000000000000007', agentName: 'Resume the docs fix' });
+    const [event] = store.readEvents<TaskEventBody>(taskStream(task.id));
+    expect(event.body).toMatchObject({ type: 'approval_requested', approval: { agentId: 'a0000000000000007', agentName: 'Resume the docs fix' } });
+    approvals.announce(row, task);
+    expect(live[0]).toMatchObject({ kind: 'approval', approval: { agentId: 'a0000000000000007' } });
+    expect(pushes[0]).toMatchObject({ body: 'Subagent “Resume the docs fix” wants to run Bash: git push' });
+    expect(store.getApproval(row.id)).toMatchObject({ agentId: 'a0000000000000007', agentName: 'Resume the docs fix' });
+    // The task's own requests have neither (and a name without an agent is not kept).
+    const own = approvals.info(approvals.open(task, 'r2', bash, 'ignored')!);
+    expect(own).not.toHaveProperty('agentId');
+    expect(own).not.toHaveProperty('agentName');
     approvals.stop();
   });
 

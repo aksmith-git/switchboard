@@ -274,6 +274,13 @@ export interface ApprovalInfo {
    * optional only because approvals stored before plan 6 (inside older `approval_requested` events) lack it.
    */
   suggestions?: PermissionUpdate[] | null;
+  /**
+   * When one of the task's subagents asked rather than the task itself: Claude's id for it (SubagentInfo.id) and its
+   * description when it asked ("Resume the docs fix"; null when the coordinator did not know it). Absent for the
+   * task's own requests, and in approvals stored before subagent approvals were told apart.
+   */
+  agentId?: string;
+  agentName?: string | null;
 }
 
 export interface UsageLimit { limit: string; label: string; percent: number; resetsAt: string | null; status: string }

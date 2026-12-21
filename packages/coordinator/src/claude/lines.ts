@@ -18,6 +18,8 @@ export interface CanUseTool {
   description: string | null;
   /** permission_suggestions: kept as sent when it is a non-empty array of objects, otherwise null. */
   suggestions: PermissionUpdate[] | null;
+  /** agent_id: the subagent asking (its id is the task_id of its task_started), or null when the task itself asks. */
+  agentId: string | null;
 }
 export interface Denial { toolName: string; toolUseId: string | null; input: unknown }
 /**
@@ -223,7 +225,7 @@ export function parseLine(line: string): ClaudeLine {
           request: {
             subtype: 'can_use_tool', toolName: str(r.tool_name) ?? '?', input: obj(r.input) ?? {}, toolUseId: str(r.tool_use_id),
             decisionReason: str(r.decision_reason), description: str(r.description),
-            suggestions: permissionSuggestions(r.permission_suggestions),
+            suggestions: permissionSuggestions(r.permission_suggestions), agentId: str(r.agent_id),
           },
         };
       }

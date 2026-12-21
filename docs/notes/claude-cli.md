@@ -246,6 +246,9 @@ message) and probe-subagents-foreground.jsonl (one Agent call with `run_in_backg
 - **Lines from inside a subagent** (its assistant messages and tool results) carry `parent_tool_use_id` (the Agent
   call's id), `agent_id`, `subagent_type` and `task_description`. The coordinator still skips them; `task_progress`
   already says what each subagent is doing.
+- **A subagent's permission request** is an ordinary `control_request` / `can_use_tool` on the task's stdout, with
+  `agent_id` (the subagent's `task_id`) beside `tool_use_id` (its own call, which the task's transcript does not show).
+  The task's own requests have no `agent_id`. Seen in a runner log of a real background subagent, December 2026.
 - **A foreground subagent** sends the same task lines. The Agent call's tool_result (its report, after
   `task_notification`) comes before the turn goes on.
 

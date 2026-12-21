@@ -511,4 +511,19 @@ describe('TaskService: subagents', () => {
     expect(c.tasks.info(t.id).subagents).toBeUndefined();
     await waitUntil(() => turns(c, t.id).length === 2 && stateOf(c, t.id) === 'idle');
   });
+
+  it('says which subagent asks for a permission, by its id and description', async () => {
+    const { c, thread } = await setup();
+    const t = await newTask(c, thread.id, 'subagent-asks ls ~/locks');
+    await waitUntil(() => c.store.listApprovals({ taskId: t.id }).length === 1);
+    const [a] = c.store.listApprovals({ taskId: t.id });
+    const [agent] = c.tasks.info(t.id).subagents ?? [];
+    expect(agent).toMatchObject({ description: 'Check the locks', status: 'running' });
+    expect(a).toMatchObject({ toolName: 'Bash', summary: 'Bash: ls ~/locks', state: 'pending', agentId: agent.id, agentName: 'Check the locks' });
+    expect(ofType(taskEvents(c, t.id), 'approval_requested')[0].approval).toMatchObject({ agentId: agent.id, agentName: 'Check the locks' });
+    expect(c.pushes.find(p => p.kind === 'approval')).toMatchObject({ body: 'Subagent “Check the locks” wants to run Bash: ls ~/locks' });
+    await c.tasks.decide(a.id, { decision: 'allow' }, 'user');
+    await waitUntil(() => turns(c, t.id).length === 2 && stateOf(c, t.id) === 'idle');
+    expect(ofType(taskEvents(c, t.id), 'turn_done').map(d => d.result)).toEqual(['started 1 agent', 'agent allowed']);
+  });
 });

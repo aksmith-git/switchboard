@@ -52,15 +52,20 @@ export class ApprovalService {
       id: row.id, taskId: row.taskId, threadId: row.threadId, requestId: row.requestId, kind: row.kind,
       toolName: row.toolName, input: row.input, summary: row.summary, reason: row.reason, state: row.state,
       note: row.note, createdAt: row.createdAt, decidedAt: row.decidedAt, suggestions: row.suggestions ?? null,
+      ...(row.agentId ? { agentId: row.agentId, agentName: row.agentName ?? null } : {}),
     };
   }
 
-  /** Stores the request (null if this request was already seen, as after a replay). Call announce() after commit. */
-  open(task: TaskRow, requestId: string, req: CanUseTool): ApprovalRow | null {
+  /**
+   * Stores the request (null if this request was already seen, as after a replay). Call announce() after commit.
+   * agentName: the description of the subagent asking (req.agentId), as the task's subagent list has it.
+   */
+  open(task: TaskRow, requestId: string, req: CanUseTool, agentName: string | null = null): ApprovalRow | null {
     return this.#o.store.tx(() => {
       const row = this.#o.store.insertApproval({
         taskId: task.id, requestId, kind: approvalKind(req.toolName), toolName: req.toolName, input: req.input,
         summary: summarizeTool(req.toolName, req.input), reason: req.decisionReason, suggestions: req.suggestions,
+        agentId: req.agentId, agentName: req.agentId ? agentName : null,
       });
       if (!row) return null;
       this.#o.store.appendEvent<TaskEventBody>(taskStream(task.id), { type: 'approval_requested', approval: this.info(row) });
@@ -184,9 +189,10 @@ export class ApprovalService {
       : row.kind === 'plan' ? 'has a plan for you to approve'
       : start ? `wants to start a task on the ${start.machine} in ${start.project}${start.mode === 'bypass' ? ', in Bypass mode' : ''}`
       : `wants to run ${row.summary}`;
+    const who = row.agentId ? (row.agentName ? `Subagent “${row.agentName}”` : 'A subagent') : 'Claude';
     return {
       kind: reminder ? 'reminder' : 'approval', title: `${task.machine.toUpperCase()} · ${task.title}`,
-      body: `${reminder ? 'Still waiting: ' : ''}Claude ${what}`, url: `/tasks/${task.id}`, tag: `approval-${row.id}`,
+      body: `${reminder ? 'Still waiting: ' : ''}${who} ${what}`, url: `/tasks/${task.id}`, tag: `approval-${row.id}`,
     };
   }
 }

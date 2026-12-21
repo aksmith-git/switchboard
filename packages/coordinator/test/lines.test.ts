@@ -89,8 +89,13 @@ describe('parseLine: control protocol and tool lines', () => {
     expect(parseLine(req)).toEqual({
       kind: 'can_use_tool', requestId: 'r-1',
       request: { subtype: 'can_use_tool', toolName: 'Write', input: { file_path: 'a.txt', content: 'x' }, toolUseId: 'toolu_1',
-        decisionReason: 'outside the project', description: 'a.txt', suggestions: null },
+        decisionReason: 'outside the project', description: 'a.txt', suggestions: null, agentId: null },
     });
+    // A subagent's request carries its agent_id (real Claude Code, seen in a runner log): the task_id of its task_started.
+    expect(parseLine(line({
+      type: 'control_request', request_id: 'r-3',
+      request: { subtype: 'can_use_tool', tool_name: 'Bash', display_name: 'Bash', input: { command: 'ls' }, tool_use_id: 'toolu_3', agent_id: 'a0000000000000007' },
+    }))).toMatchObject({ kind: 'can_use_tool', request: { toolName: 'Bash', agentId: 'a0000000000000007' } });
     // Real Claude Code 2.1.337, probed: the suggestions are kept exactly as sent.
     const suggestions = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm --version' }], behavior: 'allow', destination: 'localSettings' }];
     const bash = (permission_suggestions: unknown) => parseLine(line({

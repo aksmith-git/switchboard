@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useServices } from '../app.ts';
 import { errorText } from '../api.ts';
 import { expandedKey } from '../expanded.ts';
@@ -8,6 +8,8 @@ import { jobsKey, jobsOf } from '../backgroundJobs.ts';
 import { subagentsKey, subagentsOf } from '../subagents.ts';
 import { WaitingLine } from './BackgroundJobs.tsx';
 import { workingStep } from '../tools.ts';
+import { subagentAsks } from '../approvals.ts';
+import { takeApprovalToShow } from '../approvalFocus.ts';
 import { currentCall, lastQuestion, openCards, taskEntries, type TaskEntry } from '../transcript.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import { Breadcrumb } from './Breadcrumb.tsx';
@@ -24,7 +26,7 @@ import { UserMessage } from './UserMessage.tsx';
 import { SubagentList } from './SubagentList.tsx';
 import { TaskOriginLine } from './TaskOrigin.tsx';
 import { messageChip } from '../taskOrigin.ts';
-import { stickToBottom, useAnchoredScroll } from './useAnchoredScroll.ts';
+import { anchorTo, stickToBottom, useAnchoredScroll } from './useAnchoredScroll.ts';
 import { WorkingLine } from './WorkingLine.tsx';
 
 /**
@@ -57,6 +59,22 @@ export function TaskPane({ taskId }: { taskId: string }) {
   const subagents = subagentsOf(task);
   const jobs = jobsOf(task);
   useAnchoredScroll(scroller, paneKey, `${log?.lastSeq ?? 0}:${log?.stream.length ?? 0}:${step ? 1 : 0}:${subagentsKey(subagents)}:${jobsKey(jobs)}`);
+  // The open approval each subagent waits on: its row in the Subagents list says so and shows the card.
+  const asks = useMemo(() => subagentAsks(cards), [cards]);
+
+  /** Scrolls an open card into view and gives it the focus (Needs you, or a subagent's "Needs your approval"). */
+  const showCard = useCallback((approvalId: string) => {
+    const el = scroller.current;
+    const entry = el?.querySelector<HTMLElement>(`.conversation > [data-approval-entry="${approvalId}"]`);
+    if (!el || !entry?.dataset.key) return;
+    anchorTo(el, paneKey, entry.dataset.key);
+    entry.querySelector<HTMLElement>('.approval-card')?.focus({ preventScroll: true });
+  }, [paneKey]);
+  // Opened from Needs you: once the card is in the tab, show it (after this render's scroll restore).
+  useEffect(() => {
+    const id = takeApprovalToShow(cards);
+    if (id) requestAnimationFrame(() => showCard(id));
+  }, [cards, showCard]);
 
   const retry = async (seq: number) => {
     setError(null);
@@ -87,7 +105,7 @@ export function TaskPane({ taskId }: { taskId: string }) {
           ))}
           {log?.stream && <div className="msg msg-assistant streaming" data-key="stream"><Markdown text={log.stream} /></div>}
           {step && <WorkingLine step={step} />}
-          <SubagentList list={subagents} taskBusy={busy} />
+          <SubagentList list={subagents} taskBusy={busy} asks={asks} onShowAsk={showCard} />
           {jobs.length > 0 && <WaitingLine jobs={jobs} />}
         </div>
       </div>
@@ -135,7 +153,7 @@ function TaskRow({ entry, paneKey, live, project, only, onRetry }: RowProps) {
         </div>
       );
     case 'approval':
-      return <div data-key={entry.seq}><ApprovalCard approval={entry.approval} only={only === entry.approval.id} /></div>;
+      return <div data-key={entry.seq} data-approval-entry={entry.approval.id}><ApprovalCard approval={entry.approval} only={only === entry.approval.id} /></div>;
     case 'blocked':
       return (
         <div className="blocked-row" data-key={entry.seq}>
