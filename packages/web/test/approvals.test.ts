@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApprovalInfo } from '@switchboard/protocol';
-import { buildAnswers, decisionText, inputPreview, isStartTask, planOf, questionsOf, startTaskAsker, startTaskDecision, startTaskName, startTaskOf } from '../src/approvals.ts';
+import { askedBy, buildAnswers, subagentAsks, decisionText, inputPreview, isStartTask, planOf, questionsOf, startTaskAsker, startTaskDecision, startTaskName, startTaskOf } from '../src/approvals.ts';
 
 describe('approval cards', () => {
   it('reads the questions of an AskUserQuestion input and skips malformed ones', () => {
@@ -75,5 +75,39 @@ describe('the start_task card', () => {
     expect(startTaskDecision({ ...a, state: 'denied' })).toBe('Refused');
     expect(startTaskDecision({ ...a, state: 'denied', note: 'not now' })).toBe('Refused: not now');
     expect(startTaskDecision({ ...a, state: 'cancelled' })).toBe('No longer needed');
+  });
+});
+
+describe('approvals a subagent asked for', () => {
+  const at = '2026-12-08T00:00:00.000Z';
+  const a = (id: string, extra: Partial<ApprovalInfo> = {}): ApprovalInfo => ({
+    id, taskId: 'k1', threadId: 'th1', requestId: `r-${id}`, kind: 'permission', toolName: 'Bash', input: { command: 'ls' },
+    summary: 'Bash: ls', reason: null, state: 'pending', note: null, createdAt: at, decidedAt: null, ...extra,
+  });
+
+  it('names the subagent asking: its name then, else the list\'s, else just "a subagent"; nothing for the task\'s own', () => {
+    expect(askedBy(a('1'))).toBeNull();
+    expect(askedBy(a('1', { agentId: 'ag1', agentName: 'Check the locks' }))).toBe('Subagent “Check the locks” asks');
+    expect(askedBy(a('1', { agentId: 'ag1', agentName: null }), [{ id: 'ag1', description: 'Resume the docs fix' }])).toBe('Subagent “Resume the docs fix” asks');
+    expect(askedBy(a('1', { agentId: 'ag1' }), [{ id: 'other', description: 'x' }])).toBe('A subagent asks');
+  });
+
+  it('finds the open approval each subagent waits on', () => {
+    const asks = subagentAsks([a('1'), a('2', { agentId: 'ag1' }), a('3', { agentId: 'ag1' }), a('4', { agentId: 'ag2', state: 'allowed' })]);
+    expect([...asks].map(([k, v]) => [k, v.id])).toEqual([['ag1', '2']]);
+  });
+});
+
+describe('showing an approval from Needs you', () => {
+  it('is taken once, by the tab that has the card open', async () => {
+    const { showApprovalLater, takeApprovalToShow } = await import('../src/approvalFocus.ts');
+    showApprovalLater('a1');
+    expect(takeApprovalToShow([{ id: 'a2' }])).toBeNull();
+    expect(takeApprovalToShow([{ id: 'a2' }, { id: 'a1' }])).toBe('a1');
+    expect(takeApprovalToShow([{ id: 'a1' }])).toBeNull();
+    showApprovalLater('a1');
+    showApprovalLater('a3');
+    expect(takeApprovalToShow([{ id: 'a1' }])).toBeNull();
+    expect(takeApprovalToShow([{ id: 'a3' }])).toBe('a3');
   });
 });

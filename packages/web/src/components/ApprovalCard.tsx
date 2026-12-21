@@ -3,7 +3,7 @@ import type { ApprovalInfo, StartTaskRequest } from '@switchboard/protocol';
 import { alwaysGrants } from '@switchboard/protocol/permissions';
 import { useApp, useServices } from '../app.ts';
 import {
-  buildAnswers, decisionText, inputPreview, isAnswerKey, isStartTask, onReturn, planOf, questionsOf, readPicks, startTaskAsker, startTaskDecision,
+  askedBy, buildAnswers, decisionText, inputPreview, isAnswerKey, isStartTask, onReturn, planOf, questionsOf, readPicks, startTaskAsker, startTaskDecision,
   startTaskName, startTaskOf, writePicks, type Pick,
 } from '../approvals.ts';
 import { orList } from '../composer.ts';
@@ -28,6 +28,20 @@ interface Props {
 }
 
 export function ApprovalCard({ approval, only = false }: Props) {
+  const subagents = useApp(s => s.tasks[approval.taskId]?.subagents);
+  const from = askedBy(approval, subagents);
+  const card = <OneCard approval={approval} only={only} />;
+  if (!from) return card;
+  // A subagent asked: say which, over the card (and on the closed card's line).
+  return (
+    <div className={`approval-from-wrap${approval.state === 'pending' ? ' open' : ''}`}>
+      <div className="approval-from">{from}</div>
+      {card}
+    </div>
+  );
+}
+
+function OneCard({ approval, only }: Required<Props>) {
   if (approval.state !== 'pending') return <ClosedCard approval={approval} />;
   if (approval.kind === 'question') return <QuestionCard approval={approval} />;
   if (approval.kind === 'plan') return <PlanCard approval={approval} />;

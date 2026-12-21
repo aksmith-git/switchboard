@@ -152,3 +152,21 @@ export function startTaskDecision(a: ApprovalInfo): string {
   if (a.state === 'denied') return a.note ? `Refused: ${a.note}` : 'Refused';
   return decisionText(a);
 }
+
+/**
+ * Who asks, when it is one of the task's subagents rather than the task itself: "Subagent “Check the locks” asks", by
+ * the description it had when it asked, else as the task's list has it now, else "A subagent asks". Null for the task's
+ * own requests.
+ */
+export function askedBy(a: { agentId?: string; agentName?: string | null }, subagents: readonly { id: string; description: string }[] = []): string | null {
+  if (!a.agentId) return null;
+  const name = a.agentName || subagents.find(s => s.id === a.agentId)?.description;
+  return name ? `Subagent “${name}” asks` : 'A subagent asks';
+}
+
+/** The open approvals a task's subagents are waiting on, by subagent id (the first one each, oldest first). */
+export function subagentAsks(open: readonly ApprovalInfo[]): ReadonlyMap<string, ApprovalInfo> {
+  const out = new Map<string, ApprovalInfo>();
+  for (const a of open) if (a.agentId && a.state === 'pending' && !out.has(a.agentId)) out.set(a.agentId, a);
+  return out;
+}

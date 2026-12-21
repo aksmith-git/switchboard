@@ -36,6 +36,28 @@ describe('task transcript', () => {
     ]);
   });
 
+  it('keeps open cards at the end until they are answered, then where they were asked', () => {
+    // A subagent asks while the task carries on: its card must not end up buried under the task's later work.
+    const events = ev<TaskEventBody>([
+      { type: 'user_message', text: 'go', source: 'user' },
+      { type: 'approval_requested', approval: approval('a1', { agentId: 'ag1', agentName: 'Check the locks' }) },
+      { type: 'tool_use', toolUseId: 'u1', name: 'Bash', summary: 'Bash: make', input: { command: 'make' } },
+      { type: 'assistant_text', text: 'Built.' },
+      { type: 'turn_done', result: 'Built.', isError: false, costUsd: 0.01, durationMs: 10 },
+    ]);
+    expect(taskEntries(events, {}).map(e => e.seq)).toEqual([1, 3, 4, 5, 2]);
+    expect(taskEntries(events, { a1: approval('a1', { state: 'allowed' }) }).map(e => e.seq)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('does not mark the task\'s own call as waiting for a subagent\'s approval', () => {
+    const entries = taskEntries(ev<TaskEventBody>([
+      { type: 'tool_use', toolUseId: 'u1', name: 'Bash', summary: 'Bash: make', input: { command: 'make' } },
+      { type: 'approval_requested', approval: approval('a1', { agentId: 'ag1' }) },
+    ]), {});
+    expect(entries.some(e => e.kind === 'tool' && e.waiting)).toBe(false);
+    expect(openCards(entries).map(a => a.id)).toEqual(['a1']);
+  });
+
   it('marks the call an open approval asks about as waiting, and finds the current call', () => {
     const events = ev<TaskEventBody>([
       { type: 'tool_use', toolUseId: 'u1', name: 'Bash', summary: 'Bash: ls', input: { command: 'ls' } },

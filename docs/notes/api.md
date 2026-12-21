@@ -570,6 +570,15 @@ A task can be `idle` with subagents still running: Claude Code 2.1.339 runs Agen
 so the turn ends while they work, and Claude starts a turn of its own to report when they finish. The idle timer does
 not end a process while its subagents run.
 
+**A subagent's approvals.** A subagent asks for permission (or asks a question) through the task's process, and the
+task carries on with its own work meanwhile. Claude's `can_use_tool` request then carries `agent_id` (the subagent's
+`SubagentInfo.id`), and the approval has `agentId` and `agentName` (the subagent's description when it asked, null if
+the coordinator did not know it; both stored, `approvals.agent_id`/`agent_name`). They are absent for the task's own
+requests. The push says "Subagent “…” wants to run …". The web app keeps every open card at the end of the task's
+transcript until it is answered (then it goes back to where it was asked), captions a subagent's card with "Subagent “…”
+asks", marks the subagent's row "Waiting for your approval" with a Show button, and a Needs you row opens the task
+scrolled to the card.
+
 ## Background jobs
 
 `TaskInfo.backgroundJobs` lists the background jobs (a Bash run with `run_in_background`, a monitor) the task's live

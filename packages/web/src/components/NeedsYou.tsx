@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../app.ts';
 import { needsRow, needsText, type NeedsKind } from '../needs.ts';
 import { pendingApprovals } from '../transcript.ts';
+import { askedBy } from '../approvals.ts';
+import { showApprovalLater } from '../approvalFocus.ts';
 import { useOpenTask } from '../ui.ts';
 import { Icon, type IconName } from './Icons.tsx';
 
@@ -26,10 +28,12 @@ export function NeedsYouList({ onOpened }: { onOpened?: () => void }) {
         const task = tasks[a.taskId];
         const row = needsRow(a, task?.project);
         const text = needsText(row);
+        const from = askedBy(a, task?.subagents);
+        const where = [task?.title, from].filter(Boolean).join(' · ');
         return (
           <li key={a.id}>
-            <button type="button" className="needs-item" data-kind={row.kind} title={task ? `${text} (${task.title})` : text}
-              onClick={() => { onOpened?.(); openTask(a.threadId, a.taskId); }}>
+            <button type="button" className="needs-item" data-kind={row.kind} title={where ? `${text} (${where})` : text}
+              onClick={() => { onOpened?.(); showApprovalLater(a.id); openTask(a.threadId, a.taskId); }}>
               <Icon name={ICONS[row.kind]} size={14} className="text-warn" label={KIND[row.kind]} />
               <span className="needs-text">{text}</span>
               {task && <span className="needs-machine mono">{task.machine}</span>}

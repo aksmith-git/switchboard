@@ -53,7 +53,9 @@ export function taskCreatedText(t: { title: string; machine: string; project: st
 
 /**
  * The task's transcript. A tool call and its result are one entry. An approval shows its live state from `approvals`
- * (the coordinator's current view) when known, else the state its events record.
+ * (the coordinator's current view) when known, else the state its events record. Open cards come last, in the order
+ * they were asked, until they are answered: a subagent can ask while the task carries on with its own work for hours,
+ * and its card must not end up buried above all of that. Answered, a card goes back to where it was asked.
  */
 export function taskEntries(events: readonly StoredEvent<TaskEventBody>[], approvals: Readonly<Record<string, ApprovalInfo>>): TaskEntry[] {
   const out: TaskEntry[] = [];
@@ -97,9 +99,9 @@ export function taskEntries(events: readonly StoredEvent<TaskEventBody>[], appro
     }
   }
   // A call an open approval asks about is "waiting": the latest call of that tool before the approval, still without a
-  // result.
+  // result. Not for a subagent's approval: its call is not in the task's transcript.
   out.forEach((e, i) => {
-    if (e.kind !== 'approval' || e.approval.state !== 'pending') return;
+    if (e.kind !== 'approval' || e.approval.state !== 'pending' || e.approval.agentId) return;
     for (let j = i - 1; j >= 0; j--) {
       const t = out[j];
       if (t.kind === 'tool' && t.name === e.approval.toolName) {
@@ -108,7 +110,8 @@ export function taskEntries(events: readonly StoredEvent<TaskEventBody>[], appro
       }
     }
   });
-  return out;
+  const open = (e: TaskEntry) => e.kind === 'approval' && e.approval.state === 'pending';
+  return [...out.filter(e => !open(e)), ...out.filter(open)];
 }
 
 /** The last call still without a result (what the task is doing now), or null. */

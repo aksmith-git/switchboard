@@ -68,3 +68,12 @@ export function useAnchoredScroll(ref: RefObject<HTMLElement | null>, key: strin
 export function stickToBottom(key: string): void {
   anchors.set(key, NEW);
 }
+
+/**
+ * Puts the message with this data-key near the top of the pane and keeps it there (an approval card opened from Needs
+ * you). Through the anchor, so a restore that follows (a resize, content arriving) does not undo it.
+ */
+export function anchorTo(el: HTMLElement, key: string, dataKey: string, offset = 12): void {
+  anchors.set(key, { key: dataKey, offset, atBottom: false });
+  restore(el, key);
+}

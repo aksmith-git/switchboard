@@ -242,6 +242,13 @@
 .card-closed svg { flex: none; }
 .card-closed.state-allowed svg { color: var(--sb-ok); }
 .card-closed.state-denied { color: var(--sb-err); }
+/* A subagent's request: who asks, over its card (or its closed line). */
+.approval-from-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.approval-from {
+  font-size: var(--sb-fs-meta); color: var(--sb-fg-muted); padding: 0 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.approval-from-wrap.open .approval-from { color: var(--sb-warn); font-weight: 600; }
 
 /* Question: radio rows (bold name, muted description), "Or type another answer", Skip and Answer. */
 .question { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -476,6 +483,19 @@ button.att-open { padding-left: 0; border: 0; background: none; font: inherit; t
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .subagent[data-status="failed"] .subagent-action { color: var(--sb-err); }
+/* A subagent waiting for the user's approval: the row is tinted, and its button shows the card. */
+.subagent[data-asking] { background: var(--sb-warn-bg); }
+.subagents .subagent[data-asking]:last-child { border-radius: 0 0 var(--sb-radius-lg) var(--sb-radius-lg); }
+.subagent-ask {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; margin-top: 6px; padding: 0 10px;
+  border: 1px solid var(--sb-warn-line); border-radius: var(--sb-radius); background: var(--sb-bg-raised);
+  color: var(--sb-warn); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.subagent-ask svg { flex: none; }
+.subagent-ask > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-ask-go { flex: none; color: var(--sb-fg); font-weight: 600; }
+.subagent-ask:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+@media (pointer: coarse) { .subagent-ask { min-height: 44px; } }
 
 
 /* A file the task shared (SharedFileCard.tsx): name and size, with Open and Download. */

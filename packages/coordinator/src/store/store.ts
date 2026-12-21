@@ -69,7 +69,10 @@ export type ThreadPatch = Partial<Pick<ThreadInfo, 'title' | 'pinned' | 'group' 
 
 export type TaskPatch =Partial<Omit<TaskRow, 'id' | 'threadId' | 'createdAt' | 'updatedAt'>>;
 
-export interface ApprovalRow extends ApprovalInfo {
+export interface ApprovalRow extends Omit<ApprovalInfo, 'agentId' | 'agentName'> {
+  /** The subagent that asked (ApprovalInfo.agentId, agentName), both null for the task's own requests. */
+  agentId: string | null;
+  agentName: string | null;
   /** The control_response line for the decision, kept until it reaches Claude. */
   response: string | null;
   sent: boolean;
@@ -77,7 +80,7 @@ export interface ApprovalRow extends ApprovalInfo {
 }
 
 export type NewApproval = Pick<ApprovalRow, 'taskId' | 'requestId' | 'kind' | 'toolName' | 'input' | 'summary' | 'reason'>
-  & { suggestions?: PermissionUpdate[] | null };
+  & { suggestions?: PermissionUpdate[] | null; agentId?: string | null; agentName?: string | null };
 export type ApprovalPatch = Partial<Pick<ApprovalRow, 'state' | 'note' | 'response' | 'sent' | 'reminded' | 'decidedAt'>>;
 
 /** A message waiting for the router; notices are the coordinator's own ("[Switchboard] …"). */
@@ -591,10 +594,10 @@ export class Store extends EventEmitter<{ appended: [string, StoredEvent<unknown
   insertApproval(a: NewApproval): ApprovalRow | null {
     const id = randomUUID();
     const r = this.db.prepare(`insert or ignore into approvals
-      (id, task_id, request_id, kind, tool_name, input, summary, reason, suggestions, state, created_at)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
+      (id, task_id, request_id, kind, tool_name, input, summary, reason, suggestions, agent_id, agent_name, state, created_at)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
       .run(id, a.taskId, a.requestId, a.kind, a.toolName, JSON.stringify(a.input ?? null), a.summary, a.reason,
-        a.suggestions ? JSON.stringify(a.suggestions) : null, this.nowIso());
+        a.suggestions ? JSON.stringify(a.suggestions) : null, a.agentId ?? null, a.agentName ?? null, this.nowIso());
     return Number(r.changes) === 0 ? null : this.getApproval(id);
   }
 

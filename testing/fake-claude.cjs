@@ -76,6 +76,9 @@ if (mode === 'replay') {
 //                              finished"). Shapes as probed (docs/notes/claude-cli.md "Subagents")
 //   agent <file>               one foreground subagent ("Count the text files", run_in_background false): the turn
 //                              waits for it until <file> exists, then "agent done"
+//   subagent-asks <command>    one background subagent ("Check the locks"); the turn ends ("started 1 agent"), then the
+//                              subagent asks to run Bash <command> (can_use_tool with its agent_id, as the real CLI does).
+//                              Once answered it ends, and a turn of its own says "agent allowed" or "agent denied"
 //   crash                      writes "boom" to stderr and exits 3
 //   limit                      a rejected rate-limit event (usage limit) and an error result
 //   login                      an error result saying Claude is not signed in
@@ -474,6 +477,31 @@ function session(args) {
         out({ type: 'user', message: { role: 'user', content: [{ tool_use_id: a.toolUseId, type: 'tool_result', content: [{ type: 'text', text: a.summary }] }] }, parent_tool_use_id: null, ...base() });
       }
       return finish('agent done');
+    }
+    if (word === 'subagent-asks') {
+      const command = text.slice(word.length + 1).trim();
+      const toolUseId = 'toolu_' + (++nextId);
+      const taskId = 'a' + String(nextId).padStart(16, '0');
+      const a = { description: 'Check the locks', type: 'general-purpose' };
+      const input = { description: a.description, subagent_type: a.type, prompt: 'Check the locks, then report back.' };
+      out({ type: 'assistant', message: { model, id: 'msg_' + nextId, role: 'assistant', content: [{ type: 'tool_use', id: toolUseId, name: 'Agent', input }] }, parent_tool_use_id: null, ...base() });
+      out({ type: 'system', subtype: 'task_started', task_id: taskId, tool_use_id: toolUseId, description: a.description, subagent_type: a.type, is_backgrounded: true, spawn_depth: 1, task_type: 'local_agent', prompt: input.prompt, ...base() });
+      out({ type: 'user', message: { role: 'user', content: [{ tool_use_id: toolUseId, type: 'tool_result', content: [{ type: 'text', text: 'Async agent launched successfully.\nagentId: ' + taskId }] }] }, parent_tool_use_id: null, ...base() });
+      (async () => {
+        await sleep(50);
+        const callId = 'toolu_' + (++nextId);
+        out({ type: 'system', subtype: 'task_progress', task_id: taskId, tool_use_id: toolUseId, description: 'Running ' + command, subagent_type: a.type,
+          usage: { total_tokens: 1000, tool_uses: 1, duration_ms: 100 }, last_tool_name: 'Bash', ...base() });
+        out({ type: 'assistant', message: { model, id: 'msg_' + nextId, role: 'assistant', content: [{ type: 'tool_use', id: callId, name: 'Bash', input: { command } }] }, parent_tool_use_id: toolUseId, agent_id: taskId, ...base() });
+        const r = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', display_name: 'Bash', input: { command }, tool_use_id: callId, agent_id: taskId });
+        const allowed = r.behavior === 'allow';
+        out({ type: 'system', subtype: 'task_updated', task_id: taskId, patch: { status: 'completed', end_time: Date.now() }, ...base() });
+        out({ type: 'system', subtype: 'task_notification', task_id: taskId, tool_use_id: toolUseId, status: 'completed', summary: allowed ? 'The locks are free.' : 'I was not allowed to look.',
+          usage: { total_tokens: 2000, tool_uses: 1, duration_ms: 500 }, ...base() });
+        queue.push({ reply: allowed ? 'agent allowed' : 'agent denied' });
+        if (!turn) runQueue();
+      })();
+      return finish('started 1 agent');
     }
     if (word === 'quiet') {
       const release = text.slice(6).trim();

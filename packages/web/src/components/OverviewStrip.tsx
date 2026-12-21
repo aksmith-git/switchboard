@@ -4,6 +4,7 @@ import { statusUsage } from '../format.ts';
 import { spendText, taskCounts } from '../metrics.ts';
 import { currentLimits } from '../usageBars.ts';
 import { pendingApprovals } from '../transcript.ts';
+import { showApprovalLater } from '../approvalFocus.ts';
 import { useOpenTask } from '../ui.ts';
 import { RunningGlyph, StateGlyph } from './Glyphs.tsx';
 import { Icon } from './Icons.tsx';
@@ -34,7 +35,7 @@ export function OverviewStrip({ onUsage }: { onUsage: () => void }) {
   return (
     <button type="button" className={`overview${first ? ' has-waiting' : ''}`}
       aria-label={`${shows}${weekly ? ' weekly' : ''}. ${first ? 'Open what is waiting' : 'Open Usage'}`}
-      onClick={() => (first ? openTask(first.threadId, first.taskId) : onUsage())}>
+      onClick={() => { if (!first) { onUsage(); return; } showApprovalLater(first.id); openTask(first.threadId, first.taskId); }}>
       <span className="ov-item"><RunningGlyph count={counts.running} labelled /><span className="mono">{counts.running}</span> running</span>{' '}
       <span className={`ov-item${waiting.length ? ' text-warn' : ''}`}><StateGlyph state="waiting" labelled /><span className="mono">{waiting.length}</span> waiting</span>{' '}
       {stats && <span className="ov-item"><span className="mono">{spendText(stats.costToday)}</span> today</span>}{' '}

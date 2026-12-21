@@ -225,6 +225,12 @@ const MIGRATIONS: string[] = [
   `
   alter table tasks add column agent text not null default 'claude';
   `,
+  // Approvals a task's subagent asked for: Claude's id for the subagent and its description then (both null for the
+  // task's own).
+  `
+  alter table approvals add column agent_id text;
+  alter table approvals add column agent_name text;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
