@@ -78,3 +78,8 @@ A release is a GitHub Release with a prebuilt package, made by `.github/workflow
 
 Push tags only when you mean to publish a version. The notes list the commit subjects since the previous tag, so write
 them for readers.
+
+The app shows them too: **Settings → Updates → Recent changes** lists the last 30 commit subjects on the branch the web
+app was built from (`git log --first-parent`, so a merged branch is one line). A merge written as
+`Merge <branch>: <what it brought>` shows as what it brought; a GitHub pull request merge shows the pull request's
+title; other merges are left out (`packages/web/src/changes.ts`).

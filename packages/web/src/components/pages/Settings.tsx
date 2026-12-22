@@ -13,6 +13,7 @@ import { collapsedViews, usePref } from '../../ui.ts';
 import { MachineGlyph } from '../Glyphs.tsx';
 import { Icon } from '../Icons.tsx';
 import { MachineHelpView } from '../MachineHelp.tsx';
+import { RecentChanges } from '../RecentChanges.tsx';
 import { SideView } from '../SideView.tsx';
 import { updateStatusText } from '../../updateNotice.ts';
 import { UpdateNoticeView, useMarkUpdateSeen, useUpdateInfo } from '../UpdateNotice.tsx';
@@ -105,7 +106,10 @@ export function SettingsPage() {
   );
 }
 
-/** The update notice's switch and status. Turning it off stops the coordinator asking GitHub at all. */
+/**
+ * The update notice's switch and status (turning it off stops the coordinator asking GitHub at all), then what changed
+ * lately in the running build (RecentChanges: it comes with the build, so the switch does not affect it).
+ */
 function UpdatesSection({ settings, save }: { settings: Settings | null; save: (patch: Partial<Settings>) => Promise<void> }) {
   const info = useUpdateInfo();
   const now = useNow();
@@ -119,6 +123,7 @@ function UpdatesSection({ settings, save }: { settings: Settings | null; save: (
       </>}>
         <Switch label="Check for updates" on={settings?.updateCheck ?? false} disabled={!settings} onChange={v => void save({ updateCheck: v })} />
       </SetRow>
+      <RecentChanges />
     </div>
   );
 }

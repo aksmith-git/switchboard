@@ -19,6 +19,7 @@ import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { formatHits, parseDenylist, scanBytes, scanValue, type DenyRule, type Hit } from '../packages/deploy/src/releaseCheck.ts';
 import { checksumsText, packageName, packagePathProblem, portableName, releaseNotes, versionProblems } from '../packages/deploy/src/releasePackage.ts';
+import { changesFromGitLog, GIT_LOG_ARGS } from '../packages/web/src/changes.ts';
 
 const repo = resolve(import.meta.dirname, '..');
 const { values } = parseArgs({ options: { out: { type: 'string' }, tag: { type: 'string' }, 'allow-dirty': { type: 'boolean', default: false } } });
@@ -60,7 +61,10 @@ try {
   // Build the web app here, from the committed files only (`build -w`, not build:web: no private overlay).
   console.log('\ninstalling the build tools and building the web app');
   run('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], dir);
-  run('npm', ['run', 'build', '-w', '@switchboard/web'], dir);
+  // This folder has no commit history, so the build is handed the app's Recent changes list (packages/web/src/changes.ts).
+  const changesFile = join(stage, 'changes.json');
+  writeFileSync(changesFile, JSON.stringify(changesFromGitLog(git(...GIT_LOG_ARGS))));
+  run('npm', ['run', 'build', '-w', '@switchboard/web'], dir, { ...process.env, SWITCHBOARD_CHANGES_FILE: changesFile });
   if (!existsSync(join(dir, 'packages', 'web', 'dist', 'index.html'))) throw new Error('the web build made no index.html');
 
   // Then only what runs: the coordinator, runner, protocol and deploy packages' dependencies, no dev tools, no web libraries.
