@@ -33,10 +33,10 @@
     "probe:codex": "node scripts/probe-codex.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
-    "oxlint": "^1.97.0",
-    "typescript": "^7.0.2",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
